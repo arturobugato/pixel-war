@@ -119,9 +119,9 @@ export default {
         if (!code) return finish(env, st.m, { error: url.searchParams.get('error') === 'access_denied' ? 'denied' : 'no_code' });
         const tr = await fetch('https://discord.com/api/oauth2/token', {
           method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' },
-          body: new URLSearchParams({ grant_type: 'authorization_code', code, redirect_uri: cb, client_id: env.DISCORD_ID, client_secret: env.DISCORD_SECRET })
+          body: new URLSearchParams({ grant_type: 'authorization_code', code, redirect_uri: cb, client_id: env.DISCORD_ID, client_secret: String(env.DISCORD_SECRET).trim() })
         });
-        if (!tr.ok) return finish(env, st.m, { error: 'discord_token' });
+        if (!tr.ok) return finish(env, st.m, { error: 'discord_token_' + tr.status + '_' + (await tr.text()).slice(0, 150) });
         const tok = await tr.json();
         const me = await fetch('https://discord.com/api/users/@me', { headers: { authorization: 'Bearer ' + tok.access_token } }).then(r => r.ok ? r.json() : null);
         if (!me || !me.id) return finish(env, st.m, { error: 'discord_user' });
