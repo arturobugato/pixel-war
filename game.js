@@ -2706,7 +2706,11 @@
       for (const el of [$('#q'), $('#picks'), $('#qhint')]) el.hidden = false;
       $('#sth').textContent = T('Запись на сезон ') + n;
       $('#stintro').textContent = (at ? T('Сезон начнётся через ') + leftTxt(at - Date.now()) + '. ' : T('Сезон скоро начнётся. ')) + T('Выбери страну заранее — с первой секунды сезона будешь в её команде. Сменить можно до старта.');
+      const A = window.PIXWAR_SITE && window.PIXWAR_AUTH, keep = A && A.uid() && A.isAnon();
       x.innerHTML = (my ? '<p class="signed">' + flagBig(c, 12) + ' ' + esc(T('Ты записан за ') + accName(C[c].n)) + '</p>' : '') +
+        (keep ? '<p class="savep">' + esc(T('Сохранить прогресс:')) + ' <button type="button" class="textlink" data-x="acgoogle">Google</button>' +
+          (A.discordOn && A.discordOn() ? ' · <button type="button" class="textlink" data-x="acdiscord">Discord</button>' : '') +
+          '<span>' + esc(T('чтобы играть с телефона и компьютера под одним ником')) + '</span></p>' : '') +
         (!season && amOwner ? '<button type="button" class="btn gold" data-x="firstseason">' + esc(T('Начать сезон ') + n) + '</button>' : '') +
         (season ? T('<button data-x="watch" class="btn">Смотреть карту</button>') : '');
       return;
