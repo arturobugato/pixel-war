@@ -1,0 +1,42 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signed() { return request.auth != null; }
+    function owner() { return signed() && request.auth.token.email == 'arturhamina@gmail.com' && request.auth.token.email_verified == true; }
+    function mine() { return signed() && request.resource.data.u == request.auth.uid; }
+
+    // сезон: номер и время начала — меняет только владелец
+    match /game/{id} { allow read: if true; allow write: if owner(); }
+    match /supportersV2/{id} { allow read: if true; allow write: if owner(); }
+    // зал славы и состав на старте сезона: записывает первый зашедший игрок, править — только владелец
+    match /hallV2/{id} { allow read: if true; allow create: if signed(); allow update, delete: if owner(); }
+    match /rosterV2/{id} { allow read: if true; allow create: if signed(); allow update, delete: if owner(); }
+    // журнал ходов: каждый пишет только свои страницы
+    match /seasonsV2/{n}/turns/{page} {
+      allow read: if true;
+      allow create: if mine() && request.resource.data.ev is string && request.resource.data.ev.size() < 400000;
+      allow update: if mine() && resource.data.u == request.auth.uid && request.resource.data.ev is string && request.resource.data.ev.size() < 400000;
+      allow delete: if owner();
+    }
+    match /seasonsV2/{n}/marks/{id} {
+      allow read: if true;
+      allow create, update: if mine();
+      allow delete: if signed() && (resource.data.u == request.auth.uid || owner());
+    }
+    // ники: свой меняет сам игрок, пока владелец его не сбросил
+    match /names/{uid} {
+      allow read: if true;
+      allow write: if owner() || (signed() && request.auth.uid == uid && !(resource != null && resource.data.mod == true) && request.resource.data.n is string && request.resource.data.n.size() <= 20 && !('mod' in request.resource.data));
+    }
+    // запись за страну до сезона: у каждого один документ
+    match /signV2/{uid} { allow read: if true; allow write: if signed() && request.auth.uid == uid && request.resource.data.u == uid; }
+    // личные данные игрока (обоз, жетоны)
+    match /data/users/{uid}/{rest=**} { allow read, write: if signed() && request.auth.uid == uid; }
+    // старые коллекции версии 1: только чтение (перенос при первом запуске, на сайте они пустые)
+    match /hall/{id} { allow read: if true; }
+    match /supporters/{id} { allow read: if true; }
+    match /xp/{id} { allow read: if true; }
+    // короткие блокировки, чтобы два игрока не записали одно и то же одновременно
+    match /locks/{id} { allow read, write: if signed(); }
+  }
+}

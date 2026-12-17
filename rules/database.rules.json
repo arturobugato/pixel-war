@@ -1,0 +1,15 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "presence": {
+      ".read": true,
+      "$uid": {
+        ".write": "auth != null && auth.uid === $uid",
+        "$conn": {
+          ".validate": "newData.hasChildren(['c', 't']) && newData.child('c').isNumber()"
+        }
+      }
+    }
+  }
+}

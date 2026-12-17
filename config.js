@@ -1,3 +1,10 @@
-// Настройки Firebase для сайта. Ключи не секретные: их всё равно видно в коде любой веб-страницы на Firebase.
-window.PIXWAR_FB = null; // сюда — firebaseConfig из консоли Firebase
-window.PIXWAR_OWNER = 'arturhamina@gmail.com'; // почта Google владельца игры
+window.PIXWAR_FB = {
+  apiKey: "AIzaSyBiDkdO9xzKsVjz5f9z57LBU2TgAE8bOK8",
+  authDomain: "pixel-war-dc398.firebaseapp.com",
+  databaseURL: "https://pixel-war-dc398-default-rtdb.europe-west1.firebasedatabase.app",
+  projectId: "pixel-war-dc398",
+  storageBucket: "pixel-war-dc398.firebasestorage.app",
+  messagingSenderId: "324766606538",
+  appId: "1:324766606538:web:57df949579e6f75fe20033"
+};
+window.PIXWAR_OWNER = 'arturhamina@gmail.com';
