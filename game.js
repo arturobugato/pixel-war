@@ -1,0 +1,5039 @@
+/* Пиксельная война — карта мира из клеток, как общий холст NotPixel, только за страны.
+   Всё в одном файле: загрузка сетки, отрисовка на трёх холстах, ввод, энергия, боты, сезон, бусты и таймлапс. */
+'use strict';
+{
+  const $ = s => document.querySelector(s);
+  const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  // ---------- язык: английский у всех, чей браузер не на русском (или выбран вручную в Штабе) ----------
+  const LANG = (() => {
+    try { const v = localStorage.getItem('pixwar-lang'); if (v === 'ru' || v === 'en') return v; } catch (e) { /* */ }
+    const l = String((navigator.languages && navigator.languages[0]) || navigator.language || 'ru').toLowerCase();
+    return /^(ru|be|kk|ky|uz|tg|hy|az)\b/.test(l) ? 'ru' : 'en';
+  })();
+  const EN = (LANG === 'en' && window.PIXWAR_EN) || { s: {}, c: {}, city: {} };
+  const WAS_HERE = (() => { try { for (let q = 0; q < localStorage.length; q++) { const k = localStorage.key(q); if (k && k.startsWith('pixwar') && k !== 'pixwar-news' && k !== 'pixwar-lang') return true; } } catch (e) { /* */ } return false; })();
+  // перевод строки интерфейса: ключ — русский текст; чего нет в словаре, остаётся как есть
+  const T = LANG === 'en' ? s => { const v = EN.s[s]; return v === undefined ? s : v; } : s => s;
+  const LOC = LANG === 'en' ? 'en-GB' : 'ru-RU', DC = LANG === 'en' ? '.' : ',';
+  // цена в евро: «0,70 €» → «€0.70» для английской версии
+  const eur = p => LANG === 'en' ? '€' + p.replace(/\s*€/, '').replace(',', '.') : p;
+  document.documentElement.lang = LANG;
+  const plural = (n, a, b, c) => { if (LANG === 'en') return Math.abs(n) === 1 ? a : c; const m = Math.abs(n) % 100, k = m % 10; return m > 10 && m < 20 ? c : k === 1 ? a : k >= 2 && k <= 4 ? b : c; };
+  const fmt = n => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, LANG === 'en' ? ',' : '\u202f');
+  // «5-е место» / «5th place»
+  const ord = n => LANG === 'en' ? n + ((n % 100 >= 11 && n % 100 <= 13) ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th') : n + '-е';
+  function setLang(l) { try { localStorage.setItem('pixwar-lang', l); } catch (e) { /* */ } location.reload(); }
+  // статичный текст страницы (кнопки, подсказки, заголовок) — по словарю EN.h
+  if (LANG === 'en') {
+    const H = EN.h || {};
+    const tw = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    for (let n = tw.nextNode(); n; n = tw.nextNode()) { const t = n.nodeValue.trim(); if (t && H[t]) n.nodeValue = n.nodeValue.replace(t, H[t]); }
+    for (const el of document.querySelectorAll('[aria-label],[title],[placeholder]')) for (const a of ['aria-label', 'title', 'placeholder']) { const v = el.getAttribute(a); if (v && H[v]) el.setAttribute(a, H[v]); }
+    if (H[document.title.trim()]) document.title = H[document.title.trim()];
+  }
+  { const lb = document.querySelector('.langbtn'); if (lb) { lb.textContent = LANG === 'en' ? 'Русский' : 'English'; lb.lang = LANG === 'en' ? 'ru' : 'en'; } }
+  document.addEventListener('click', e => { const b = e.target.closest('[data-lang]'); if (!b) return; const v = b.dataset.lang; setLang(v === 'toggle' ? (LANG === 'en' ? 'ru' : 'en') : v); });
+  const KEY = 'pixwar-v2';
+  // демо-темп: в настоящей игре заряд копится минуты, здесь — секунды, чтобы сразу почувствовать цикл
+  const REGEN = 8000, BASE_MAX = 10, SEASON = 7 * 864e5, BOT_SLOW = 2.5, LOG_CAP = 240000;
+  const WATER = 0, GRAY = 255;
+  let LAND = 0, W = null, C = [null], N = 0, own, orig, COLS = 0, ROWS = 0, S = 1, cities = [];
+  let me = 0, st = null;
+  const view = { x: 0, y: 0, w: 1000 };
+  const stage = $('#stage');
+  const cv = { cells: $('#cells'), vec: $('#vec'), fx: $('#fx') };
+  const cx = { cells: cv.cells.getContext('2d'), vec: cv.vec.getContext('2d'), fx: cv.fx.getContext('2d') };
+  let grid, gctx, gimg, rgb = [], full = [], paths = {};
+  let dpr = Math.min(2, window.devicePixelRatio || 1), CW = 1, CH = 1;
+  let cellsOf = [], posOf, paintsBy = [];
+  let myDirty = true, gridDirty = true, cellsDirty = true, vecDirty = true, rq = 0;
+  let flashes = [], hover = -1, bombArmed = false, lapse = null, labels = [], log = new Uint32Array(1024), logN = 0;
+  // ---------- загрузка ----------
+  async function load() {
+    if(window.__PXWORLD)return window.__PXWORLD;
+    if(location.protocol==='file:'){
+      const world=await new Promise((resolve,reject)=>{
+        const el=document.createElement('script');el.src='world-local.js';
+        el.onload=()=>resolve(window.__PXWORLD);el.onerror=reject;document.head.appendChild(el);
+      });
+      if(world)return world;
+    }
+    const res = await fetch('world.json');
+    if (!res.ok) throw new Error('http ' + res.status);
+    const rd = res.body && res.body.getReader ? res.body.getReader() : null;
+    if (!rd) return res.json();
+    const parts = []; let got = 0;
+    for (;;) { const { done, value } = await rd.read(); if (done) break; parts.push(value); got += value.length; $('#load').textContent = T('Загружаю карту… ') + Math.round(got / 1024) + T(' КБ'); }
+    const all = new Uint8Array(got); let o = 0; for (const p of parts) { all.set(p, o); o += p.length; }
+    return JSON.parse(new TextDecoder().decode(all));
+  }
+  const hexRgb = h => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
+  const rgbHex = c => '#' + c.map(x => Math.round(x).toString(16).padStart(2, '0')).join('');
+  // тон политической карты: светлее и спокойнее исходного цвета, оттенок тот же — соседи остаются различимыми
+  const SEA_H0 = 160, SEA_H1 = 245;
+  function hsl(c) {
+    const [r, g2, b] = c.map(x => x / 255), mx = Math.max(r, g2, b), mn = Math.min(r, g2, b), l = (mx + mn) / 2, d = mx - mn;
+    let h = 0; const sat = d ? d / (1 - Math.abs(2 * l - 1)) : 0;
+    if (d) h = mx === r ? ((g2 - b) / d) % 6 : mx === g2 ? (b - r) / d + 2 : (r - g2) / d + 4;
+    h *= 60; if (h < 0) h += 360;
+    return [h, sat, l];
+  }
+  function rgbOf(h, S2, L) {
+    const C2 = (1 - Math.abs(2 * L - 1)) * S2, X = C2 * (1 - Math.abs((h / 60) % 2 - 1)), m0 = L - C2 / 2;
+    const [r1, g1, b1] = h < 60 ? [C2, X, 0] : h < 120 ? [X, C2, 0] : h < 180 ? [0, C2, X] : h < 240 ? [0, X, C2] : h < 300 ? [X, 0, C2] : [C2, 0, X];
+    return [(r1 + m0) * 255, (g1 + m0) * 255, (b1 + m0) * 255].map(Math.round);
+  }
+  // суша не бывает синей, как море: весь круг оттенков сжимается в 300° и обходит полосу моря — порядок цветов и разница соседей сохраняются
+  const landHue = h => { const t = h * (360 - (SEA_H1 - SEA_H0)) / 360; return t < SEA_H0 ? t : t + (SEA_H1 - SEA_H0); };
+  function landFull(c) { const [h, sat, l] = hsl(c); return rgbOf(landHue(h), sat, l); }
+  // тон политической карты: светлее и спокойнее исходного цвета
+  function tint(c) { const [h, sat, l] = hsl(c); return rgbOf(landHue(h), Math.min(0.7, sat * 0.9), 0.58 + 0.3 * l); }
+  function unrle(r, n) { const a = new Uint8Array(n); let o = 0; for (let i = 0; i < r.length; i += 2) { a.fill(r[i], o, o + r[i + 1]); o += r[i + 1]; } return a; }
+  function rle(a) { const r = []; for (let i = 0; i < a.length;) { let j = i; while (j < a.length && a[j] === a[i] && j - i < 65535) j++; r.push(a[i], j - i); i = j; } return r; }
+  const b64 = u8 => { let s = ''; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(s); };
+  const unb64 = s => { const b = atob(s), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u; };
+  // ---------- клетки ----------
+  const land = v => v !== WATER && v !== GRAY;
+  // карта замкнута по долготе: левый край касается правого (Чукотка лежит по обе стороны 180-го меридиана)
+  function nbs(i) { const c = i % COLS, r = (i - c) / COLS, o = [c > 0 ? i - 1 : i + COLS - 1, c < COLS - 1 ? i + 1 : i - COLS + 1]; if (r > 0) o.push(i - COLS); if (r < ROWS - 1) o.push(i + COLS); return o; }
+  // ---------- морские пути ----------
+  // Конец пути — «порт»: клетки суши вокруг точки на берегу. Есть твоя клетка в порту на одном конце — можно красить порт на другом.
+  let routes=[],portOf=new Map();
+  const ownsAny = (c, cells) => { for (const i of cells) if (own[i] === c) return true; return false; };
+  const HOLD = 24 * 3600e3;
+  let core = null, since = null;
+  function resetCore() { core = orig.slice(); since = new Float64Array(own.length); }
+  const seasonT=()=>simClock!==null?simClock:LIVE?(season?timeNow():0):st?Math.min(SEASON,Math.max(0,Date.now()-st.season.start)):0;
+  // homeN — сколько клеток у страны на её исконной земле
+  let homeN = new Int32Array(1);
+  // coastN — сколько клеток страны выходят к морю или океану (Каспий не в счёт: это озеро)
+  let coastN = new Int32Array(1);
+  const ocean = i => shoreW[i] >= 0 && shoreW[i] !== caspW;
+  function indexCells() {
+    cellsOf = []; for (let c = 0; c <= N; c++) cellsOf.push([]);
+    posOf = new Int32Array(own.length).fill(-1); homeN = new Int32Array(N + 1); coastN = new Int32Array(N + 1);
+    dmg = new Uint8Array(own.length); dmgT = new Float64Array(own.length); dmgBy = new Uint8Array(own.length); dmgSet.clear(); resetOut();
+    if (!core || core.length !== own.length) resetCore();
+    if (!seaM || seaM.length !== own.length) buildSea();
+    for (let i = 0; i < own.length; i++) { const v = own[i]; if (land(v)) { posOf[i] = cellsOf[v].length; cellsOf[v].push(i); if (core[i] === v) homeN[v]++; if (ocean(i)) coastN[v]++; } }
+  }
+  // P — палитра: на живой карте с учётом режима фокуса, в таймлапсе всегда полные цвета
+  function pix(img, i, v, P) {
+    const o = i * 4, d = img.data;
+    if (v === WATER) { d[o + 3] = 0; return; }
+    const c = v === GRAY ? [214, 209, 197] : (P || pal || rgb)[v]; d[o] = c[0]; d[o + 1] = c[1]; d[o + 2] = c[2]; d[o + 3] = 255;
+  }
+  // изменённые клетки: в видеопамять уходит только прямоугольник вокруг них, а не вся карта
+  let partDirty = false, dx0 = 1e9, dy0 = 1e9, dx1 = -1, dy1 = -1;
+  function markCell(i) { const c = i % COLS, r = (i - c) / COLS; if (c < dx0) dx0 = c; if (c > dx1) dx1 = c; if (r < dy0) dy0 = r; if (r > dy1) dy1 = r; partDirty = true; }
+  function logPaint(i, v) {
+    if (logN >= log.length) { const n = new Uint32Array(log.length * 2); n.set(log); log = n; }
+    log[logN++] = (i << 8 | v) >>> 0;
+    if (logN > LOG_CAP) trimLog();
+  }
+  // слишком длинный журнал: первую половину «впекаем» в начальное состояние таймлапса
+  function trimLog() {
+    const half = logN >> 1, base = st && st.base ? unrle(st.base, own.length) : orig.slice();
+    for (let k = 0; k < half; k++) { const e = log[k]; base[e >>> 8] = e & 255; }
+    log.copyWithin(0, half, logN); logN -= half;
+    if (st) { st.base = rle(base); st.marks = (st.marks || []).map(([t, n]) => [t, n - half]).filter(m => m[1] >= 0); }
+  }
+  // Прочность клеток: обычная — 1 удар, исконная земля хозяина — 2, город — 3, столица — 5.
+  // Удары копятся на клетке (от любых врагов); минута без ударов — прочность восстанавливается.
+  const HP_CORE = 2, HP_CITY = 3, HP_CAP = 5, HP_REST = 60000, HIT_F = 0x80000000;
+  let dmg = new Uint8Array(0), dmgT = new Float64Array(0), dmgBy = new Uint8Array(0);
+  const dmgSet = new Set(), cityHP = new Map(), seenHit = new Map();
+  const hpOf = i => (cityHP.get(i) || (orig[i] === own[i] || fortified(i) ? HP_CORE : 1)) + shieldHP(i);
+  const dmgOf = i => (dmg[i] && worldNow() - dmgT[i] < HP_REST ? dmg[i] : 0);
+  // удар по клетке: true — прочность кончилась и клетка переходит к атакующему, false — только повреждена
+  function hitCell(i, v) {
+    const d = dmgOf(i) + 1;
+    if (d >= hpOf(i)) return true;
+    dmg[i] = d; dmgT[i] = worldNow(); dmgBy[i] = v; dmgSet.add(i); vecDirty = true;
+    return false;
+  }
+  function clearDmg(i) { dmg[i] = 0; dmgSet.delete(i); vecDirty = true; }
+  function dmgTick() {
+    const now = Date.now();
+    for (const i of dmgSet) if (now - dmgT[i] >= HP_REST) { if(!LIVE)clearDmg(i);else vecDirty=true; }
+    for (const [k, t] of seenHit) if (now - t > HP_REST + 10000) seenHit.delete(k);
+    if (vecDirty) req();
+  }
+  const CAPIT_MAX = 20, CAPIT_WAIT = 32000;
+  // Выбывание: страна без единой клетки (пала или капитулировала) закрыта на 12 часов — её игроки не могут высадиться,
+  // но могут пока воевать за другую страну. Потом 2 часа открыта: высаживайся на исконные клетки. Если к концу этих
+  // 2 часов у страны меньше 20 клеток — снова капитуляция и снова 12 часов. Время падения берётся из журнала, у всех одинаковое.
+  const OUT_MS = 12 * 3600e3, BACK_MS = 2 * 3600e3, BACK_MIN = 20, CYCLE = OUT_MS + BACK_MS;
+  let fallAt = [], backBy = [];
+  function resetOut() { fallAt = new Array(N + 1).fill(null); backBy = new Array(N + 1).fill(0); }
+  // для страны без клеток: { out: true, until } — закрыта до until; { out: false, until } — открыта, вернуться можно до until
+  const wallOf = t => (LIVE ? (season ? season.start : 0) : (st && st.season ? st.season.start : 0)) + t;
+  // «до 17:04», «до 03:05 завтра»
+  const untilTxt = t => { const d = new Date(wallOf(t)), now = new Date(), tm = String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); return T('до ') + tm + (d.toDateString() === now.toDateString() ? '' : d.toDateString() === new Date(now.getTime() + 864e5).toDateString() ? T(' завтра') : ' ' + d.getDate() + '.' + String(d.getMonth() + 1).padStart(2, '0')); };
+  const hhmm = t => { const d = new Date(wallOf(t)), now = new Date(); const tm = String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); return d.toDateString() === now.toDateString() ? T('сегодня в ') + tm : (d.getDate() === new Date(now.getTime() + 864e5).getDate() ? T('завтра в ') + tm : d.getDate() + '.' + String(d.getMonth() + 1).padStart(2, '0') + T(' в ') + tm); };
+  // повторная капитуляция: клетки уходят соседям (кого вокруг больше), отрезанный остаток — тому, кто держит больше её земли
+  function giveBack(c) {
+    const left = new Set(cellsOf[c]), to = new Map();
+    for (let pass = 0; pass < 80 && left.size; pass++) {
+      const now = [];
+      for (const i of left) {
+        const cnt = new Map();
+        for (const n of nbs(i)) { const v = to.get(n) || own[n]; if (land(v) && v !== c) cnt.set(v, (cnt.get(v) || 0) + 1); }
+        let best = 0, bn = 0; for (const [v, k] of cnt) if (k > bn || (k === bn && v < best)) { best = v; bn = k; }
+        if (best) now.push([i, best]);
+      }
+      if (!now.length) break;
+      for (const [i, v] of now) { to.set(i, v); left.delete(i); }
+    }
+    if (left.size) {
+      const hold = new Int32Array(N + 1); for (let j = 0; j < own.length; j++) if (core[j] === c && land(own[j]) && own[j] !== c) hold[own[j]]++;
+      let best = 0; for (let v = 1; v <= N; v++) if (hold[v] > hold[best]) best = v;
+      if (best) for (const i of left) to.set(i, best);
+    }
+    return [...to];
+  }
+  // страна игрока до выбывания: если он временно воюет за другую — та, к которой можно вернуться
+  const homeIdx = () => (st && st.home ? C.findIndex(x => x && x.id === st.home) : 0) || 0;
+  function saveOut() {
+    if (LIVE || !st) return;
+    st.fall = {}; st.back = {};
+    for (let c = 1; c <= N; c++) { if (fallAt[c] != null) st.fall[C[c].id] = fallAt[c]; if (backBy[c]) st.back[C[c].id] = backBy[c]; }
+  }
+  function loadOut() {
+    if (LIVE || !st) return;
+    for (const [id, t] of Object.entries(st.fall || {})) { const c = C.findIndex(x => x && x.id === id); if (c > 0) fallAt[c] = t; }
+    for (const [id, t] of Object.entries(st.back || {})) { const c = C.findIndex(x => x && x.id === id); if (c > 0) backBy[c] = t; }
+  }
+  // попапы: страна выбыла / страна снова может вернуться
+  function showOutPopup(c) {
+    if(!st||lapse||st.season.over||c!==me||sealed)return;
+    const o = outOf(c); if (!o || !o.out) return;
+    const capit = Date.now() - (capitDone.get(c) || 0) < 15000;
+    let h = '<div class="awh"><b>' + esc(C[c].n) + T(' выбыла</b><button type="button" data-x="awayx" aria-label="Закрыть">×</button></div>') +
+      '<p>' + (capit ? T('Страна капитулировала.') : T('Страна потеряла последнюю клетку.')) + T(' Высадиться снова можно через 12 часов — <b>') + hhmm(o.until) + T('</b>. Тогда у неё будет 2 часа, чтобы набрать ') + goal(c) + T(' клеток, иначе она снова капитулирует.</p>') +
+      T('<p>А пока можно воевать за другую страну. Когда ') + esc(C[c].n) + T(' откроется, предложим вернуться.</p>') +
+      T('<button type="button" class="btn gold" data-x="swap">Выбрать другую страну</button>');
+    const el = $('#away'); el.innerHTML = h; el.hidden = false; clearTimeout(awayT);
+  }
+  function showBackPopup(c, o) {
+    const away = me !== c;
+    let h = '<div class="awh"><b>' + esc(C[c].n) + T(' может вернуться</b><button type="button" data-x="awayx" aria-label="Закрыть">×</button></div>') +
+      T('<p>Высаживайся на любую стартовую клетку страны — <b>') + untilTxt(o.until) + T('</b> нужно набрать ') + goal(c) + T(' клеток, иначе она снова капитулирует на 12 часов.</p>') +
+      (away ? T('<button type="button" class="btn gold" data-x="goback">Вернуться за ') + esc(accName(C[c].n)) + '</button>' : T('<button type="button" class="btn gold" data-x="awaygo">Показать мою страну</button>'));
+    const el = $('#away'); el.innerHTML = h; el.hidden = false; clearTimeout(awayT);
+  }
+  // сменить страну: на время выбывания своей или вернуться к ней
+  let swapMode = false, outK = 0;
+  const capitSince = new Map(), capitDone = new Map();
+  let homeless = false;
+  // страна потеряла последнюю клетку или вернулась на карту — сообщаем всем
+  let fallT = 0;
+  function fallen(c, by) {
+    if (lapse) return;
+    // последние клетки были чужой землёй и их было мало — это капитуляция
+    const capit = capitSince.has(c) || Date.now() - (capitDone.get(c) || 0) < 5000;
+    if (capit) countryStamp(c, 'capit', T('Земли за границей вернулись хозяевам'));
+    else countryStamp(c, 'fall', C[by] ? T('Последний удар — ') + C[by].n : '');
+    if (c === me) setTimeout(() => showOutPopup(c), 3400);
+  }
+  function risen(c) {
+    if (lapse) return;
+    countryStamp(c, 'rise', backBy[c] ? T('Нужно набрать ') + goal(c) + ' ' + plural(goal(c), T('клетку'), T('клетки'), T('клеток')) + ' ' + untilTxt(backBy[c]) : T('Снова держит свою землю'));
+  }
+  // ---------- штамп «страна пала / снова на карте» — видят все игроки ----------
+  const CSQ = [], csSeen = new Map(); let csT = 0, csBusy = false;
+  function countryStamp(c, kind, sub) {
+    if (lapse || !C[c]) return;
+    const key = c + kind, now = Date.now();
+    if (now - (csSeen.get(key) || 0) < 20000) return; csSeen.set(key, now);
+    if (CSQ.length >= 3) CSQ.shift();
+    CSQ.push({ c, kind, sub: sub || '' });
+    if (!csBusy) csNext();
+  }
+  function csNext() {
+    const el = $('#cstamp'), q = CSQ.shift();
+    if (!q) { csBusy = false; el.hidden = true; el.innerHTML = ''; return; }
+    csBusy = true;
+    const { c, kind, sub } = q, rise = kind === 'rise';
+    const word = rise ? T('Снова на карте') : kind === 'capit' ? T('Капитуляция') : T('Пала');
+    const fl = hasFlag(c) ? flagImg(c, 30) : '<span class="csw" style="background:' + C[c].col + '"></span>';
+    el.innerHTML = '<button type="button" class="cst ' + kind + '" data-cst="' + c + '" aria-label="' + esc(C[c].n + ' — ' + word + (sub ? '. ' + sub : '') + T('. Показать на карте')) + '">' +
+      '<span class="cpole" aria-hidden="true"><i class="pl"></i><span class="cfl">' + fl + '</span></span>' +
+      '<span class="cbd"><b class="cnm">' + esc(C[c].n) + '</b>' + (sub ? '<span class="csb">' + esc(sub) + '</span>' : '') + '</span>' +
+      '<span class="cwd" aria-hidden="true">' + esc(word) + '</span></button>';
+    el.hidden = false; el.className = ''; void el.offsetWidth; el.className = 'on';
+    setTimeout(() => SFX.stamp(), 60);
+    setTimeout(() => SFX.card(0), rise ? 380 : 520);
+    setTimeout(() => SFX.stamp(), rise ? 1330 : 1480);
+    clearTimeout(csT); csT = setTimeout(csHide, 5400);
+  }
+  function csHide() { clearTimeout(csT); const el = $('#cstamp'); if (el.hidden) return; el.className = 'off'; csT = setTimeout(csNext, 420); }
+  const xyOf = i => { const c = i % COLS, r = (i - c) / COLS; return [c * S, r * S]; };
+  function inView(i) { const [x, y] = xyOf(i); return x + S > view.x && x < view.x + view.w && y + S > view.y && y < view.y + view.w * CH / CW; }
+  // ---------- правило соседства ----------
+  // красить можно клетку, которая касается твоей территории; если родной земли не осталось — любую исконно свою (высадка домой)
+  function canPaint(c, j) {
+    const v = own[j];
+    if (!land(v)) return v === GRAY ? 'gray' : 'sea';
+    if (v === c) return 'own';
+    if (!cellsOf[c].length) { const o = outOf(c); if (o && o.out) return 'out'; }
+    if (!homeN[c] && core[j] === c) return '';
+    for (const n of nbs(j)) if (own[n] === c) return '';
+    const pl = portOf.get(j); if (pl) for (const x of pl) if (ownsAny(c, x.to.cells)) return '';
+    return 'far';
+  }
+  // ---------- онлайн: живые игроки по местному времени ----------
+  const DAY = [0.32, 0.22, 0.16, 0.12, 0.12, 0.15, 0.24, 0.38, 0.5, 0.56, 0.6, 0.64, 0.68, 0.68, 0.66, 0.66, 0.7, 0.78, 0.88, 0.96, 1, 0.96, 0.8, 0.55];
+  function localHour(c, t) { const d = new Date(t); return (d.getUTCHours() + d.getUTCMinutes() / 60 + C[c].lon / 15 + 48) % 24; }
+  function botPower(c, t) {
+    // активность по местному часу: ночью мало людей, днём средне, вечером пик
+    if (capFall[c]) return 0; // столица пала — боты страны сдались
+    const h = localHour(c, t), h0 = Math.floor(h), f = h - h0, act = DAY[h0] + (DAY[(h0 + 1) % 24] - DAY[h0]) * f;
+    const wob = 0.14 * Math.sin(t / 7e5 + c * 1.7);
+    // на общей карте боты не зависят от населения: страна отбивается тем сильнее, чем больше у неё отняли
+    // выход к морю или океану — боты страны отбиваются на 10% сильнее
+    const sea = coastN[c] > 0 ? SEA_BOT : 1;
+    if (LIVE) return sea * (1 + Math.sqrt(lost[c] ? lost[c].size : 0) / 2) * Math.max(0.1, act + wob);
+    return sea * C[c].on * Math.max(0, act + wob);
+  }
+  const SEA_BOT = 1.1;
+  const online = (c, t) => Math.max(0, Math.round(botPower(c, t)));
+  // ---------- столицы ----------
+  // Зона столицы — клетки страны в квадрате 7×7 вокруг города. Больше половины зоны и сам город у одной чужой страны — столица пала:
+  // боты страны сдаются, а захватчик получает +10% к скорости зарядов за каждую столицу (не больше +30%).
+  let caps = [], capOf = [], capZone = new Map(), capFall = new Int32Array(1), start0 = new Int32Array(1), myCaps = 0;
+  function buildCaps() {
+    capFall = new Int32Array(N + 1); start0 = new Int32Array(N + 1);
+    for (const v of orig) if (land(v)) start0[v]++;
+    for (const ct of cities) {
+      if (!ct.cap || !(ct.ci >= 1 && ct.ci <= N)) continue;
+      // зона 7×7 вокруг города (49 клеток, у маленьких стран меньше — только свои клетки)
+      const c0 = Math.floor(ct.x / S), r0 = Math.floor(ct.y / S), zone = [];
+      for (let dr = -3; dr <= 3; dr++) for (let dc = -3; dc <= 3; dc++) { const r = r0 + dr, c = wrapX(c0 + dc); if (r < 0 || r >= ROWS || c < 0 || c >= COLS) continue; const i = r * COLS + c; if (orig[i] === ct.ci) zone.push(i); }
+      if (!zone.length) for (let dr = -8, bd = 1e9; dr <= 8; dr++) for (let dc = -8; dc <= 8; dc++) { const r = r0 + dr, c = wrapX(c0 + dc); if (r < 0 || r >= ROWS || c < 0 || c >= COLS) continue; const i = r * COLS + c; if (orig[i] === ct.ci && dr * dr + dc * dc < bd) { bd = dr * dr + dc * dc; zone[0] = i; } }
+      if (!zone.length) continue;
+      // центр — клетка самого города: без неё столица не падает
+      let core = zone[0], cd = 1e9; for (const i of zone) { const c = i % COLS, r = (i - c) / COLS, d = (c - c0) * (c - c0) + (r - r0) * (r - r0); if (d < cd) { cd = d; core = i; } }
+      const p = { ci: ct.ci, n: ct.n, zone: zone.slice(), core, by: 0, hit: false, hitT: 0, foe: 0, mine: 0, bx: 1e9, by0: 1e9, bx1: -1 }; caps.push(p); capOf[ct.ci] = p;
+      for (const i of zone) { const [x, y] = xyOf(i); p.bx = Math.min(p.bx, x); p.by0 = Math.min(p.by0, y); p.bx1 = Math.max(p.bx1, x + S); p.by1 = Math.max(p.by1 || 0, y + S); }
+      for (const i of p.zone) capZone.set(i, p);
+      // контур зоны столицы по краям клеток — рисуется красной линией
+      const zs = new Set(p.zone); p.path = new Path2D();
+      for (const i of p.zone) {
+        const c = i % COLS, r = (i - c) / COLS, x = c * S, y = r * S;
+        if (!zs.has(i - 1) || c === 0) { p.path.moveTo(x, y); p.path.lineTo(x, y + S); }
+        if (!zs.has(i + 1) || c === COLS - 1) { p.path.moveTo(x + S, y); p.path.lineTo(x + S, y + S); }
+        if (!zs.has(i - COLS)) { p.path.moveTo(x, y); p.path.lineTo(x + S, y); }
+        if (!zs.has(i + COLS)) { p.path.moveTo(x, y + S); p.path.lineTo(x + S, y + S); }
+      }
+      // подступы — клетки в 2 шагах вокруг зоны: если там чужая захваченная земля, враг на подходе
+      const rg = new Set();
+      for (const i of p.zone) { const c = i % COLS, r = (i - c) / COLS; for (let dr = -2; dr <= 2; dr++) for (let dc = -2; dc <= 2; dc++) { const rr = r + dr, cc = wrapX(c + dc); if (rr < 0 || rr >= ROWS || cc < 0 || cc >= COLS) continue; const j = rr * COLS + cc; if (!zs.has(j) && land(orig[j])) rg.add(j); } }
+      p.ring = [...rg]; p.near = false;
+    }
+    // клетки городов — прочность 3, клетка столицы (центр её зоны) — 5
+    cityHP.clear();
+    for (const ct of cities) {
+      if (!(ct.ci >= 1 && ct.ci <= N)) continue;
+      const c0 = Math.floor(ct.x / S), r0 = Math.floor(ct.y / S); let best = -1, bd = 9;
+      for (let dr = -2; dr <= 2; dr++) for (let dc = -2; dc <= 2; dc++) { const r = r0 + dr, c = c0 + dc; if (r < 0 || r >= ROWS || c < 0 || c >= COLS) continue; const i = r * COLS + c; if (orig[i] === ct.ci && dr * dr + dc * dc < bd) { bd = dr * dr + dc * dc; best = i; } }
+      if (best >= 0) cityHP.set(best, HP_CITY);
+    }
+    for (const p of caps) cityHP.set(p.core, HP_CAP);
+    capCoreSet = new Set(caps.map(p => p.core));
+  }
+  function capTick(quiet) {
+    let mine = 0;
+    for (const p of caps) {
+      // столица пала: одна чужая страна держит больше половины зоны (25 из 49) И саму клетку города
+      const cnt = new Map(); let foe = 0;
+      for (const i of p.zone) { const v = own[i]; if (!land(v)) continue; if (v !== p.ci) foe++; cnt.set(v, (cnt.get(v) || 0) + 1); }
+      const cv0 = own[p.core], by = land(cv0) && cv0 !== p.ci && (cnt.get(cv0) || 0) * 2 > p.zone.length ? cv0 : 0;
+      const hit = foe > 0; p.foe = foe; p.mine = me ? (cnt.get(me) || 0) : 0;
+      // контур показываем, только когда враг в зоне или уже захватил землю у её подступов (исходные границы не в счёт)
+      // и только если это касается тебя: враг у твоей столицы или ты сам подошёл к чужой
+      let near = false;
+      if (me && p.ci === me) { near = hit; if (!near && p.ring) for (const i of p.ring) { const v = own[i]; if (land(v) && v !== me && v !== orig[i]) { near = true; break; } } }
+      else if (me) { for (const i of p.zone) if (own[i] === me) { near = true; break; } if (!near && p.ring) for (const i of p.ring) if (own[i] === me && orig[i] !== me) { near = true; break; } }
+      // взятую столицу не обводим, пока на неё не нападут: у держателя отняли клетку зоны — пунктир на минуту
+      const hold = by ? (cnt.get(by) || 0) : 0;
+      if (by && by === p.by && !quiet && p.hold != null && hold < p.hold) p.atkT = Date.now();
+      if (by !== p.by) p.atkT = 0;
+      p.hold = hold;
+      if (by && !(Date.now() - (p.atkT || 0) < CAP_ATK_MS)) near = false;
+      if (near !== p.near) { p.near = near; vecDirty = true; if (near && !quiet && me && p.ci !== me && !p.by) hintOnce('cap', T('Рядом столица ') + p.n + ' (' + C[p.ci].n + T('). Красный пунктир — её зона. Возьми сам город и больше половины зоны — боты страны сдадутся, а тебе +10% к скорости зарядов.'), 8000); }
+      if (hit && !p.hit && !by && !quiet && !lapse && p.ci === me && Date.now() - p.hitT > 60000) { p.hitT = Date.now(); toast(T('Столицу ') + p.n + T(' атакуют! Враг вошёл в её зону — отбивай, пока не взяли половину и сам город'), true, 6000); }
+      p.hit = hit;
+      if (by && by === me) mine++;
+      if (by !== p.by) { const was = p.by; p.by = by; capFall[p.ci] = by; vecDirty = true; if (!quiet && !lapse) capNews(p, was); }
+      if(p.disputed&&cv0===p.ci&&(cnt.get(p.ci)||0)*2>p.zone.length){p.disputed=false;if(!quiet&&p.ci===me)stamp(T('Столица отбита'),p.n)}
+    }
+    myCaps = mine;
+    // выход к морю у своей страны: появился — штамп, пропал — предупреждение
+    const has = !!me && coastN[me] > 0;
+    if (seaFor === me && has !== seaHas && !quiet && !lapse) {
+      if (has) stamp(T('Выход к морю'), T('боты страны отбиваются на 10% сильнее'));
+      else if (cellsOf[me].length && !homeless) toast(T('Выход к морю потерян: боты твоей страны больше не получают +10%'), true, 5000);
+    }
+    seaFor = me; seaHas = has;
+  }
+  let seaFor = -1, seaHas = false;
+  const CAP_ATK_MS = 60000;
+  const capBonus = () => 1 + 0.1 * Math.min(3, myCaps);
+  // кто из игроков последним закрасил клетку города-столицы: его называем, когда столица падёт
+  const capTaker = new Map(); let capCoreSet = new Set();
+  function noteTaker(t, e, u) {
+    if (e >= HIT_F || !u) return; const i = e >>> 8; if (!capCoreSet.has(i)) return;
+    const o = capTaker.get(i); if (!o || t >= o.t) capTaker.set(i, { u, t, v: e & 255 });
+  }
+  function takerOf(p) {
+    const o = capTaker.get(p.core); if (!o || o.v !== p.by) return null;
+    const mineU = uid || devId || 'me';
+    return o.u === mineU ? 'me' : (publicName(o.u));
+  }
+  function capNews(p, was) {
+    const cn = C[p.ci].n;
+    if (p.by) {
+      const tk = takerOf(p), who = tk && tk !== 'me' ? tk : '';
+      if (p.ci === me) { stamp(T('Столица пала'), p.n + T(' · держит ') + C[p.by].n, true); toast(T('Пала твоя столица ') + p.n + T('! Захватчик — ') + C[p.by].n + (who ? T(', последний удар по городу — ') + who : '') + T('. Боты страны сдались. Отбей город и половину зоны'), true, 6000); }
+      else if (p.by === me) {
+        // столицу взяла твоя страна — показываем всем её игрокам, кто это сделал
+        if (tk === 'me') { onMyCapital(p); stamp(T('Столица взята'), p.n + T(' · +10% к скорости зарядов')); toast(T('Ты взял столицу ') + p.n + ' (' + cn + T('): её боты сдались, у всей команды +10% к скорости зарядов'), false, 5000); }
+        else if (who) { stamp(T('Столица взята'), p.n + T(' · последний удар — ') + who); toast(T('Наша страна взяла столицу ') + p.n + ' (' + cn + T('). Последний удар по городу — ') + who + T('. Её боты сдались, у всей команды +10% к скорости зарядов'), false, 7000); }
+        else { stamp(T('Столица взята'), p.n + T(' · +10% к скорости зарядов')); toast(T('Наша страна взяла столицу ') + p.n + ' (' + cn + T('): её боты сдались, у всей команды +10% к скорости зарядов'), false, 6000); }
+      }
+      else toast(T('Пала столица ') + p.n + ' (' + cn + T('). Захватчик — ') + C[p.by].n + (who ? T(', последний удар — ') + who : ''), false, 4500);
+    } else if (was) {
+      if(own[p.core]!==p.ci||p.foe*2>=p.zone.length){p.disputed=true;if(p.ci===me||was===me)toast(T('Спорная столица · ')+p.n+T('. Единого захватчика нет.'));return}
+      if (p.ci === me) { stamp(T('Столица отбита'), p.n + T(' · боты снова в строю')); }
+      else if (was === me) toast(T('Столицу ') + p.n + T(' у нас отбили'), true, 4000);
+    }
+  }
+  // штамп на большое событие: котёл, столица, звание, конец сезона
+  let stampT = 0;
+  function stamp(big, small, bad) {
+    if (lapse) return;
+    const el = $('#stamp'); el.hidden = false; el.className = '';
+    el.innerHTML = '<div class="stamp' + (bad ? ' bad' : '') + '"><b>' + esc(big) + '</b>' + (small ? '<span>' + esc(small) + '</span>' : '') + '</div>';
+    void el.offsetWidth; el.className = 'on';
+    clearTimeout(stampT); stampT = setTimeout(() => { el.className = 'off'; stampT = setTimeout(() => { el.hidden = true; }, 520); }, 2600);
+  }
+  // подсказки в нужный момент — по одной, один раз на устройстве
+  let hintsSeen = {}; try { hintsSeen = JSON.parse(localStorage.getItem('pixwar-hints') || '{}') || {}; } catch (e) { hintsSeen = {}; }
+  function hintOnce(key, text, ms) {
+    if (hintsSeen[key] || lapse) return false;
+    hintsSeen[key] = 1; try { localStorage.setItem('pixwar-hints', JSON.stringify(hintsSeen)); } catch (e) { /* */ }
+    toast(text, false, ms || 7000); return true;
+  }
+  // ---------- котлы ----------
+  // Чужой участок до 15 клеток, со всех сторон окружённый твоими клетками (море, серые земли и край карты — стена),
+  // переходит к тебе. Участок со столицей котлом не взять — только штурмом.
+  const POCKET_MAX = 15;
+  function pockets(c, painted) {
+    const taken = new Set(), out = [];
+    for (const p of painted) for (const n of nbs(p)) {
+      if (taken.has(n) || !land(own[n]) || own[n] === c) continue;
+      const vis = new Set([n]), q = [n]; let big = false, hasCap = false;
+      while (q.length && !big) {
+        const i = q.pop(); if (capCoreSet.has(i)) hasCap = true;
+        for (const m of nbs(i)) { if (vis.has(m) || !land(own[m]) || own[m] === c) continue; vis.add(m); q.push(m); if (vis.size > POCKET_MAX) { big = true; break; } }
+      }
+      if(!big&&!hasCap) for(const j of vis)if(portOf.get(j)?.some(link=>link.to.cells.some(t=>!vis.has(t)&&own[t]===own[j]))){big=true;break}
+      if (!big && !hasCap && out.length+vis.size<=POCKET_MAX) for (const i of vis) { taken.add(i); out.push(i); }
+    }
+    return out;
+  }
+  // ---------- награды сезона ----------
+  // Империя — больше всех клеток; Экспансия — больше всех чужой земли; Прорыв — рост от стартового размера (база не меньше 200 клеток)
+  function awardData() {
+    const conq = new Int32Array(N + 1);
+    for (let i = 0; i < own.length; i++) { const v = own[i], o = orig[i]; if (land(v) && land(o) && v !== o) conq[v]++; }
+    const grow = c => (cellsOf[c].length - start0[c]) / Math.max(start0[c], 200) * 100;
+    const best = f => { let b = 1, bv = -Infinity; for (let c = 1; c <= N; c++) { const v = f(c); if (v > bv || (v === bv && cellsOf[c].length > cellsOf[b].length)) { bv = v; b = c; } } return [b, bv]; };
+    return { conq, grow, imp: best(c => cellsOf[c].length), exp: best(c => conq[c]), pro: best(grow) };
+  }
+  const pct = v => (v >= 0 ? '+' : '−') + Math.abs(v).toFixed(v >= 100 || v <= -100 ? 0 : 1).replace('.', DC) + '%';
+  function awardsHtml(a) {
+    const row = (t, d, c, v) => '<div class="rw"><span><b>' + t + '</b> <span class="mute" style="font-size:12px">' + d + '</span></span><span>' + (c ? '<span class="chip" style="background:' + C[c].col + '"></span>' + flagImg(c, 10) + esc(C[c].n) + ' · ' + v : T('<span class="mute">пока никто</span>')) + '</span></div>';
+    return '<div class="box awards">' + row(T('Империя'), T('больше всех клеток'), a.imp[0], fmt(a.imp[1])) + row(T('Экспансия'), T('больше всех чужой земли'), a.exp[1] > 0 ? a.exp[0] : 0, fmt(a.exp[1])) + row(T('Прорыв'), T('рост от старта'), a.pro[1] > 0 ? a.pro[0] : 0, pct(a.pro[1])) + '</div>';
+  }
+  // ---------- режим фокуса ----------
+  // своя страна ярче, соседи и те, кто тебя атакует, — в обычном цвете, остальной мир приглушён
+  let focus = true; try { focus = localStorage.getItem('pixwar-focus') !== '0'; } catch (e) { /* */ }
+  let pal = null, focusKey = '', focusS = null;
+  function focusTick(force) {
+    const on = !!(focus && me);
+    let s = null;
+    if (on) { s = new Set([me]); if (myDirty) buildMine(); for (const i of myFront) { const v = own[i]; if (land(v)) s.add(v); } for (const [, v] of lostRecent) s.add(v); }
+    const key = on ? [...s].sort((a, b) => a - b).join(',') : 'off';
+    if (!force && key === focusKey) return;
+    focusKey = key; focusS = s;
+    pal = rgb.map((c, v) => { if (!c || !v) return c; if (v === me) return c.map((x,q)=>Math.round(.4*x+.6*full[v][q])); if (!on || s.has(v)) return c; return c.map((x, q) => Math.round(x * 0.55 + [226, 220, 205][q] * 0.45)); });
+    for (let i = 0; i < own.length; i++) pix(gimg, i, own[i]);
+    gridDirty = cellsDirty = vecDirty = true; req();
+  }
+  function renderFocusBtn() { const b = $('#zfocus'); if (!b) return; b.hidden = !me; b.setAttribute('aria-pressed', String(focus)); b.title = focus ? T('Фокус включён: твоя страна и соседи яркие, остальной мир приглушён') : T('Фокус выключен: все страны в полном цвете'); }
+  // ---------- боты ----------
+  function botPaint(c) {
+    const list = cellsOf[c];
+    if (!list.length) { // возрождение: бьём по своей исконной клетке (если страна не выбыла)
+      const o = outOf(c); if (o && o.out) return;
+      for (let t = 0; t < 30; t++) { const j = (Math.random() * own.length) | 0; if (core[j] === c && land(own[j])) { if (hitCell(j, c)) setCell(j, c, 'bot'); return; } }
+      return;
+    }
+    for (let t = 0; t < 40; t++) {
+      const i = list[(Math.random() * list.length) | 0], ns = nbs(i);
+      for(const path of portOf.get(i)||[])ns.push(...path.to.cells);
+      let j = -1;
+      for (const n of ns) if (land(own[n]) && own[n] !== c && core[n] === c) { j = n; break; } // сначала вернуть своё
+      if (j < 0) { const n = ns[(Math.random() * ns.length) | 0]; if (land(own[n]) && own[n] !== c) j = n; }
+      if (j >= 0) { if (hitCell(j, c)) setCell(j, c, 'bot'); return; }
+    }
+  }
+  function simStep(dt, t) {
+    for (let c = 1; c <= N; c++) {
+      const o = online(c, t); if (!o) continue;
+      const e = o * dt / (REGEN * BOT_SLOW), n = Math.floor(e) + (Math.random() < e % 1 ? 1 : 0);
+      for (let k = 0; k < n; k++) botPaint(c);
+    }
+  }
+  let simLast = 0;
+  function simTick() {
+    const now = performance.now(), dt = Math.min(1500, now - (simLast || now)); simLast = now;
+    if(LIVE||!me||!st||st.season.over||seasonT()>=SEASON)return;
+    settle(seasonT());simStep(dt,Date.now());reconcile(seasonT());
+    if (st) { const m = st.marks || (st.marks = []); if (!m.length || Date.now() - m[m.length - 1][0] > 30000) { m.push([Date.now(), logN]); if (m.length > 4000) m.splice(0, m.length - 4000); } }
+    if (cellsDirty) req();
+  }
+  // ---------- вид и отрисовка ----------
+  const k = () => CW / view.w;
+  const vh = () => view.w * CH / CW;
+  // мир зациклен по горизонтали: рисуем столько копий карты, сколько попадает в экран
+  function eachCopy(fn) {
+    const WR = COLS * S, x0 = view.x;
+    try { for (let o = Math.floor(x0 / WR) * WR; o < x0 + view.w; o += WR) { view.x = x0 - o; fn(); } } finally { view.x = x0; }
+  }
+  function resize() {
+    CW = stage.clientWidth || 1; CH = stage.clientHeight || 1; dpr = Math.min(2, window.devicePixelRatio || 1);
+    for (const c of Object.values(cv)) { c.width = Math.round(CW * dpr); c.height = Math.round(CH * dpr); }
+    setView(view.x, view.y, view.w);
+  }
+  function setView(x, y, w) {
+    const cx0 = x + w / 2, cy0 = y + w * CH / CW / 2;
+    w = Math.max(W.W / 160, Math.min(W.W * 1.05, w));
+    const h = w * CH / CW;
+    x = cx0 - w / 2; y = cy0 - h / 2;
+    // идёт смена масштаба: готовые холсты моря и берега пока растягиваются, чётко перерисуются, когда масштаб замрёт
+    if (view.w && Math.abs(w - view.w) > view.w * 1e-6) { zoomT = performance.now(); clearTimeout(zoomSettle); zoomSettle = setTimeout(() => { cellsDirty = vecDirty = true; req(); }, 180); }
+    view.w = w;
+    const WR = COLS * S;
+    view.x = w >= W.W ? (W.W - w) / 2 : ((x % WR) + WR) % WR;
+    // весь мир по высоте влезает — его можно сдвинуть, но не за край экрана (нужно, когда часть экрана закрыта панелью)
+    view.y = h >= W.H ? Math.max(W.H - h, Math.min(0, y)) : Math.max(-h * 0.2, Math.min(W.H - h * 0.8, y));
+    cellsDirty = vecDirty = true; req();
+  }
+  let flyRaf = 0;
+  function flyTo(x, y, w, ms) {
+    cancelAnimationFrame(flyRaf);
+    const x0 = view.x, y0 = view.y, w0 = view.w, t0 = performance.now(), Tv = ms === undefined ? 700 : ms, a = CH / CW;
+    { const WR = COLS * S; x += Math.round(((x0 + w0 / 2) - (x + w / 2)) / WR) * WR; } // лететь к ближайшей копии мира
+    if (Tv <= 0 || matchMedia('(prefers-reduced-motion: reduce)').matches) { setView(x, y, w); return; }
+    const step = now => {
+      const t = Math.min(1, (now - t0) / Tv), e = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+      const ww = Math.exp(Math.log(w0) + (Math.log(w) - Math.log(w0)) * e);
+      const mx = (x0 + w0 / 2) + ((x + w / 2) - (x0 + w0 / 2)) * e, my = (y0 + w0 * a / 2) + ((y + w * a / 2) - (y0 + w0 * a / 2)) * e;
+      setView(mx - ww / 2, my - ww * a / 2, ww);
+      if (t < 1) flyRaf = requestAnimationFrame(step);
+    };
+    flyRaf = requestAnimationFrame(step);
+  }
+  function fitWorld(ms, inset) {
+    const b0 = inset ? inset.b : 0, a = (CH - b0) / CW, w = a > W.H / W.W ? W.W : Math.min(W.W * 1.05, W.H / a);
+    flyTo((W.W - w) / 2, W.H / 2 - (CH - b0) / 2 * (w / CW), w, ms);
+  }
+  function centerOn(c, ms, inset) {
+    const list = cellsOf[c].length ? (inset ? mainCells(c) : cellsOf[c]) : origCells(c); if (!list || !list.length) { fitWorld(ms); return; }
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const i of list) { const [x, y] = xyOf(i); x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x + S); y1 = Math.max(y1, y + S); }
+    if(x1-x0>COLS*S/2){
+      const xs=[...new Set(list.map(i=>i%COLS))].sort((a,b)=>a-b);
+      let cut=0,space=xs[0]+COLS-xs.at(-1);
+      for(let j=1;j<xs.length;j++)if(xs[j]-xs[j-1]>space){cut=j;space=xs[j]-xs[j-1]}
+      if(cut){x0=xs[cut]*S;x1=(COLS+xs[cut-1]+1)*S}
+    }
+    // inset — сколько экрана слева/снизу закрыто панелью: страну ставим в центр видимой части
+    const l = inset ? Math.min(inset.l, CW * 0.6) : 0, rr = inset && inset.r || 0, bt = inset ? Math.min(inset.b, CH * 0.7) : 0, vw = CW - l - rr, vhh = CH - bt;
+    const ext = Math.max((x1 - x0) * CW / vw, (y1 - y0) * CW / vhh);
+    let w = Math.max(W.W / 40, Math.min(W.W, ext * (inset ? inset.f || 2.2 : 3.2)));
+    if(w>=W.W&&ext<W.W)w=Math.min(W.W*.998,ext*1.14);
+    // на телефоне клетки должны быть крупными, чтобы попадать пальцем
+    if (CW < 760 && !inset) w = Math.min(W.W, Math.max(ext * 1.3, Math.min(w, CW * S / 26)));
+    const u = w / CW;
+    flyTo((x0 + x1) / 2 - (l + vw / 2) * u, (y0 + y1) / 2 - (vhh / 2) * u, w, ms);
+  }
+  // самая большая часть страны (материк без дальних островов) — её и показываем при выборе и в кадре 9:16
+  function mainCells(c) {
+    const L = labels.find(x => x.c === c && x.main), all = cellsOf[c];
+    if (!L || all.length < 2) return all;
+    let i0 = -1, bd = Infinity;
+    for (const i of all) { const [x, y] = xyOf(i), d = (x - L.x) * (x - L.x) + (y - L.y) * (y - L.y); if (d < bd) { bd = d; i0 = i; } }
+    const seen = new Set([i0]), q = [i0];
+    for (let h = 0; h < q.length; h++) for (const n of nbs(q[h])) if (own[n] === c && !seen.has(n)) { seen.add(n); q.push(n); }
+    return q;
+  }
+  const origCells = c => { const o = []; for (let i = 0; i < orig.length; i++) if (orig[i] === c) o.push(i); return o; };
+  const millerY = lat => 1.25 * Math.log(Math.tan(Math.PI / 4 + 0.4 * lat * Math.PI / 180));
+  const geo = (lon, lat) => [(lon + 180) / 0.36, (millerY(84) - millerY(lat)) * 1000 / (2 * Math.PI)];
+  const PARTS = [[T('Европа'), -12, 34, 45, 71], [T('Ближний Восток и Кавказ'), 25, 12, 63, 44], [T('Азия'), 58, -2, 150, 56], [T('Африка'), -20, -36, 55, 38], [T('Северная Америка'), -170, 6, -50, 72], [T('Южная Америка'), -85, -56, -32, 13], [T('Океания'), 110, -48, 180, 2]];
+  function goPart(i) { const [, a0, b0, a1, b1] = PARTS[i], [x0, y1] = geo(a0, b0), [x1, y0] = geo(a1, b1), a = CH / CW, w = Math.max(x1 - x0, (y1 - y0) / a) * 1.06; flyTo((x0 + x1) / 2 - w / 2, (y0 + y1) / 2 - w * a / 2, w); }
+  function req() { if (!rq) rq = requestAnimationFrame(frame); }
+  function frame(t) {
+    rq = 0;
+    if (cellsDirty) drawCells();
+    if (vecDirty) drawVec();
+    drawFx(t);
+    xyTick();
+    if (flashes.length || (lapse && lapse.play) || (!lapse && hot.length && !calmMotion)) req();
+  }
+  const SEA = '#BCD7E4', SEA_LINE = 'rgba(52,104,124,';
+  function drawCells() {
+    cellsDirty = false;
+    const g = cx.cells, kk = k() * dpr;
+    g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, cv.cells.width, cv.cells.height);
+    const src = lapse ? lapse.cv : grid;
+    if (lapse) { if (lapse.dirty) { lapse.ctx.putImageData(lapse.img, 0, 0); lapse.dirty = false; } }
+    else if (gridDirty) { gctx.putImageData(gimg, 0, 0); gridDirty = partDirty = false; dx0 = dy0 = 1e9; dx1 = dy1 = -1; }
+    else if (partDirty) { gctx.putImageData(gimg, 0, 0, dx0, dy0, dx1 - dx0 + 1, dy1 - dy0 + 1); partDirty = false; dx0 = dy0 = 1e9; dx1 = dy1 = -1; }
+    g.imageSmoothingEnabled = false;
+    eachCopy(() => drawCellsAt(g, kk, src));
+    // море с сеткой градусов и береговыми линиями подкладывается под сушу (швы клеток остаются только на суше).
+    // На мелком масштабе весь мир моря рисуется один раз под текущий масштаб, а при сдвиге карты только копируется — без пересчёта
+    g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = 'destination-over';
+    const wb = worldBg(kk);
+    if (wb) {
+      const sc = kk / wbK, ww = wb.width * sc, hh = wb.height * sc, y0 = Math.round(-view.y * kk), y1 = y0 + hh, H2 = cv.cells.height;
+      eachCopy(() => (sc === 1 ? g.drawImage(wb, Math.round(-view.x * kk), y0) : g.drawImage(wb, -view.x * kk, -view.y * kk, ww, hh)));
+      // над и под миром (если он ниже экрана) — просто море
+      g.fillStyle = SEA; if (y0 > 0) g.fillRect(0, 0, cv.cells.width, y0); if (y1 < H2) g.fillRect(0, y1, cv.cells.width, H2 - y1);
+    } else { const v = viewBg(kk); blitView(g, v, v.cv, kk); }
+    g.globalCompositeOperation = 'source-over';
+  }
+  let wbCv = null, wbK = 0, vb = null, zoomT = 0, zoomSettle = 0;
+  const zooming = () => performance.now() - zoomT < 170;
+  // крупный масштаб: море, сетка, береговые линии, а также берег, озёра и реки рисуются на холст чуть больше экрана (запас 15% с каждой стороны);
+  // пока карта двигается в пределах запаса, холсты только копируются, перерисовка — когда вышли за запас или сменился масштаб
+  function blitView(g, v, c, kk) {
+    const sc = kk / v.kk, x = (v.x0 - view.x) * kk, y = (v.y0 - view.y) * kk;
+    if (Math.abs(sc - 1) < 1e-6) g.drawImage(c, Math.round(x), Math.round(y)); else g.drawImage(c, x, y, c.width * sc, c.height * sc);
+  }
+  function viewBg(kk) {
+    const kp = kk / dpr, vw = view.w, vhh = vh();
+    if (vb && (Math.abs(vb.kk - kk) < 1e-6 || zooming()) && view.x >= vb.x0 && view.y >= vb.y0 && view.x + vw <= vb.x0 + vb.w && view.y + vhh <= vb.y0 + vb.h) return vb;
+    const m = 0.15, w = vw * (1 + 2 * m), h = vhh * (1 + 2 * m), x0 = view.x - vw * m, y0 = view.y - vhh * m;
+    const c1 = (vb && vb.cv) || document.createElement('canvas'), c2 = (vb && vb.top) || document.createElement('canvas');
+    const W2 = Math.ceil(w * kk), H2 = Math.ceil(h * kk); c1.width = W2; c1.height = H2; c2.width = W2; c2.height = H2;
+    const b = c1.getContext('2d'), t = c2.getContext('2d'), WR = COLS * S;
+    b.fillStyle = SEA; b.fillRect(0, 0, W2, H2);
+    for (let o = Math.floor(x0 / WR) * WR; o < x0 + w; o += WR) {
+      const lx = x0 - o;
+      b.setTransform(kk, 0, 0, kk, -lx * kk, -y0 * kk); b.lineWidth = 1 / kk; b.strokeStyle = 'rgba(52,104,124,.09)'; b.stroke(paths.grat); waterLines(b, kp, [lx, y0, lx + w, y0 + h]);
+      t.setTransform(kk, 0, 0, kk, -lx * kk, -y0 * kk); drawShores(t, kk, kp);
+    }
+    vb = { kk, x0, y0, w, h, cv: c1, top: c2 };
+    return vb;
+  }
+  // готовое море всего мира под точный масштаб: строится, когда меняется масштаб, пока картинка не шире 4096 px
+  function worldBg(kk) {
+    const w = Math.ceil(W.W * kk), h = Math.ceil(W.H * kk);
+    if (w > 4096 || h > 4096 || !WL || k() < 0.55) return null;
+    vb = null;
+    if (wbCv && (Math.abs(wbK - kk) < 1e-6 || zooming())) return wbCv;
+    if (!wbCv) wbCv = document.createElement('canvas');
+    wbCv.width = w; wbCv.height = h; wbK = kk;
+    const b = wbCv.getContext('2d'); b.fillStyle = SEA; b.fillRect(0, 0, w, h);
+    b.setTransform(kk, 0, 0, kk, 0, 0); b.lineWidth = 1 / kk; b.strokeStyle = 'rgba(52,104,124,.09)'; b.stroke(paths.grat);
+    if (!wlTiles) buildWL();
+    b.imageSmoothingEnabled = true; b.drawImage(wlImg, 0, 0, W.W, W.H);
+    return wbCv;
+  }
+  // береговые линии, как на гравированных картах: тонкие линии вдоль берега, всё дальше и бледнее.
+  // Мелкий масштаб — одна заранее нарисованная картинка на весь мир; крупный — линии только для видимых кусков берега.
+  let WL = true, wlImg = null, wlTiles = null;
+  const WL_T = 50, WL_SC = 2.5;
+  function buildWL() {
+    const subs = W.coast.split('M').filter(Boolean), nx = Math.ceil(W.W / WL_T), ny = Math.ceil(W.H / WL_T), bins = [];
+    for (let q = 0; q < nx * ny; q++) bins.push([]);
+    for (const sp of subs) {
+      const v = sp.split(/[L,]/); let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+      for (let q = 0; q + 1 < v.length; q += 2) { const x = +v[q], y = +v[q + 1]; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+      for (let ty = Math.max(0, Math.floor(y0 / WL_T)); ty <= Math.min(ny - 1, Math.floor(y1 / WL_T)); ty++)
+        for (let tx = Math.max(0, Math.floor(x0 / WL_T)); tx <= Math.min(nx - 1, Math.floor(x1 / WL_T)); tx++) bins[ty * nx + tx].push('M' + sp);
+    }
+    wlTiles = bins.map((a2, q) => a2.length ? { p: new Path2D(a2.join('')), x: (q % nx) * WL_T, y: Math.floor(q / nx) * WL_T } : null).filter(Boolean);
+    const c2 = document.createElement('canvas'); c2.width = Math.ceil(W.W * WL_SC); c2.height = Math.ceil(W.H * WL_SC);
+    const g = c2.getContext('2d'); g.scale(WL_SC, WL_SC); g.lineJoin = 'round'; g.lineCap = 'round';
+    for (const [d, a2] of [[5.6, 0.16], [2.8, 0.3]]) { g.lineWidth = 2 * d; g.strokeStyle = SEA_LINE + a2 + ')'; g.stroke(paths.coast); g.lineWidth = 2 * d - 0.5; g.strokeStyle = SEA; g.stroke(paths.coast); }
+    wlImg = c2;
+  }
+  function waterLines(g, kp, r) {
+    if (!WL || kp < 0.55 || !paths.coast) return;
+    if (!wlTiles) buildWL();
+    if (kp < 2.6) { g.imageSmoothingEnabled = true; g.drawImage(wlImg, 0, 0, W.W, W.H); return; }
+    const m = 13 / kp, rr = r || [view.x, view.y, view.x + view.w, view.y + vh()];
+    const rings = [[12, 0.22], [7.5, 0.36], [3.6, 0.55]], vx0 = rr[0] - m, vx1 = rr[2] + m, vy0 = rr[1] - m, vy1 = rr[3] + m;
+    const vis = wlTiles.filter(t => t.x < vx1 && t.x + WL_T > vx0 && t.y < vy1 && t.y + WL_T > vy0); if (!vis.length) return;
+    g.save(); g.lineJoin = 'round'; g.lineCap = 'round';
+    for (const [d, a2] of rings) {
+      g.lineWidth = 2 * d / kp; g.strokeStyle = SEA_LINE + a2 + ')'; for (const t of vis) g.stroke(t.p);
+      g.lineWidth = (2 * d - 1.3) / kp; g.strokeStyle = SEA; for (const t of vis) g.stroke(t.p);
+    }
+    g.restore();
+  }
+  function drawCellsAt(g, kk, src) {
+    g.setTransform(kk, 0, 0, kk, -view.x * kk, -view.y * kk);
+    g.imageSmoothingEnabled = false;
+    g.drawImage(src, 0, 0, COLS * S, ROWS * S);
+    // при приближении клетки становятся «пикселями» с тонкими швами
+    const cp = S * k();
+    if (cp >= 7) {
+      const c0 = Math.max(0, Math.floor(view.x / S)), c1 = Math.min(COLS, Math.ceil((view.x + view.w) / S)), r0 = Math.max(0, Math.floor(view.y / S)), r1 = Math.min(ROWS, Math.ceil((view.y + vh()) / S));
+      // швы между клетками — едва заметные: сильной линией остаётся только граница стран
+      g.strokeStyle = 'rgba(29,34,36,' + Math.min(0.16, 0.06 + (cp - 7) / 180).toFixed(3) + ')'; g.lineWidth = Math.max(0.75, Math.min(1.5, cp * 0.04)) / kk;
+      g.globalCompositeOperation = 'source-atop'; g.beginPath();
+      for (let c = c0; c <= c1; c++) { g.moveTo(c * S, r0 * S); g.lineTo(c * S, r1 * S); }
+      for (let r = r0; r <= r1; r++) { g.moveTo(c0 * S, r * S); g.lineTo(c1 * S, r * S); }
+      g.stroke(); g.globalCompositeOperation = 'source-over';
+    }
+    // границы между странами — тёмной линией по краям клеток: видно, где кончается одна страна и начинается другая, даже если цвета похожи
+    if (cp >= 2.5) {
+      const c0 = Math.max(0, Math.floor(view.x / S)), c1 = Math.min(COLS - 1, Math.ceil((view.x + view.w) / S)), r0 = Math.max(0, Math.floor(view.y / S)), r1 = Math.min(ROWS - 1, Math.ceil((view.y + vh()) / S));
+      const cur = lapse ? lapse.own : own, at = i => cur[i];
+      const pth = new Path2D();
+      for (let r = r0; r <= r1; r++) {
+        const row = r * COLS;
+        for (let c = c0; c <= c1; c++) {
+          const i = row + c, v = at(i); if (!land(v)) continue;
+          if (c < COLS - 1) { const w2 = at(i + 1); if (land(w2) && w2 !== v) { pth.moveTo((c + 1) * S, r * S); pth.lineTo((c + 1) * S, (r + 1) * S); } }
+          if (r < ROWS - 1) { const w2 = at(i + COLS); if (land(w2) && w2 !== v) { pth.moveTo(c * S, (r + 1) * S); pth.lineTo((c + 1) * S, (r + 1) * S); } }
+        }
+      }
+      g.lineCap = 'square'; g.strokeStyle = 'rgba(29,34,36,' + Math.min(0.85, 0.45 + cp / 40).toFixed(2) + ')'; g.lineWidth = Math.max(1.2, Math.min(3, cp * 0.16)) / kk; g.stroke(pth);
+    }
+  }
+  function drawVec() {
+    vecDirty = false;
+    const g = cx.vec, kk = k() * dpr, kp = k();
+    g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, cv.vec.width, cv.vec.height);
+    const wt = worldTop(kk, kp);
+    if (wt) { const sc = kk / wtK; eachCopy(() => (sc === 1 ? g.drawImage(wt, Math.round(-view.x * kk), Math.round(-view.y * kk)) : g.drawImage(wt, -view.x * kk, -view.y * kk, wt.width * sc, wt.height * sc))); }
+    else { const v = viewBg(kk); blitView(g, v, v.top, kk); }
+    eachCopy(() => drawVecAt(g, kk, kp));
+    drawFrame(g, kp);
+  }
+  // Градусная рамка, как у листа топографической карты: чёрно-белые деления — настоящие градусы долготы и широты того,
+  // что сейчас на экране; в углу — номер листа по разграфке миллионной карты (у Армении K-38).
+  const lonAt = x => { let l = (view.x + x / k()) * 0.36 - 180; l = ((l + 180) % 360 + 360) % 360 - 180; return l; };
+  const latAt = y => { const m = millerY(84) - (view.y + y / k()) * 2 * Math.PI / 1000; return (Math.atan(Math.exp(m / 1.25)) - Math.PI / 4) / 0.4 * 180 / Math.PI; };
+  const yOfLat = lat => (geo(0, lat)[1] - view.y) * k();
+  function sheetNo(lon, lat) {
+    const row = 'ABCDEFGHIJKLMNOPQRSTUV'[Math.min(21, Math.floor(Math.abs(lat) / 4))], col = Math.min(60, Math.floor((lon + 180) / 6) + 1);
+    return (lat < 0 ? 'S' : '') + row + '-' + col;
+  }
+  const degTxt = (v, pos, neg) => Math.round(Math.abs(v)) + '°' + (Math.round(v) === 0 ? '' : ' ' + (v > 0 ? pos : neg));
+  let sheetTxt = '';
+  function drawFrame(g, kp) {
+    const B = CW > 760 ? 8 : 6, Tv = 3, o = B - Tv - 1;
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    g.fillStyle = '#EEF1EC'; g.fillRect(0, 0, CW, B); g.fillRect(0, CH - B, CW, B); g.fillRect(0, 0, B, CH); g.fillRect(CW - B, 0, B, CH);
+    // шаг делений по масштабу: деление не уже ~24 px
+    const degPx = kp / 0.36, steps = [0.5, 1, 2, 5, 10, 15, 30, 45], st = steps.find(x => x * degPx >= 24) || 90;
+    g.fillStyle = '#1D2224';
+    // долгота — сверху и снизу
+    const l0 = (view.x) * 0.36 - 180, first = Math.floor(l0 / st) * st;
+    const labels = [];
+    for (let L = first; ; L += st) {
+      const x0 = Math.max(B, (L + 180) / 0.36 * kp - view.x * kp), x1 = Math.min(CW - B, (L + st + 180) / 0.36 * kp - view.x * kp);
+      if (x0 >= CW - B) break;
+      if (x1 > x0 && Math.round(L / st) % 2 === 0) { g.fillRect(x0, o, x1 - x0, Tv); g.fillRect(x0, CH - B + 1, x1 - x0, Tv); }
+      const xt = (L + 180) / 0.36 * kp - view.x * kp; if (xt > B + 30 && xt < CW - B - 30 && Math.round(L / st) % 2 === 0) labels.push([xt, 'x', ((L + 180) % 360 + 360) % 360 - 180]);
+    }
+    // широта — слева и справа (шаг тот же в градусах, проекция растягивает к полюсам)
+    const latTop = latAt(B), latBot = latAt(CH - B);
+    for (let L = Math.floor(latBot / st) * st; L < latTop + st; L += st) {
+      const ya = yOfLat(Math.min(84, L + st)), yb = yOfLat(Math.max(-60, L)), y0 = Math.max(B, ya), y1 = Math.min(CH - B, yb);
+      if (y1 > y0 && Math.round(L / st) % 2 === 0) { g.fillRect(o, y0, Tv, y1 - y0); g.fillRect(CW - B + 1, y0, Tv, y1 - y0); }
+      const yt = yOfLat(L); if (L > -60 && L < 84 && yt > B + 24 && yt < CH - B - 24 && Math.round(L / st) % 2 === 0) labels.push([yt, 'y', L]);
+    }
+    g.strokeStyle = '#1D2224'; g.lineWidth = 1; g.strokeRect(B - 0.5, B - 0.5, CW - 2 * B + 1, CH - 2 * B + 1);
+    // подписи градусов — у верхнего и левого края, бледно, чтобы не спорить с картой
+    if (CW > 520) {
+      g.font = '500 11px "Golos Text", system-ui, sans-serif'; g.textBaseline = 'top'; g.lineWidth = 3; g.lineJoin = 'round'; g.strokeStyle = 'rgba(238,241,236,.9)'; g.fillStyle = 'rgba(29,34,36,.7)';
+      let lastX = -99, lastY = -99;
+      for (const [p, ax, v] of labels) {
+        if (ax === 'x') { const t = degTxt(v, T('в. д.'), T('з. д.')); if (p - lastX < 70) continue; lastX = p; g.textAlign = 'center'; g.strokeText(t, p, B + 3); g.fillText(t, p, B + 3); }
+        else { const t = degTxt(v, T('с. ш.'), T('ю. ш.')); if (p - lastY < 40) continue; lastY = p; g.textAlign = 'left'; g.strokeText(t, B + 4, p - 6); g.fillText(t, B + 4, p - 6); }
+      }
+    }
+    const cl = lonAt(CW / 2), ca = latAt(CH / 2), t = sheetNo(cl, Math.max(-87, Math.min(87, ca)));
+    if (t !== sheetTxt) { sheetTxt = t; const el = $('#sheetno'); if (el) el.innerHTML = T('Лист ') + t + T('<small>в центре ≈ ') + Math.round(32 * Math.cos(Math.max(-80, Math.min(80, ca)) * Math.PI / 180)) + T(' км по ширине</small>'); }
+  }
+  function drawShores(g, kk, kp) {
+    g.lineJoin = 'round';
+    g.fillStyle = SEA; g.fill(paths.lakes);
+    g.lineWidth = 0.9 / kk; g.strokeStyle = 'rgba(52,104,124,.7)'; g.stroke(paths.lakes);
+    if (kp > 1.6) { g.lineWidth = Math.min(1.6, 0.4 + kp * 0.08) / kk; g.strokeStyle = 'rgba(52,104,124,.55)'; g.stroke(paths.rivers); }
+    g.lineWidth = 1.15 / kk; g.strokeStyle = 'rgba(37,78,94,.9)'; g.stroke(paths.coast);
+  }
+  let wtCv = null, wtK = 0;
+  function worldTop(kk, kp) {
+    const w = Math.ceil(W.W * kk), h = Math.ceil(W.H * kk);
+    if (w > 4096 || h > 4096) return null;
+    if (wtCv && (Math.abs(wtK - kk) < 1e-6 || zooming())) return wtCv;
+    if (!wtCv) wtCv = document.createElement('canvas');
+    wtCv.width = w; wtCv.height = h; wtK = kk;
+    const b = wtCv.getContext('2d'); b.setTransform(kk, 0, 0, kk, 0, 0); drawShores(b, kk, kp);
+    return wtCv;
+  }
+  function drawVecAt(g, kk, kp) {
+    // берег, озёра и реки уже скопированы из кэша в drawVec
+    g.setTransform(kk, 0, 0, kk, -view.x * kk, -view.y * kk);
+    g.lineJoin = 'round';
+    if (layers.damage&&dmgSet.size && !lapse) drawSplit(g, kk);
+    // начальная территория своей страны — сплошной чёрной линией, видна только тому, кто за неё играет
+    if (me&&layers.borders) {
+      if (origFor !== me) buildOrigBorder();
+      g.save(); g.lineCap = 'square'; g.lineJoin = 'miter'; g.lineWidth = Math.max(1.6, Math.min(3, 1.2 + kp * 0.14)) / kk; g.strokeStyle = 'rgba(29,34,36,.95)'; g.stroke(origPath); g.restore();
+    }
+    // столичный регион (зона 7×7) — красной обводкой, когда клетки уже различимы
+    if (layers.caps&&!lapse && S * kp >= 2) {
+      g.save(); g.lineCap = 'butt'; g.lineJoin = 'miter'; g.lineWidth = Math.max(1.6, Math.min(2.8, 1.2 + kp * 0.12)) / kk;
+      g.setLineDash([7 / kp, 4.5 / kp]); g.strokeStyle = '#B8322A';
+      for (const p of caps) if (p.path && (p.near||capZone.get(targetCell?.i)===p)) g.stroke(p.path);
+      g.restore();
+    }
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    if(layers.names)drawLabels(g, kp);
+  }
+  // подбитая клетка заполняется цветом нападающего с той стороны, откуда идёт атака:
+  // нападающий снизу — заливка растёт снизу вверх, сбоку — сбоку, с угла — от угла по диагонали.
+  // Доля = сколько ударов уже нанесено из прочности: при прочности 2 после первого удара — ровно половина.
+  function atkDir(i, v) {
+    const c = i % COLS, r = (i - c) / COLS; let ax = 0, ay = 0;
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+      if (!dx && !dy) continue; const rr = r + dy; if (rr < 0 || rr >= ROWS) continue;
+      if (own[rr * COLS + (c + dx + COLS) % COLS] !== v) continue;
+      const w = dx && dy ? 0.6 : 1; ax += dx * w; ay += dy * w;
+    }
+    if (Math.abs(ax) < 1e-6 && Math.abs(ay) < 1e-6) return [0, 1]; // через море, бомбой или со всех сторон — снизу
+    const k = Math.round(Math.atan2(ay, ax) / (Math.PI / 4));
+    return [Math.round(Math.cos(k * Math.PI / 4)), Math.round(Math.sin(k * Math.PI / 4))];
+  }
+  // многоугольник заливки и линия раздела в координатах карты
+  function splitShape(x, y, f, dx, dy) {
+    if (!dx || !dy) {
+      const L = f * S;
+      if (dy > 0) return [[[x, y + S - L], [x + S, y + S - L], [x + S, y + S], [x, y + S]], [[x, y + S - L], [x + S, y + S - L]]];
+      if (dy < 0) return [[[x, y], [x + S, y], [x + S, y + L], [x, y + L]], [[x, y + L], [x + S, y + L]]];
+      if (dx > 0) return [[[x + S - L, y], [x + S, y], [x + S, y + S], [x + S - L, y + S]], [[x + S - L, y], [x + S - L, y + S]]];
+      return [[[x, y], [x + L, y], [x + L, y + S], [x, y + S]], [[x + L, y], [x + L, y + S]]];
+    }
+    // угол: (u, w) — от угла внутрь клетки
+    const ox = dx > 0 ? x + S : x, oy = dy > 0 ? y + S : y, su = dx > 0 ? -1 : 1, sw = dy > 0 ? -1 : 1, P = (u, w) => [ox + su * u, oy + sw * w];
+    if (f <= 0.5) { const a = Math.sqrt(2 * f) * S; return [[P(0, 0), P(a, 0), P(0, a)], [P(a, 0), P(0, a)]]; }
+    const b = Math.sqrt(2 * (1 - f)) * S;
+    return [[P(0, 0), P(S, 0), P(S, S - b), P(S - b, S), P(0, S)], [P(S, S - b), P(S - b, S)]];
+  }
+  function drawSplit(g, kk) {
+    const P = pal || rgb, px = 1 / kk * dpr;
+    g.save(); g.lineWidth = 1 * px; g.strokeStyle = 'rgba(29,34,36,.45)';
+    for (const i of dmgSet) {
+      const d = dmgOf(i); if (!d || !inView(i)) continue;
+      const v = dmgBy[i], c = P[v]; if (!c) continue;
+      const [x, y] = xyOf(i), f = Math.min(1, d / hpOf(i)), [dx, dy] = atkDir(i, v), [poly, cut] = splitShape(x, y, f, dx, dy);
+      g.fillStyle = 'rgb(' + c[0] + ',' + c[1] + ',' + c[2] + ')';
+      g.beginPath(); poly.forEach(([px2, py2], q) => q ? g.lineTo(px2, py2) : g.moveTo(px2, py2)); g.closePath(); g.fill();
+      // линия раздела — чтобы части читались и на похожих цветах
+      g.beginPath(); g.moveTo(cut[0][0], cut[0][1]); g.lineTo(cut[1][0], cut[1][1]); g.stroke();
+    }
+    g.restore();
+  }
+  // подпись зоны столицы: звезда, город и сколько клеток зоны у тебя (или у врага, если столица твоя)
+  function capLabel(g, p, kp, below) {
+    const own0 = p.ci === me, tot = p.zone.length;
+    const txt = p.by ? (p.by === me ? p.n + T(' · взята тобой') : p.n + T(' пала · держит ') + C[p.by].n) : own0 ? p.n + T(' · у врага ') + p.foe + T(' из ') + tot : p.n + T(' · твоих ') + p.mine + T(' из ') + tot + (own[p.core] === me ? T(' · город твой') : '');
+    g.font = '600 12px "Golos Text", system-ui, sans-serif';
+    const tw = g.measureText(txt).width, h = 22, w = tw + 30;
+    let x = sx(p.bx), y = below ? sy(p.by1) + 5 : sy(p.by0) - h - 5;
+    if (x > CW || x + w < 0 || y > CH || y + h + (p.bx1 - p.bx) * kp < 0) return;
+    // не залезать под колонку кнопок справа (на телефоне она стоит поверх карты)
+    let rx = CW; const ce = document.getElementById('ctl');
+    if (ce) { const r = ce.getBoundingClientRect(), cr = cv.fx.getBoundingClientRect(); if (r.width && y + h > r.top - cr.top && y < r.bottom - cr.top) rx = Math.min(rx, r.left - cr.left - 4); }
+    x = Math.max(6, Math.min(rx - w - 6, x)); y = Math.max(6, y);
+    g.fillStyle = 'rgba(246,247,243,.96)'; g.strokeStyle = '#B8322A'; g.lineWidth = 1.2;
+    g.beginPath(); g.rect(x, y, w, h); g.fill(); g.stroke();
+    // звезда рисуется линиями, без символа шрифта
+    const cx2 = x + 13, cy2 = y + h / 2 + 0.5; g.beginPath();
+    for (let q = 0; q < 10; q++) { const r = q % 2 ? 2.6 : 6, an = -Math.PI / 2 + q * Math.PI / 5; g.lineTo(cx2 + r * Math.cos(an), cy2 + r * Math.sin(an)); }
+    g.closePath(); g.fillStyle = own0 ? '#2457A6' : '#B8322A'; g.fill();
+    g.fillStyle = '#1D2224'; g.textAlign = 'left'; g.textBaseline = 'middle'; g.fillText(txt, x + 23, y + h / 2 + 0.5);
+  }
+  // граница начальной территории своей страны по краям клеток, ступеньками (по берегу не рисуется — там береговая линия)
+  let origPath = null, origFor = -1;
+  function buildOrigBorder() {
+    origFor = me; origPath = new Path2D(); if (!me) return;
+    for (let i = 0; i < orig.length; i++) {
+      if (orig[i] !== me) continue;
+      const c = i % COLS, r = (i - c) / COLS;
+      const side = (j, x0, y0, x1, y1) => { const w2 = orig[j]; if (w2 !== WATER && w2 !== me) { origPath.moveTo(x0, y0); origPath.lineTo(x1, y1); } };
+      if (c > 0) side(i - 1, c * S, r * S, c * S, (r + 1) * S);
+      if (c < COLS - 1) side(i + 1, (c + 1) * S, r * S, (c + 1) * S, (r + 1) * S);
+      if (r > 0) side(i - COLS, c * S, r * S, (c + 1) * S, r * S);
+      if (r < ROWS - 1) side(i + COLS, c * S, (r + 1) * S, (c + 1) * S, (r + 1) * S);
+    }
+  }
+  const sx = x => (x - view.x) * k(), sy = y => (y - view.y) * k();
+  const STAR = '<svg width="11" height="11" viewBox="0 0 12 12" aria-hidden="true" style="vertical-align:-1px"><path d="M6 .6l1.6 3.4 3.7.5-2.7 2.5.7 3.7L6 8.9 2.7 10.7l.7-3.7L.7 4.5l3.7-.5z" fill="currentColor"/></svg>';
+  const STAR_O = STAR.replace('fill="currentColor"', 'fill="none" stroke="currentColor" stroke-width="1.2"');
+  const TICK = T('<svg width="14" height="14" viewBox="0 0 14 14" aria-label="есть" style="vertical-align:-2px"><path d="M2.5 7.5l3 3 6-7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>');
+  function drawLabels(g, kp) {
+    const boxes = [], hit = b => boxes.some(o => o[0] < b[2] && b[0] < o[2] && o[1] < b[3] && b[1] < o[3]);
+    if(lapse&&$('#lbox').classList.contains('frame')){
+      const margin=(CW-$('#lbox').getBoundingClientRect().width)/2;
+      boxes.push([-1e6,-1e6,margin+10,1e6],[CW-margin-10,-1e6,1e6,1e6],[0,0,CW,76],[0,CH-74,CW,CH]);
+    }
+    labDrawn.clear();
+    // порядок важности: твоя страна → столицы → другие страны → остальные города
+    const myL = labels.filter(L => L.c === me), others = labels.filter(L => L.c !== me);
+    const shown = [];
+    for (const c of cities) {
+      const need = c.cap ? 2.6 : c.pop >= 1000 ? 7 : 22;
+      if (kp < need) continue;
+      const x = sx(c.x), y = sy(c.y); if (x < -40 || y < -20 || x > CW + 40 || y > CH + 20) continue;
+      shown.push({ c, x, y });
+    }
+    shown.sort((a, b) => b.c.cap - a.c.cap || b.c.pop - a.c.pop);
+    const caps = shown.filter(s2 => s2.c.cap), rest = shown.filter(s2 => !s2.c.cap);
+    countryLabels(g, kp, myL, boxes, hit);
+    if (lapse) { countryLabels(g, kp, others, boxes, hit); cityLabels(g, caps, boxes, hit); cityLabels(g, rest, boxes, hit); return; }
+    cityLabels(g, caps, boxes, hit);
+    countryLabels(g, kp, others, boxes, hit);
+    cityLabels(g, rest, boxes, hit);
+  }
+  function cityLabels(g, list, boxes, hit) {
+    g.textAlign = 'start'; g.textBaseline = 'middle';
+    for (const { c, x, y } of list) {
+      const fs = c.cap ? 12.5 : 11.5; g.font = (c.cap ? 700 : 500) + ' ' + fs + 'px "Golos Text", system-ui, sans-serif';
+      const cp2 = c.cap ? capOf[c.ci] : null, holder=cp2?(lapse?holderAt(cp2,lapse.own):cp2.by):0,fell=!!holder, pin = c.cap && !fell && hasFlag(c.ci);
+      const tw = g.measureText(c.n).width, mb = pin ? [x - 4, y - 18, x + 18, y + 4] : [x - 5, y - 5, x + 5, y + 5];
+      if (hit(mb)) continue;
+      const lb = [x + 8, y - fs * 0.62, x + 10 + tw, y + fs * 0.62], lb2 = [x - 10 - tw, y - fs * 0.62, x - 8, y + fs * 0.62];
+      const L = !hit(lb) ? lb : !hit(lb2) ? lb2 : null;
+      // столица — квадрат с точкой, город — кружок (как на картах); павшая столица — цвета захватчика в красной рамке
+      if (pin) drawPin(g, c.ci, x, y);
+      else if (c.cap) { g.fillStyle = fell ? C[holder].colFull : '#F6F7F3'; g.strokeStyle = fell ? '#B8322A' : '#1D2224'; g.lineWidth = fell ? 2.2 : 1.4; g.beginPath(); g.rect(x - 4.5, y - 4.5, 9, 9); g.fill(); g.stroke(); g.fillStyle = '#1D2224'; g.fillRect(x - 1.5, y - 1.5, 3, 3); }
+      else { g.fillStyle = '#F6F7F3'; g.strokeStyle = '#1D2224'; g.lineWidth = 1.2; g.beginPath(); g.arc(x, y, 2.8, 0, 6.29); g.fill(); g.stroke(); }
+      boxes.push(mb);
+      if (!L) continue;
+      boxes.push(L);
+      g.lineWidth = 3; g.strokeStyle = 'rgba(246,247,243,.92)'; g.fillStyle = c.cap ? '#1D2224' : '#3A4449';
+      g.strokeText(c.n, L[0], y); g.fillText(c.n, L[0], y);
+    }
+  }
+  // ---------- флаги ----------
+  // Только страны, за которые реально играют. Рисуются упрощённо, «атласными» красками штабной карты:
+  // приглушённые цвета, бумажная подложка и чернильная рамка — как отпечатанные на листе, а не яркие картинки.
+  // Пропорции у всех одинаковые, 3:2. Мелкие гербы заменены простыми знаками — на 12–20 пикселях их всё равно не видно.
+  const FC = { R: '#B5382E', W: '#F3F1E8', B: '#2C539A', N: '#1F3463', L: '#4F86C2', S: '#3E9BC3', G: '#2E7A4C', D: '#1E5B3A', Y: '#D8A83A', O: '#D9803A', K: '#2A2D2F', M: '#7D2A34', T: '#8A5A2E' };
+  const UJ = ['uj'];
+  const FLAGS = {
+    RUS: [['h', 'WBR']], UKR: [['h', 'BY']], POL: [['h', 'WR']], DEU: [['h', 'KRY']], FRA: [['v', 'BWR']], ITA: [['v', 'GWR']],
+    BLR: [['h', 'RG', [2, 1]], ['r', 'W', 0, 0, 0.32, 2], ...[0.25, 0.75, 1.25, 1.75].map(y => ['p', 'R', [0.16, y - 0.18, 0.27, y, 0.16, y + 0.18, 0.05, y]])],
+    GBR: [['r', 'N', 0, 0, 3, 2], UJ],
+    ESP: [['h', 'RYR', [1, 2, 1]], ['r', 'M', 0.62, 0.72, 0.32, 0.56]],
+    PRT: [['v', 'GR', [2, 3]], ['c', 'Y', 1.2, 1, 0.42], ['c', 'R', 1.2, 1, 0.27], ['c', 'W', 1.2, 1, 0.15]],
+    NLD: [['h', 'RWB']], BEL: [['v', 'KYR']], AUT: [['h', 'RWR']], IRL: [['v', 'GWO']], HUN: [['h', 'RWG']], ROU: [['v', 'BYR']], BGR: [['h', 'WGR']],
+    CHE: [['r', 'R', 0, 0, 3, 2], ['r', 'W', 1.31, 0.45, 0.38, 1.1], ['r', 'W', 0.95, 0.81, 1.1, 0.38]],
+    SWE: [['r', 'B', 0, 0, 3, 2], ['x', 'Y', 1.1, 0.36]], DNK: [['r', 'R', 0, 0, 3, 2], ['x', 'W', 1.1, 0.3]], FIN: [['r', 'W', 0, 0, 3, 2], ['x', 'B', 1.1, 0.46]],
+    NOR: [['r', 'R', 0, 0, 3, 2], ['x', 'W', 1.1, 0.52], ['x', 'N', 1.1, 0.26]],
+    EST: [['h', 'LKW']], LVA: [['h', 'MWM', [2, 1, 2]]], LTU: [['h', 'YGR']],
+    CZE: [['h', 'WR'], ['p', 'B', [0, 0, 1.4, 1, 0, 2]]],
+    SVK: [['h', 'WBR'], ['p', 'W', [0.62, 0.48, 1.38, 0.48, 1.38, 1.18, 1, 1.56, 0.62, 1.18]], ['p', 'R', [0.7, 0.56, 1.3, 0.56, 1.3, 1.14, 1, 1.46, 0.7, 1.14]], ['r', 'W', 0.96, 0.66, 0.08, 0.6], ['r', 'W', 0.82, 0.86, 0.36, 0.08]],
+    MDA: [['v', 'BYR'], ['r', 'T', 1.32, 0.68, 0.36, 0.64]],
+    SRB: [['h', 'RBW'], ['r', 'W', 0.6, 0.48, 0.5, 0.86], ['r', 'R', 0.65, 0.53, 0.4, 0.76], ['r', 'W', 0.82, 0.55, 0.06, 0.72], ['r', 'W', 0.67, 0.87, 0.36, 0.06]],
+    HRV: [['h', 'RWB'], ...[0, 1, 2, 3].flatMap(a => [0, 1, 2, 3, 4].map(b => ['r', (a + b) % 2 ? 'W' : 'R', 1.26 + a * 0.12, 0.62 + b * 0.15, 0.12, 0.15]))],
+    GRC: [['h', 'BWBWBWBWB'], ['r', 'B', 0, 0, 1.11, 1.11], ['r', 'W', 0.45, 0, 0.21, 1.11], ['r', 'W', 0, 0.45, 1.11, 0.21]],
+    GEO: [['r', 'W', 0, 0, 3, 2], ['r', 'R', 1.3, 0, 0.4, 2], ['r', 'R', 0, 0.8, 3, 0.4], ...[[0.65, 0.4], [2.35, 0.4], [0.65, 1.6], [2.35, 1.6]].flatMap(([x, y]) => [['r', 'R', x - 0.06, y - 0.2, 0.12, 0.4], ['r', 'R', x - 0.2, y - 0.06, 0.4, 0.12]])],
+    ARM: [['h', 'RBO']],
+    AZE: [['h', 'SRG'], ['cr', 'W', 1.38, 1, 0.3, 0.1, 'R'], ['s', 'W', 1.76, 1, 0.13, 8]],
+    KAZ: [['r', 'S', 0, 0, 3, 2], ['c', 'Y', 1.55, 0.9, 0.34], ['r', 'Y', 0.16, 0, 0.12, 2]],
+    UZB: [['h', 'SRWRG', [10, 1, 10, 1, 10]], ['cr', 'W', 0.5, 0.33, 0.2, 0.08, 'S'], ['s', 'W', 0.95, 0.2, 0.06], ['s', 'W', 1.15, 0.2, 0.06], ['s', 'W', 1.35, 0.2, 0.06], ['s', 'W', 0.95, 0.45, 0.06], ['s', 'W', 1.15, 0.45, 0.06]],
+    KGZ: [['r', 'R', 0, 0, 3, 2], ['c', 'Y', 1.5, 1, 0.48], ['c', 'R', 1.5, 1, 0.27], ['l', 'R', 1.5, 0.74, 1.5, 1.26, 0.06], ['l', 'R', 1.26, 1, 1.74, 1, 0.06]],
+    TJK: [['h', 'RWG', [2, 3, 2]], ['p', 'Y', [1.3, 1.12, 1.3, 0.88, 1.4, 0.98, 1.5, 0.82, 1.6, 0.98, 1.7, 0.88, 1.7, 1.12]]],
+    TKM: [['r', 'G', 0, 0, 3, 2], ['r', 'M', 0.38, 0, 0.42, 2], ...[0.3, 0.7, 1.1, 1.5].map(y => ['p', 'Y', [0.59, y, 0.7, y + 0.2, 0.59, y + 0.4, 0.48, y + 0.2]]), ['cr', 'W', 1.3, 0.48, 0.24, 0.1, 'G']],
+    MNG: [['v', 'RBR'], ['r', 'Y', 0.4, 0.62, 0.2, 0.92], ['c', 'Y', 0.5, 0.42, 0.1]],
+    TUR: [['r', 'R', 0, 0, 3, 2], ['cr', 'W', 1.12, 1, 0.5, 0.13, 'R'], ['s', 'W', 1.66, 1, 0.2]],
+    ISR: [['r', 'W', 0, 0, 3, 2], ['r', 'B', 0, 0.22, 3, 0.3], ['r', 'B', 0, 1.48, 3, 0.3], ['sp', 'B', [1.5, 0.62, 1.83, 1.2, 1.17, 1.2], 0.07], ['sp', 'B', [1.5, 1.38, 1.83, 0.8, 1.17, 0.8], 0.07]],
+    IRN: [['h', 'GWR'], ['c', 'R', 1.5, 1, 0.2]],
+    SAU: [['r', 'D', 0, 0, 3, 2], ['r', 'W', 0.78, 0.88, 1.4, 0.07], ['r', 'W', 0.78, 0.77, 0.09, 0.18], ['r', 'W', 0.93, 0.61, 0.09, 0.34], ['r', 'W', 1.07, 0.83, 0.09, 0.12], ['r', 'W', 1.21, 0.69, 0.09, 0.26], ['r', 'W', 1.36, 0.55, 0.09, 0.40], ['r', 'W', 1.50, 0.81, 0.09, 0.14], ['r', 'W', 1.65, 0.65, 0.09, 0.30], ['r', 'W', 1.79, 0.75, 0.09, 0.20], ['r', 'W', 1.94, 0.59, 0.09, 0.36], ['r', 'W', 2.08, 0.83, 0.09, 0.12], ['r', 'W', 0.85, 1.22, 1.3, 0.06], ['r', 'W', 2.1, 1.16, 0.06, 0.18]],
+    ARE: [['h', 'GWK'], ['r', 'R', 0, 0, 0.75, 2]],
+    EGY: [['h', 'RWK'], ['c', 'Y', 1.5, 1, 0.17]],
+    ZAF: [['h', 'RB'], ['p', 'W', [0, 0, 0.9, 0, 1.75, 0.74, 3, 0.74, 3, 1.26, 1.75, 1.26, 0.9, 2, 0, 2]], ['p', 'G', [0, 0.2, 0.75, 0.2, 1.62, 0.86, 3, 0.86, 3, 1.14, 1.62, 1.14, 0.75, 1.8, 0, 1.8]], ['p', 'Y', [0, 0.4, 0.82, 1, 0, 1.6]], ['p', 'K', [0, 0.52, 0.66, 1, 0, 1.48]]],
+    CHN: [['r', 'R', 0, 0, 3, 2], ['s', 'Y', 0.5, 0.5, 0.3], ['s', 'Y', 1, 0.2, 0.1], ['s', 'Y', 1.2, 0.4, 0.1], ['s', 'Y', 1.2, 0.7, 0.1], ['s', 'Y', 1, 0.9, 0.1]],
+    JPN: [['r', 'W', 0, 0, 3, 2], ['c', 'R', 1.5, 1, 0.6]],
+    KOR: [['r', 'W', 0, 0, 3, 2], ['c', 'B', 1.5, 1, 0.5], ['a', 'R', 1.5, 1, 0.5, Math.PI, 2 * Math.PI], ['c', 'R', 1.25, 1, 0.25], ['c', 'B', 1.75, 1, 0.25], ['l', 'K', 0.634, 0.738, 0.832, 0.390, 0.08], ['l', 'K', 0.521, 0.674, 0.719, 0.326, 0.08], ['l', 'K', 0.408, 0.610, 0.606, 0.262, 0.08], ['l', 'K', 2.168, 0.390, 2.366, 0.738, 0.08], ['l', 'K', 2.281, 0.326, 2.479, 0.674, 0.08], ['l', 'K', 2.394, 0.262, 2.592, 0.610, 0.08], ['l', 'K', 0.832, 1.610, 0.634, 1.262, 0.08], ['l', 'K', 0.719, 1.674, 0.521, 1.326, 0.08], ['l', 'K', 0.606, 1.738, 0.408, 1.390, 0.08], ['l', 'K', 2.366, 1.262, 2.168, 1.610, 0.08], ['l', 'K', 2.479, 1.326, 2.281, 1.674, 0.08], ['l', 'K', 2.592, 1.390, 2.394, 1.738, 0.08]],
+    PRK: [['h', 'BWRWB', [6, 1, 16, 1, 6]], ['c', 'W', 0.95, 1, 0.38], ['s', 'R', 0.95, 1, 0.33]],
+    IND: [['h', 'OWG'], ['c', 'B', 1.5, 1, 0.22], ['c', 'W', 1.5, 1, 0.15], ['c', 'B', 1.5, 1, 0.05]],
+    PAK: [['v', 'WD', [1, 3]], ['cr', 'W', 1.85, 1, 0.45, 0.13, 'D'], ['s', 'W', 2.16, 0.83, 0.13]],
+    VNM: [['r', 'R', 0, 0, 3, 2], ['s', 'Y', 1.5, 1, 0.55]], IDN: [['h', 'RW']], THA: [['h', 'RWNWR', [1, 1, 2, 1, 1]]],
+    USA: [['h', 'RWRWRWRWRWRWR'], ['r', 'N', 0, 0, 1.2, 1.08], ...[0, 1, 2, 3].flatMap(r => [0, 1, 2, 3, 4].map(c => ['c', 'W', 0.15 + c * 0.225, 0.17 + r * 0.25, 0.045]))],
+    CAN: [['v', 'RWR', [1, 2, 1]], ['p', 'R', [1.5, 0.35, 1.62, 0.62, 1.8, 0.55, 1.74, 0.86, 1.92, 0.82, 1.86, 1.04, 1.98, 1.1, 1.62, 1.32, 1.55, 1.62, 1.45, 1.62, 1.38, 1.32, 1.02, 1.1, 1.14, 1.04, 1.08, 0.82, 1.26, 0.86, 1.2, 0.55, 1.38, 0.62]]],
+    MEX: [['v', 'GWR'], ['c', 'T', 1.5, 0.98, 0.22], ['a', 'G', 1.5, 1.02, 0.3, 0.2, 2.94]],
+    BRA: [['r', 'G', 0, 0, 3, 2], ['p', 'Y', [0.28, 1, 1.5, 0.22, 2.72, 1, 1.5, 1.78]], ['c', 'N', 1.5, 1, 0.45], ['l', 'W', 1.07, 0.9, 1.93, 1.1, 0.08]],
+    ARG: [['h', 'SWS'], ['c', 'Y', 1.5, 1, 0.17]],
+    CHL: [['h', 'WR'], ['r', 'B', 0, 0, 1, 1], ['s', 'W', 0.5, 0.5, 0.25]],
+    COL: [['h', 'YBR', [2, 1, 1]]],
+    CUB: [['h', 'BWBWB'], ['p', 'R', [0, 0, 1.3, 1, 0, 2]], ['s', 'W', 0.43, 1, 0.22]],
+    AUS: [['r', 'N', 0, 0, 3, 2], ['uj', 0, 0, 1.5, 1], ['s', 'W', 0.75, 1.5, 0.25, 7], ['s', 'W', 2.25, 0.45, 0.11, 7], ['s', 'W', 2.6, 0.92, 0.11, 7], ['s', 'W', 2.25, 1.65, 0.12, 7], ['s', 'W', 1.92, 0.85, 0.11, 7]],
+    NZL: [['r', 'N', 0, 0, 3, 2], ['uj', 0, 0, 1.5, 1], ...[[2.25, 0.45], [2.58, 0.92], [2.25, 1.62], [1.94, 0.86]].flatMap(([x, y]) => [['s', 'W', x, y, 0.15], ['s', 'R', x, y, 0.1]])]
+  };
+  const hasFlag = c => !!(c && C[c] && FLAGS[C[c].id]);
+  // флаг в прямоугольник w×h (3:2) на контексте g
+  function paintFlag(g, id, x0, y0, w, h) {
+    const spec = FLAGS[id]; if (!spec) return;
+    const kx = w / 3, ky = h / 2, X = v => x0 + v * kx, Y = v => y0 + v * ky, R = v => v * ky;
+    const col = c => FC[c] || c;
+    g.save(); g.beginPath(); g.rect(x0, y0, w, h); g.clip();
+    const stripes = (dir, cols, wts) => { const ws = wts || [...cols].map(() => 1), tot = ws.reduce((a, b) => a + b, 0); let a = 0; [...cols].forEach((c, k) => { g.fillStyle = col(c); const t = ws[k] / tot; if (dir === 'h') g.fillRect(x0, Y(a * 2), w, ty(t)); else g.fillRect(X(a * 3), y0, t * w + 0.5, h); a += t; }); };
+    const ty = t => t * h + 0.5;
+    const star = (cx, cy, r, n = 5) => { g.beginPath(); for (let q = 0; q < n * 2; q++) { const rr = q % 2 ? r * 0.42 : r, an = -Math.PI / 2 + q * Math.PI / n; g.lineTo(X(cx) + Math.cos(an) * R(rr), Y(cy) + Math.sin(an) * R(rr)); } g.closePath(); g.fill(); };
+    const uj = (bx, by, bw, bh) => {
+      const sx2 = bw / 3, sy2 = bh / 2, P = (a, b) => [X(bx + a * sx2), Y(by + b * sy2)];
+      g.save(); g.beginPath(); g.rect(X(bx), Y(by), bw * kx, bh * ky); g.clip();
+      g.fillStyle = FC.N; g.fillRect(X(bx), Y(by), bw * kx, bh * ky);
+      const line = (c, wd) => { g.strokeStyle = c; g.lineWidth = R(wd * sy2); g.beginPath(); g.moveTo(...P(0, 0)); g.lineTo(...P(3, 2)); g.moveTo(...P(0, 2)); g.lineTo(...P(3, 0)); g.stroke(); };
+      line(FC.W, 0.42); line(FC.R, 0.16);
+      g.fillStyle = FC.W; g.fillRect(...P(1.25, 0), 0.5 * sx2 * kx, bh * ky); g.fillRect(...P(0, 0.75), bw * kx, 0.5 * sy2 * ky);
+      g.fillStyle = FC.R; g.fillRect(...P(1.35, 0), 0.3 * sx2 * kx, bh * ky); g.fillRect(...P(0, 0.85), bw * kx, 0.3 * sy2 * ky);
+      g.restore();
+    };
+    for (const op of spec) {
+      const [t, c] = op;
+      if (t === 'uj') { op.length > 1 ? uj(op[1], op[2], op[3], op[4]) : uj(0, 0, 3, 2); continue; }
+      g.fillStyle = col(c);
+      switch (t) {
+        case 'h': case 'v': stripes(t, c, op[2]); break;
+        case 'r': g.fillRect(X(op[2]), Y(op[3]), op[4] * kx, op[5] * ky); break;
+        case 'c': g.beginPath(); g.arc(X(op[2]), Y(op[3]), R(op[4]), 0, 6.2832); g.fill(); break;
+        case 'a': g.beginPath(); g.arc(X(op[2]), Y(op[3]), R(op[4]), op[5], op[6]); g.closePath(); g.fill(); break;
+        case 's': star(op[2], op[3], op[4], op[5] || 5); break;
+        case 'p': { const a = op[2]; g.beginPath(); for (let q = 0; q < a.length; q += 2) g.lineTo(X(a[q]), Y(a[q + 1])); g.closePath(); g.fill(); break; }
+        case 'sp': { const a = op[2]; g.strokeStyle = col(c); g.lineWidth = R(op[3]); g.lineJoin = 'miter'; g.beginPath(); for (let q = 0; q < a.length; q += 2) g.lineTo(X(a[q]), Y(a[q + 1])); g.closePath(); g.stroke(); break; }
+        case 'x': g.fillRect(X(op[2] - op[3] / 2), y0, op[3] * kx, h); g.fillRect(x0, Y(1 - op[3] / 2), w, op[3] * ky); break;
+        case 'l': g.strokeStyle = col(c); g.lineWidth = R(op[6]); g.beginPath(); g.moveTo(X(op[2]), Y(op[3])); g.lineTo(X(op[4]), Y(op[5])); g.stroke(); break;
+        case 'cr': g.beginPath(); g.arc(X(op[2]), Y(op[3]), R(op[4]), 0, 6.2832); g.fill(); g.fillStyle = col(op[6]); g.beginPath(); g.arc(X(op[2] + op[5] * 2), Y(op[3]), R(op[4] * 0.8), 0, 6.2832); g.fill(); break;
+      }
+    }
+    // «отпечатано на бумаге»: лёгкая бумажная дымка приглушает краски, сверху — чернильная рамка
+    g.fillStyle = 'rgba(246,247,243,.1)'; g.fillRect(x0, y0, w, h);
+    g.restore();
+  }
+  // готовые картинки флагов: кэш по стране и высоте в пикселях экрана
+  const flagCache = new Map();
+  function flagBitmap(id, hpx) {
+    const dpr = Math.min(3, window.devicePixelRatio || 1), H = Math.max(6, Math.round(hpx * dpr)), W = Math.round(H * 1.5), key = id + ':' + H;
+    let cv2 = flagCache.get(key); if (cv2) return cv2;
+    cv2 = document.createElement('canvas'); cv2.width = W; cv2.height = H;
+    const g = cv2.getContext('2d'); paintFlag(g, id, 0, 0, W, H);
+    const lw = Math.max(1, Math.round(dpr * 0.8)); g.strokeStyle = 'rgba(29,34,36,.78)'; g.lineWidth = lw; g.strokeRect(lw / 2, lw / 2, W - lw, H - lw);
+    if (flagCache.size > 400) flagCache.clear();
+    flagCache.set(key, cv2); return cv2;
+  }
+  const flagUrls = new Map();
+  // флаг для интерфейса: <img> высотой h пикселей (или пусто, если у страны флага нет)
+  function flagImg(c, h = 12) {
+    if (!hasFlag(c)) return '';
+    const id = C[c].id, key = id + ':' + h;
+    let url = flagUrls.get(key); if (!url) { try { url = flagBitmap(id, h).toDataURL('image/png'); } catch (e) { return ''; } flagUrls.set(key, url); }
+    return '<img class="flag" src="' + url + '" width="' + Math.round(h * 1.5) + '" height="' + h + '" alt="" aria-hidden="true">';
+  }
+  // Флаг на карте ставится рядом с названием (слева, справа, сверху или снизу) только туда, где под ним нет сухопутной
+  // границы: ни чужой земли, ни своих клеток, соседствующих с чужими. Закрашивать можно лишь клетки у границ (и у портов),
+  // так что флаг их не закрывает. Над морем флаг стоять может. Нет такого места — остаётся одно название.
+  function flagSpot(c, b, f, x, y, hit, src) {
+    if (f < 11) { flagWhy.small++; return null; }
+    const fh = Math.min(18, Math.max(8, Math.round(f * 0.72))), fw = Math.round(fh * 1.5), gap = Math.max(3, f * 0.28), d = fh * 0.7;
+    // слева от названия, справа, сверху, снизу и чуть выше или ниже боковых мест
+    const cand = [[b[0] - gap - fw, y - fh / 2], [b[2] + gap, y - fh / 2], [x - fw / 2, b[1] - gap - fh], [x - fw / 2, b[3] + gap],
+      [b[0] - gap - fw, y - fh / 2 - d], [b[0] - gap - fw, y - fh / 2 + d], [b[2] + gap, y - fh / 2 - d], [b[2] + gap, y - fh / 2 + d]];
+    const step = Math.max(1, Math.min(4, k() * S * 0.8));
+    for (const [fx, fy] of cand) {
+      const box = [fx - 2, fy - 2, fx + fw + 2, fy + fh + 2];
+      if (box[0] < 0 || box[1] < 0 || box[2] > CW || box[3] > CH) { flagWhy.off++; continue; }
+      if (hit(box)) { flagWhy.hit++; continue; }
+      let ok = true;
+      // под флагом может быть море или своя земля без соседей; чужая земля и клетки у сухопутной границы — нельзя
+      const fore = n => land(src[n]) && src[n] !== c;
+      for (let yy = box[1]; yy <= box[3] && ok; yy += step) for (let xx = box[0]; xx <= box[2]; xx += step) {
+        const j = cellAt(xx, yy); if (j < 0) { ok = false; break; }
+        if (!land(src[j])) continue;
+        if (src[j] !== c) { ok = false; flagWhy.foreign++; break; }
+        const col = j % COLS, row = (j - col) / COLS;
+        if ((row > 0 && fore(j - COLS)) || (row < ROWS - 1 && fore(j + COLS)) || fore(col > 0 ? j - 1 : j + COLS - 1) || fore(col < COLS - 1 ? j + 1 : j - COLS + 1)) { ok = false; flagWhy.edge++; break; }
+      }
+      if (ok) return { x: fx, y: fy, w: fw, h: fh, box };
+    }
+    return null;
+  }
+  let flagN = [], flagWhy = { off: 0, hit: 0, foreign: 0, edge: 0, small: 0 };
+  // Флажок на булавке у столицы, как на штабной карте: точка — сама столица, флаг — над ней справа.
+  // Стоит, пока столица держится; павшую столицу по-прежнему отмечает квадрат цвета захватчика в красной рамке.
+  function drawPin(g, c, x, y) {
+    flagN.push(C[c].id);
+    const fh = 8, fw = 12, top = y - 16, bm = flagBitmap(C[c].id, fh);
+    g.lineCap = 'round';
+    g.strokeStyle = 'rgba(246,247,243,.9)'; g.lineWidth = 3.4; g.beginPath(); g.moveTo(x, y); g.lineTo(x, top); g.stroke();
+    g.strokeStyle = '#1D2224'; g.lineWidth = 1.4; g.beginPath(); g.moveTo(x, y); g.lineTo(x, top); g.stroke();
+    g.fillStyle = 'rgba(246,247,243,.9)'; g.fillRect(x - 0.5, top - 1, fw + 2, fh + 2);
+    g.drawImage(bm, x + 0.5, top, fw, fh);
+    g.fillStyle = '#F6F7F3'; g.strokeStyle = '#1D2224'; g.lineWidth = 1.3; g.beginPath(); g.arc(x, y, 2.6, 0, 6.2832); g.fill(); g.stroke();
+    g.fillStyle = '#1D2224'; g.beginPath(); g.arc(x, y, 1, 0, 6.2832); g.fill();
+    g.lineCap = 'butt';
+  }
+  function drawFlagAt(g, c, sp, dim) {
+    flagN.push(C[c].id);
+    const bm = flagBitmap(C[c].id, sp.h);
+    g.save(); if (dim) g.globalAlpha = 0.45;
+    // бумажная подложка, как у подписей, чтобы флаг читался на любом цвете
+    g.fillStyle = 'rgba(246,247,243,.85)'; g.fillRect(sp.x - 1.5, sp.y - 1.5, sp.w + 3, sp.h + 3);
+    g.drawImage(bm, sp.x, sp.y, sp.w, sp.h);
+    g.restore();
+  }
+  // зелёная точка с числом игроков онлайн — под названием страны (или справа, если снизу занято)
+  function onlineBadge(g, on, b, f, x, y, hit, boxes, dim) {
+    const fs = Math.max(10, Math.min(13, f * 0.6)), txt = String(on);
+    g.font = '700 ' + fs.toFixed(1) + 'px "Golos Text", system-ui, sans-serif';
+    const w = g.measureText(txt).width + fs * 1.25 + 9, h = Math.round(fs + 7);
+    let bx = x - w / 2, by = b[3] + 2;
+    if (hit([bx, by, bx + w, by + h])) { bx = b[2] + 4; by = y - h / 2; if (hit([bx, by, bx + w, by + h])) return; }
+    boxes.push([bx, by, bx + w, by + h]);
+    g.save(); if (dim) g.globalAlpha = 0.5;
+    g.beginPath(); g.roundRect(bx, by, w, h, h / 2); g.fillStyle = 'rgba(246,247,243,.94)'; g.fill(); g.lineWidth = 1; g.strokeStyle = 'rgba(46,125,79,.6)'; g.stroke();
+    g.beginPath(); g.arc(bx + 5 + fs * 0.32, by + h / 2, fs * 0.3, 0, 6.29); g.fillStyle = '#2E7D4F'; g.fill();
+    g.fillStyle = '#1D2224'; g.textAlign = 'left'; g.textBaseline = 'middle'; g.fillText(txt, bx + 7 + fs * 0.7, by + h / 2 + 0.5);
+    g.restore(); g.textAlign = 'center'; g.textBaseline = 'middle';
+  }
+  const labDrawn = new Set(); let labLog = null;
+  function countryLabels(g, kp, list, boxes, hit) {
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    for (const L of list) {
+      // в таймлапсе подписываем каждую страну (главный кусок): шрифт можно мельче, до 7 px
+      const minF = lapse ? 7 : 11, fs = Math.min(26, L.ext * kp * 0.2);
+      if (fs < minF && !(lapse ? L.main : L.c === me && L.main)) continue;
+      let f = Math.max(fs, minF), x = sx(L.x), y = sy(L.y); const txt = L.n.toUpperCase();
+      const boxAt = (ff, yy) => { g.font = '400 ' + ff.toFixed(1) + 'px Osifont, "Golos Text", sans-serif'; const tw = g.measureText(txt).width + txt.length * ff * 0.14; return [x - tw / 2 - 2, yy - ff * 0.6, x + tw / 2 + 2, yy + ff * 0.6]; };
+      let b = boxAt(f, y);
+      if (b[2] < 0 || b[0] > CW || b[3] < 0 || b[1] > CH) continue;
+      // таймлапс: место занято — пробуем чуть выше или ниже и чуть мельче, чтобы подписать каждую страну
+      if (hit(b) && lapse && L.main) {
+        const f0 = f;
+        search: for (const ff of [f0, Math.max(6, f0 * 0.8)]) for (const dy of [0, -1, 1, -2, 2]) {
+          const yy = y + dy * ff * 0.95, bb = boxAt(ff, yy); if (!hit(bb)) { f = ff; b = bb; break search; }
+        }
+        y = (b[1] + b[3]) / 2;
+      }
+      if (hit(b)) continue;
+      boxes.push(b); labDrawn.add(L.c); boxAt(f, y); if (labLog) labLog.push([L.c, b.slice(), f, x, y]);
+      try { g.letterSpacing = (f * 0.14).toFixed(1) + 'px'; } catch (e) { /* */ }
+      const dim = focusS && !focusS.has(L.c) && L.c !== me;
+      g.lineJoin = 'round'; g.lineWidth = Math.min(3.5, f * 0.32); g.strokeStyle = dim ? 'rgba(238,241,236,.5)' : 'rgba(246,247,243,.82)'; g.strokeText(txt, x, y);
+      g.fillStyle = dim ? 'rgba(29,34,36,.42)' : '#1D2224'; g.fillText(txt, x, y);
+      // чертёжный шрифт тонкий — своё название наводим ещё раз, чтобы читалось жирнее
+      if (L.c === me) { g.lineWidth = 0.7; g.strokeStyle = '#1D2224'; g.strokeText(txt, x, y); }
+      try { g.letterSpacing = '0px'; } catch (e) { /* */ }
+      if (L.main && kp < 2.6 && hasFlag(L.c)) { const sp = flagSpot(L.c, b, f, x, y, hit, lapse ? lapse.own : own); if (sp) { boxes.push(sp.box); drawFlagAt(g, L.c, sp, dim); g.textAlign = 'center'; g.textBaseline = 'middle'; } }
+      if (LIVE && !lapse && L.main) { const on = playersNow(L.c); if (on > 0) onlineBadge(g, on, b, f, x, y, hit, boxes, dim); }
+    }
+    g.textAlign = 'start';
+  }
+  function computeLabels() {
+    // название ставится на каждый отдельный кусок страны (кусок от 12 клеток), самый большой — главный.
+    // В таймлапсе — по карте того момента, который сейчас показан, а не по сегодняшней.
+    const src = lapse ? lapse.own : own;
+    const seen = new Uint8Array(src.length), q = new Int32Array(src.length), byC = new Map();
+    for (let s0 = 0; s0 < src.length; s0++) {
+      const c = src[s0]; if (seen[s0] || !land(c) || !C[c]) continue;
+      let h = 0, t = 0, sxx = 0, syy = 0; q[t++] = s0; seen[s0] = 1;
+      while (h < t) {
+        const i = q[h++], col = i % COLS, row = (i - col) / COLS; sxx += col; syy += row;
+        if (col > 0 && !seen[i - 1] && src[i - 1] === c) { seen[i - 1] = 1; q[t++] = i - 1; }
+        if (col < COLS - 1 && !seen[i + 1] && src[i + 1] === c) { seen[i + 1] = 1; q[t++] = i + 1; }
+        if (row > 0 && !seen[i - COLS] && src[i - COLS] === c) { seen[i - COLS] = 1; q[t++] = i - COLS; }
+        if (row < ROWS - 1 && !seen[i + COLS] && src[i + COLS] === c) { seen[i + COLS] = 1; q[t++] = i + COLS; }
+      }
+      // подпись — в клетке куска, ближайшей к его центру (лучше внутренней): у изогнутых стран центр бывает вне страны
+      const mx = sxx / t, my = syy / t; let best = q[0], bd = 1e18, bin = false;
+      for (let k = 0; k < t; k++) {
+        const i = q[k], col = i % COLS, row = (i - col) / COLS, d = (col - mx) * (col - mx) + (row - my) * (row - my);
+        const inn = col > 0 && col < COLS - 1 && src[i - 1] === c && src[i + 1] === c && src[i - COLS] === c && src[i + COLS] === c;
+        if ((inn && !bin) || (inn === bin && d < bd)) { bd = d; best = i; bin = inn; }
+      }
+      const col = best % COLS, row = (best - col) / COLS;
+      const part = { c, n: C[c].n, x: (col + 0.5) * S, y: (row + 0.5) * S, ext: Math.sqrt(t) * S, cnt: t, main: false };
+      const a2 = byC.get(c); if (a2) a2.push(part); else byC.set(c, [part]);
+    }
+    const out = [];
+    for (const parts of byC.values()) {
+      parts.sort((a, b) => b.cnt - a.cnt); parts[0].main = true;
+      for (const p of parts) if (p.main || p.cnt >= 12) out.push(p);
+    }
+    out.sort((a, b) => (b.c === me) - (a.c === me) || b.main - a.main || b.cnt - a.cnt);
+    labels = out; vecDirty = true; req();
+  }
+  // открытое море: вода в большом водоёме (не меньше SEA_MIN клеток) и не в узкой полосе — так озёра и реки отсекаются.
+  // 500, а не 800: Чёрное море в сетке — 784 клетки, Каспий — 621, а самое большое озеро (Верхнее) — 150.
+  // Каспий — озеро: синей обводки вдоль него нет и выхода к морю он не даёт.
+  const SEA_MIN = 500;
+  let seaM = null, shoreW = new Int32Array(0), caspW = -2, wComp = null, wSize = [];
+  function buildSea() {
+    const n = own.length, comp = new Int32Array(n).fill(-1), sizes = [], q = new Int32Array(n);
+    for (let s = 0; s < n; s++) {
+      if (own[s] !== WATER || comp[s] >= 0) continue;
+      const id = sizes.length; let h = 0, t = 0; q[t++] = s; comp[s] = id;
+      while (h < t) { const i = q[h++]; for (const m of nbs(i)) if (own[m] === WATER && comp[m] < 0) { comp[m] = id; q[t++] = m; } }
+      sizes.push(t);
+    }
+    const at = (r, c) => r < 0 || r >= ROWS ? -1 : r * COLS + ((c % COLS) + COLS) % COLS;
+    const blk = new Uint8Array(n);
+    for (let i = 0; i < n; i++) {
+      if (own[i] !== WATER || sizes[comp[i]] < SEA_MIN) continue;
+      const c = i % COLS, r = (i - c) / COLS; let ok = 1;
+      for (let dr = -1; dr <= 1 && ok; dr++) for (let dc = -1; dc <= 1; dc++) { const j = at(r + dr, c + dc); if (j < 0 || own[j] !== WATER) { ok = 0; break; } }
+      blk[i] = ok;
+    }
+    seaM = new Uint8Array(n);
+    for (let i = 0; i < n; i++) {
+      if (own[i] !== WATER || sizes[comp[i]] < SEA_MIN) continue;
+      const c = i % COLS, r = (i - c) / COLS;
+      for (let dr = -1; dr <= 1 && !seaM[i]; dr++) for (let dc = -1; dc <= 1; dc++) { const j = at(r + dr, c + dc); if (j >= 0 && blk[j]) { seaM[i] = 1; break; } }
+    }
+    // Каспий — водоём, в котором лежит точка 51° в. д., 42° с. ш. (или ближайшая к ней вода)
+    wComp = comp; wSize = sizes;
+    caspW = -2; { const [gx, gy] = geo(51, 42), c0 = Math.floor(gx / S), r0 = Math.floor(gy / S);
+      for (let d = 0; d <= 6 && caspW === -2; d++) for (let dr = -d; dr <= d && caspW === -2; dr++) for (let dc = -d; dc <= d; dc++) { const j = at(r0 + dr, c0 + dc); if (j >= 0 && seaM[j]) { caspW = comp[j]; break; } } }
+    // берег: клетка суши рядом с открытой водой большого водоёма — у неё номер этого водоёма
+    shoreW = new Int32Array(n).fill(-1);
+    for (let i = 0; i < n; i++) {
+      if (own[i] === WATER) continue;
+      let w = -1; for (const m of nbs(i)) if (seaM[m]) { w = comp[m]; if (w !== caspW) break; }
+      shoreW[i] = w;
+    }
+  }
+  const isSea = j => { if (!seaM || seaM.length !== own.length) buildSea(); return own[j] === WATER && seaM[j] === 1 && wComp[j] !== caspW; };
+  function outlineOf(c) {
+    const P = new Path2D();
+    for (const i of cellsOf[c]) {
+      const [x, y] = xyOf(i), cc = i % COLS, r = (i - cc) / COLS;
+      const fr = j => (land(own[j]) && own[j] !== c) || isSea(j);
+      if (cc > 0 && fr(i - 1)) { P.moveTo(x, y); P.lineTo(x, y + S); }
+      if (cc < COLS - 1 && fr(i + 1)) { P.moveTo(x + S, y); P.lineTo(x + S, y + S); }
+      if (r > 0 && fr(i - COLS)) { P.moveTo(x, y); P.lineTo(x + S, y); }
+      if (r < ROWS - 1 && fr(i + COLS)) { P.moveTo(x, y + S); P.lineTo(x + S, y + S); }
+    }
+    return P;
+  }
+  // своя территория: обводка по краям клеток и точки там, куда можно ходить
+  let mySeg = null, myFront = [];
+  function buildMine() {
+    myDirty = false; mySeg = new Path2D(); myFront = [];
+    if (!me) return;
+    const seen = new Set();
+    for (const i of cellsOf[me]) {
+      const [x, y] = xyOf(i), c = i % COLS, r = (i - c) / COLS;
+      // синяя обводка — по суше и вдоль моря; у озёр и рек её нет
+      const fr = j => (land(own[j]) && own[j] !== me) || isSea(j);
+      if (fr(cellIndex(c-1,r))) { mySeg.moveTo(x, y); mySeg.lineTo(x, y + S); }
+      if (fr(cellIndex(c+1,r))) { mySeg.moveTo(x + S, y); mySeg.lineTo(x + S, y + S); }
+      if (r > 0 && fr(i - COLS)) { mySeg.moveTo(x, y); mySeg.lineTo(x + S, y); }
+      if (r < ROWS - 1 && fr(i + COLS)) { mySeg.moveTo(x, y + S); mySeg.lineTo(x + S, y + S); }
+      for (const n of nbs(i)) if (land(own[n]) && own[n] !== me && !seen.has(n)) { seen.add(n); myFront.push(n); }
+    }
+    for (const r of routes) for (const [p, q] of [[r.a, r.b], [r.b, r.a]]) if (ownsAny(me, p.cells)) for (const n of q.cells) if (land(own[n]) && own[n] !== me && !seen.has(n)) { seen.add(n); myFront.push(n); }
+    // родной земли не осталось — точки на всей исконной земле: туда можно высадиться
+    const ou = outOf(me);
+    if (!homeN[me] && !(ou && ou.out)) for (let i = 0; i < core.length; i++) if (core[i] === me && own[i] !== me && !seen.has(i)) { seen.add(i); myFront.push(i); }
+  }
+  function drawFx(t) {
+    const g = cx.fx, kk = k() * dpr, kp = k(), cp = S * kp;
+    g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, cv.fx.width, cv.fx.height);
+    if (lapse) return;
+    eachCopy(() => drawFxAt(g, kk, kp, cp, t));
+    // подпись зоны столицы — всплывает, только когда наводишь на её клетки
+    const hc = hoverCap();
+    // на телефоне подпись — под зоной, чтобы не спорить с подсказкой у пальца
+    if (hc) { const low = !(hover >= 0 && capZone.get(hover) === hc); g.save(); g.setTransform(dpr, 0, 0, dpr, 0, 0); eachCopy(() => capLabel(g, hc, kp, low)); g.restore(); }
+  }
+  let touchCap = null, touchCapT = 0;
+  function hoverCap() {
+    if (hover >= 0 && capZone.has(hover)) return capZone.get(hover);
+    if (touchCap && performance.now() - touchCapT < 3000) return touchCap;
+    return null;
+  }
+  function drawFxAt(g, kk, kp, cp, t) {
+    g.setTransform(kk, 0, 0, kk, -view.x * kk, -view.y * kk);
+    if(layers.ports)drawRoutes(g, kk);
+    if (me) {
+      if (myDirty) buildMine();
+      // куда можно ходить: точки в соседних клетках
+      if (layers.dots&&cp >= 6) {
+        g.fillStyle = 'rgba(29,34,36,.62)'; const r = Math.min(S * 0.13, 2.6 / kp);
+        for (const i of myFront) { if (!inView(i)) continue; const [x, y] = xyOf(i); g.beginPath(); if(cp>=14&&hpOf(i)-dmgOf(i)>1)g.rect(x+S/2-r,y+S/2-r,r*2,r*2);else g.arc(x + S / 2, y + S / 2, r, 0, 6.29); g.strokeStyle='#fff';g.lineWidth=1.6/kk;g.stroke();g.fill(); }
+      }
+      g.lineJoin = 'round'; g.lineCap = 'round';
+      g.lineWidth=4.8/kk;g.strokeStyle='rgba(255,255,255,.92)';g.stroke(mySeg);
+      g.lineWidth = 2.6 / kk; g.strokeStyle = '#2457A6'; g.stroke(mySeg);
+      drawHot(g, kk, t);
+    }
+    // просмотр страны при выборе: её граница светится
+    if (!me && pv) {
+      if (pvFor !== pv) { pvFor = pv; pvPath = outlineOf(pv); }
+      g.lineJoin = 'round'; g.lineCap = 'round';
+      g.lineWidth = 6 / kk; g.strokeStyle = 'rgba(36,87,166,.22)'; g.stroke(pvPath);
+      g.lineWidth = 2.4 / kk; g.strokeStyle = '#2457A6'; g.stroke(pvPath);
+    }
+    drawMarks(g);
+    g.setTransform(kk, 0, 0, kk, -view.x * kk, -view.y * kk);
+    drawSelection(g,kk);
+    drawShields(g,kk,cp);
+    drawCuts(g,kk,cp);
+    // наведённая клетка (и площадь бомбы)
+    if (!targetCell && hover >= 0) {
+      const [x, y] = xyOf(hover), why = me ? canPaint(me, hover) : 'nome';
+      const ok = why === 'nome' ? land(own[hover]) : why === '' && (bombArmed ? (st.bombs > 0 || unl()) : true);
+      g.lineWidth = 2.2 / kk; g.strokeStyle = ok ? '#2457A6' : '#B8322A';
+      if(bombArmed){for(const i of splash(hover,me)){const [u,v]=xyOf(i);g.strokeRect(u,v,S,S)}} else g.strokeRect(x, y, S, S);
+    }
+    // отказ: клетка мигает красным рядом с подсказкой
+    const now = performance.now();
+    if (ping && now - ping.t < 3200) { const [x, y] = xyOf(ping.i), u = (now - ping.t) / 3200, p2 = (Math.sin(u * Math.PI * 6) + 1) / 2, pad = S * (0.6 + 1.4 * p2); g.lineWidth = 3 / kk; g.strokeStyle = 'rgba(184,50,42,' + (0.9 * (1 - u)).toFixed(3) + ')'; g.strokeRect(x - pad, y - pad, S + 2 * pad, S + 2 * pad); g.lineWidth = 2 / kk; g.strokeStyle = 'rgba(21,43,68,' + (1 - u * 0.7).toFixed(3) + ')'; g.strokeRect(x, y, S, S); req(); } else ping = null;
+    if (rej && now - rej.t < 900) { const [x, y] = xyOf(rej.i), a = 1 - (now - rej.t) / 900; g.lineWidth = 2.4 / kk; g.strokeStyle = 'rgba(184,50,42,' + a.toFixed(3) + ')'; g.strokeRect(x, y, S, S); req(); } else rej = null;
+    // вспышки закрасок
+    flashes = flashes.filter(f => now - f.t < (f.m ? 800 : 520));
+    for (const f of flashes) {
+      const [x, y] = xyOf(f.i), a = 1 - (now - f.t) / (f.m ? 800 : 520);
+      g.fillStyle = 'rgba(255,255,255,' + (a * (f.m ? 0.8 : 0.55)).toFixed(3) + ')'; g.fillRect(x, y, S, S);
+    }
+  }
+  function drawRoutes(g, kk) {
+    if (!routes.length) return;
+    g.save(); g.lineCap = 'round';
+    for (const raw of routes) {
+      if(k()*S<(raw.small?7:1.55))continue;
+      const span=S*COLS;
+      const r={...raw,b:{...raw.b,x:raw.b.x+span*Math.round((raw.a.x-raw.b.x)/span)}};
+      const mine = me && (ownsAny(me, r.a.cells) || ownsAny(me, r.b.cells));
+      const dx = r.b.x - r.a.x, dy = r.b.y - r.a.y, len = Math.hypot(dx, dy), mx = (r.a.x + r.b.x) / 2 - dy * 0.18, my = (r.a.y + r.b.y) / 2 + dx * 0.18;
+      if (Math.max(r.a.x, r.b.x, mx) < view.x - 5 || Math.min(r.a.x, r.b.x, mx) > view.x + view.w + 5 || Math.max(r.a.y, r.b.y, my) < view.y - 5 || Math.min(r.a.y, r.b.y, my) > view.y + vh() + 5) continue;
+      const col = mine ? '#2457A6' : 'rgba(37,78,94,.6)';
+      g.setLineDash([5 / kk, 4 / kk]); g.lineWidth = (mine ? 2.2 : 1.6) / kk; g.strokeStyle = col;
+      g.beginPath(); g.moveTo(r.a.x, r.a.y); g.quadraticCurveTo(mx, my, r.b.x, r.b.y); g.stroke();
+      g.setLineDash([]); g.lineWidth = 1.5 / kk; g.fillStyle = '#F6F7F3';
+      for (const p of [r.a, r.b]) { g.beginPath(); g.arc(p.x, p.y, 3.4 / kk, 0, 6.29); g.fill(); g.stroke(); }
+      if (r.n && len && k() * len > 160 && k() > 2.2) {
+        g.save(); g.setTransform(dpr, 0, 0, dpr, 0, 0);
+        const lx = sx(0.25 * r.a.x + 0.5 * mx + 0.25 * r.b.x), ly = sy(0.25 * r.a.y + 0.5 * my + 0.25 * r.b.y);
+        g.font = 'italic 500 12px "Golos Text", system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineWidth = 3; g.strokeStyle = 'rgba(188,215,228,.92)'; g.fillStyle = mine ? '#2457A6' : '#254E5E';
+        g.strokeText(r.n, lx, ly); g.fillText(r.n, lx, ly); g.restore();
+      }
+    }
+    g.restore();
+  }
+  // ---------- ввод ----------
+  const pts = new Map(); let drag = null;
+  const pinch = () => { const [a, b] = [...pts.values()]; return Math.hypot(a.x - b.x, a.y - b.y); };
+  const toMap = (px, py) => { const r = cv.fx.getBoundingClientRect(); return [view.x + (px - r.left) / k(), view.y + (py - r.top) / k()]; };
+  function cellAt(px, py) { const [x0, y] = toMap(px, py), WR = COLS * S, x = ((x0 % WR) + WR) % WR, c = Math.floor(x / S), r = Math.floor(y / S); return c < 0 || r < 0 || c >= COLS || r >= ROWS ? -1 : r * COLS + c; }
+  cv.fx.addEventListener('pointerdown', e => { if (e.pointerType !== 'mouse' && xyMouse) { xyMouse = false; xyCell = -1; }
+    if (!W) return;
+    if(e.button!==0)return;cancelAnimationFrame(flyRaf);if(pts.size)clearTarget(false);
+    cv.fx.setPointerCapture(e.pointerId); pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    drag = { sx: e.clientX, sy: e.clientY, vx: view.x, vy: view.y, vw: view.w, moved: pts.size > 1, pd: pts.size === 2 ? pinch() : 0 };
+    $('#tip').hidden = true; $('#why').hidden = true; closeMenus();
+  });
+  cv.fx.addEventListener('pointermove', e => {
+    if (!W) return;
+    if (!pts.has(e.pointerId)) { onHover(e); return; }
+    pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pts.size === 2 && drag && drag.pd&&pinch()>0) { const [a, b] = [...pts.values()], [mx, my] = toMap((a.x + b.x) / 2, (a.y + b.y) / 2), nw = drag.vw / (pinch() / drag.pd); zoomAt(view.w / nw, mx, my); return; }
+    if (!drag) return;
+    const dx = e.clientX - drag.sx, dy = e.clientY - drag.sy;
+    if (Math.abs(dx) + Math.abs(dy) > 6) { if(!drag.moved)clearTarget(false); drag.moved = true; cv.fx.classList.add('drag'); }
+    if (drag.moved) setView(drag.vx - dx / k(), drag.vy - dy / k(), view.w);
+  });
+  function up(e) {
+    const was = drag; pts.delete(e.pointerId); if(pts.size){const p=pts.values().next().value;drag={sx:p.x,sy:p.y,vx:view.x,vy:view.y,moved:true};return}
+    drag = null; cv.fx.classList.remove('drag');
+    if (e.type==="pointerup"&&was && !was.moved) tap(e.clientX, e.clientY, e.pointerType);
+  }
+  cv.fx.addEventListener('pointerup', up);
+  cv.fx.addEventListener('pointercancel',up);
+  cv.fx.addEventListener('pointerleave', () => { $('#tip').hidden = true; if (hover >= 0) { hover = -1; req(); } });
+  cv.fx.addEventListener('wheel', e => { if (!W) return; e.preventDefault(); const [x, y] = toMap(e.clientX, e.clientY); zoomAt(e.deltaY < 0 ? 1.25 : 0.8, x, y); }, { passive: false });
+  function zoomAt(f, ux, uy) { const nw = view.w / f, a = CH / CW; setView(ux - (ux - view.x) * nw / view.w, uy - (uy - view.y) * nw * a / (view.w * a), nw); }
+  const NEAR = { sea: T('Море не закрасить'), gray: T('Эта земля вне игры'), far: T('Далеко. Крась клетки с точками — рядом со своей землёй или на том конце морского пути') };
+  let whyT = 0, rej = null;
+  function nope(j, px, py, text) {
+    const el = $('#why'), r = stage.getBoundingClientRect();
+    el.textContent = text; el.hidden = false;
+    const x = Math.max(130, Math.min(r.width - 130, px - r.left)), y = Math.max(56, py - r.top - 16);
+    el.style.left = x + 'px'; el.style.top = y + 'px';
+    clearTimeout(whyT); whyT = setTimeout(() => { el.hidden = true; }, 2200);
+    rej = { i: j, t: performance.now() }; req();
+  }
+  const WHY = { out: T('Страна выбыла: высадиться можно, когда пройдут 12 часов'), sea: T('Это море — его не закрасить'), gray: T('Эта земля вне игры'), own: T('Это уже твоя клетка'), far: T('Далеко: красить можно только клетки рядом со своей территорией или на том конце морского пути'), nome: T('Нажми — посмотреть эту страну') };
+  function onHover(e) {
+    if ((e.pointerType === 'mouse') !== xyMouse) { xyMouse = e.pointerType === 'mouse'; xyCell = -1; req(); }
+    if (e.pointerType !== 'mouse' || lapse) return;
+    const i = cellAt(e.clientX, e.clientY);
+    if (i !== hover) { hover = i; req(); }
+    const tip = $('#tip');
+    if (i < 0 || !land(own[i])) { tip.hidden = true; return; }
+    const v = own[i], why = me ? canPaint(me, i) : 'nome', was = orig[i];
+    tip.innerHTML = '<b>' + flagImg(v, 11) + esc(C[v].n) + '</b>' + (v === me ? T(' · твоя') : '') + ' <span class="xyt">' + xyOfCell(i) + '</span><br><span style="color:var(--muted)">' + (LIVE ? T('игроков сейчас: ') + playersNow(v) + T(' · ботов: ') + online(v, Date.now()) : T('ботов: ') + online(v, Date.now())) + T(' · клеток: ') + fmt(cellsOf[v].length) + (coastN[v] > 0 ? T(' · выход к морю') : '') + '</span>' +
+      (was!==v?T('<br>Родина · ')+esc(C[was].n)+(cityHP.has(i)?'':fortified(i)?T(' · укреплено'):T(' · укрепление через ')+durTxt(HOLD-(seasonT()-since[i]))):'') +
+      (hpOf(i) > 1 || dmgOf(i) ? T('<br>прочность ') + (hpOf(i) - dmgOf(i)) + T(' из ') + hpOf(i) + ' · ' + (shieldHP(i) ? T('щит · ') : '') + (cityHP.get(i) === HP_CAP ? T('столица') : cityHP.has(i) ? T('город') : fortified(i)?T('укрепление'):T('родина')) + (dmgOf(i) ? T(' · <span style="color:var(--muted)">восстановится через ') + Math.max(1, Math.ceil((HP_REST - (Date.now() - dmgT[i])) / 1000)) + T(' с</span>') : '') : '') +
+      (portOf.has(i) ? T('<br>⚓ порт: ') + [...new Set(portOf.get(i).map(x => x.r.n || T('морской путь')))].map(esc).join(', ') : '') +
+      (capZone.has(i) ? '<br>' + (capZone.get(i).core === i ? T('Город-столица ') : T('Зона столицы ')) + esc(capZone.get(i).n) + T(' · у врагов ') + capZone.get(i).foe + T(' из ') + capZone.get(i).zone.length + (capZone.get(i).by ? T(' — <span style="color:var(--foe)">пала, держит ') + esc(C[capZone.get(i).by].n) + '</span>' : '') : '') +
+      '<br>' + (why === 'nome' ? T('<span style="color:var(--gold)">нажми — посмотреть страну</span>') : why === '' ? '<span style="color:var(--gold)">' + (bombArmed ? (splash(i,me).length?T('нажми для удара 3×3'):T('нужна сухопутная граница')) : lookMode?T('нажми для осмотра'): hpOf(i) - dmgOf(i) > 1 ? T('нажми — ударить') : T('нажми — закрасить')) + '</span>' : esc(WHY[why] || ''));
+    tip.hidden = false;
+    tip.style.left = Math.min(innerWidth - 270, e.clientX + 16) + 'px'; tip.style.top = Math.min(innerHeight - tip.offsetHeight - 8, e.clientY + 18) + 'px';
+  }
+  // ---------- энергия ----------
+  const today=()=>dayUTC(Date.now());
+  const maxE=()=>LIVE&&players.has(myPid)?capacity(players.get(myPid)):Math.min(30,BASE_MAX+(st.streak.days>=2?5:0)+(st.streak.days>=7?5:0)+Math.min(10,st.invites*2));
+  const regenMs=()=>LIVE&&players.has(myPid)?interval(players.get(myPid)):REGEN/Math.min(2,(st.streak.days>=3?1.5:1)*capBonus()*(B&&B.march>Date.now()?1.5:1));
+  function tickEnergy(){
+    if(!st)return;
+    if(LIVE){const a=players.get(myPid);if(!a)return;const p={...a,energy:{...a.energy}};charge(p,season.start+timeNow());st.energy={n:p.energy.n,t:Date.now()-p.energy.f*interval(p)};return}
+    const e = st.energy, now = Date.now(), m = maxE(), r = regenMs();
+    const prior=e.period||r;
+    if(e.n<m&&prior!==r){const units=Math.max(0,now-e.t)/prior;e.n=Math.min(m,e.n+Math.floor(units));e.t=now-r*(units%1)}
+    e.period=r;
+    if (e.n >= m) { e.n=m;e.t = now; return; }
+    while (e.n < m && now - e.t >= r) { e.n++; e.t += r; }
+    if (e.n >= m) e.t = now;
+  }
+  function renderEnergy() {
+    if (!st) return;
+    tickEnergy();
+    const e = st.energy, m = maxE(), r = regenMs(), part = e.n < m ? (Date.now() - e.t) / r : 0;
+    const segs = $('#segs');
+    if (segs.children.length !== m) segs.innerHTML = '<i></i>'.repeat(m);
+    [...segs.children].forEach((el, n) => { el.className = n < e.n ? 'on' : n === e.n && part > 0 ? 'part' : ''; if (n === e.n) el.style.setProperty('--p', Math.round(part * 100) + '%'); });
+    $('#ecount').textContent = unl() ? '∞' : e.n + '/' + m;
+    const sec = Math.ceil((r - (Date.now() - e.t)) / 1000);
+    $('#etimer').textContent = (unl() ? T('безлимит') : e.n >= m ? T('полный запас') : T('+1 через ') + Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0')) + (marchLeft() > 0 ? T(' · марш') : '');
+    const fill = unl() ? 1 : Math.min(1, (e.n + part) / m);
+    $('#ebarf').style.width = (fill * 100).toFixed(1) + '%';
+    $('#ringf').style.strokeDashoffset = (113.1 * (1 - fill)).toFixed(1);
+    $('#ringn').textContent = unl() ? '∞' : e.n;
+    $('#bombn').textContent = unl() ? '∞' : st.bombs; $('#bomb').disabled = !unl() && !st.bombs && !bombArmed;
+  }
+  // ---------- ход игрока ----------
+  let toastT = 0;
+  function toast(t, bad, ms) { const el = $('#toast'); el.textContent = t; el.classList.toggle('bad', !!bad); el.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => { el.hidden = true; }, ms || 2200); }
+  function renderBomb() { $('#bomb').setAttribute('aria-pressed', String(bombArmed)); cv.fx.style.cursor = bombArmed ? 'cell' : ''; renderEnergy(); req(); }
+  // вид шкалы энергии: сегменты, полоса, кольцо или просто цифры — запоминается на устройстве
+  const EMODES = [['seg', T('сегменты')], ['bar', T('полоса')], ['ring', T('кольцо')], ['num', T('цифры')]];
+  let emode = 'seg'; try { emode = localStorage.getItem('pixwar-emode') || 'seg'; } catch (e) { /* */ }
+  if (!EMODES.some(m => m[0] === emode)) emode = 'seg';
+  function applyEmode() { $('#energy').dataset.mode = emode; const nm = EMODES.find(m => m[0] === emode)[1]; $('#emoden').textContent = nm; $('#emode').title = T('Вид шкалы энергии: ') + nm + T(' — нажми, чтобы сменить'); }
+  applyEmode();
+  $('#emode').onclick = () => { const k2 = EMODES.findIndex(m => m[0] === emode); emode = EMODES[(k2 + 1) % EMODES.length][0]; try { localStorage.setItem('pixwar-emode', emode); } catch (e) { /* */ } applyEmode(); renderEnergy(); toast(T('Вид энергии: ') + EMODES.find(m => m[0] === emode)[1]); };
+  $('#bomb').onclick=()=>{if(!st||lapse||(!st.bombs&&!unl()&&!bombArmed))return;
+    const on=!bombArmed; clearTarget();bombArmed=on;renderBomb();
+    if(on)toast(T('Нажми на цель у границы для удара 3×3. Повторное нажатие на бомбу отменит выбор.'),false,3000)};
+  // ---------- шапка ----------
+  let rankPrev = null;
+  function ranking() { const a = []; for (let c = 1; c <= N; c++) a.push(c); return a.sort((x, y) => cellsOf[y].length - cellsOf[x].length); }
+  function renderMe() {
+    if (!me) return;
+    const rk = ranking(), place = rk.indexOf(me) + 1, cnt = cellsOf[me].length, on = online(me, Date.now()) + 1;
+    const onTxt = LIVE ? T('<i class="dot" style="background:var(--good)"></i> игроков сейчас: ') + playersNow(me) + T(' · ботов: ') + online(me, Date.now()) : T('ботов · ') + (on-1);
+    const d = snaps.length ? cnt - (snaps[0].cnt[me] || 0) : 0;
+    $('#me').innerHTML = '<span class="sw" style="background:' + C[me].colFull + '"></span><span class="mt"><span class="nm">' + flagImg(me, 12) + esc(C[me].n) + (LIVE ? '<span class="monl"> · <i class="dot" style="background:var(--good)"></i>' + playersNow(me) + '</span>' : '') + (dayTxt ? '<span class="sd"> · ' + dayTxt + '</span>' : '') + '</span><span class="ln"><b>' + fmt(cnt) + '</b> ' + plural(cnt, T('клетка'), T('клетки'), T('клеток')) + ' · ' + ord(place) + T(' место') +
+      (d ? ' · <span class="' + (d > 0 ? 'up' : 'dn') + '">' + (d > 0 ? '+' : '−') + Math.abs(d) + T(' за ')+Math.max(1,Math.round((Date.now()-snaps[0].t)/1000))+T(' с</span>') : '') + '</span><span class="ln on">' + onTxt + '</span></span>';
+    $('#me').setAttribute('aria-label', C[me].n + ': ' + cnt + T(' клеток, ') + ord(place) + T(' место. Показать на карте'));
+  }
+  let dayTxt = '';
+  function renderSeason() {
+    if (LIVE) { signTick(); renderSignBar(); }
+    dayTxt = '';
+    if (LIVE) {
+      const chip = T('<i class="dot" style="background:var(--good)"></i> <b>Общая карта</b> · ') + Math.max(1, viewers) + T(' онлайн') + (me && C[me] ? T(' · за ') + esc(accName(C[me].n)) + ' <b>' + playersNow(me) + '</b>' : '');
+      if (!season) { $('#stxt').innerHTML = chip + T(' · сезон не начат'); $('#sbar').style.width = '0'; return; }
+      const el = Date.now() - season.start, left = Math.max(0, closedAt - el), day = Math.min(7, Math.floor(el / 864e5) + 1);
+      dayTxt = left > 0 ? T('день ') + day + T(' из 7') : T('сезон окончен');
+      const dd = Math.floor(left / 864e5), hh = Math.floor(left % 864e5 / 36e5), mm = Math.floor(left % 36e5 / 6e4);
+      $('#stxt').innerHTML = chip + T('<br>Сезон ') + season.n + T(' · <b>день ') + day + T(' из 7</b> · ') + (left > 0 ? T('осталось ') + (dd ? dd + T(' д ') : '') + hh + T(' ч') + (dd ? '' : ' ' + mm + T(' мин')) : T('окончен'));
+      $('#sbar').style.width = Math.min(100, el / SEASON * 100) + '%';
+      if (left <= 0 && overFor !== season.n && !liveLoading) tryFinish();
+      const nx = nextSeasonAt();
+      if (nx) { $('#stxt').innerHTML = chip + T('<br>Сезон ') + season.n + T(' окончен · <b>новый через ') + leftTxt(nx - Date.now()) + '</b>'; dayTxt = T('новый через ') + leftTxt(nx - Date.now()); if (Date.now() >= nx) chainCheck(); }
+      return;
+    }
+    if (!st) { $('#stxt').innerHTML = T('Сезон 1 · <b>выбери страну</b>'); return; }
+    const el = Date.now() - st.season.start, left = Math.max(0, SEASON - el), day = Math.min(7, Math.floor(el / 864e5) + 1);
+    dayTxt = T('день ') + day + T(' из 7');
+    const dd = Math.floor(left / 864e5), hh = Math.floor(left % 864e5 / 36e5), mm = Math.floor(left % 36e5 / 6e4);
+    $('#stxt').innerHTML = T('Сезон ') + st.season.n + T(' · <b>день ') + day + T(' из 7</b> · осталось ') + (dd ? dd + T(' д ') : '') + hh + T(' ч') + (dd ? '' : ' ' + mm + T(' мин'));
+    $('#sbar').style.width = Math.min(100, el / SEASON * 100) + '%';
+    if (left <= 0 && !st.season.over) endSeason();
+  }
+  // лента событий: кто растёт быстрее всех и кто атакует тебя
+  const snaps = []; let lostRecent = [];
+  // места больших потерь за 10 минут — пульсируют красным, видит только игрок этой страны
+  let lossLog = [], hot = [];
+  const HOT_WIN = 600000, HOT_MIN = 5, HOT_B = 8;
+  function hotTick() {
+    const now = Date.now(); lossLog = lossLog.filter(x => now - x[0] < HOT_WIN); if (lossLog.length > 20000) lossLog = lossLog.slice(-20000);
+    hot=[];if(!layers.threat)return;
+    const bins = new Map();
+    for (const [, i] of lossLog) {
+      if (own[i] === me) continue; // отбил — уже не горит
+      const c = i % COLS, r = (i - c) / COLS, key = ((r / HOT_B) | 0) * 100000 + ((c / HOT_B) | 0);
+      let b = bins.get(key); if (!b) bins.set(key, b = { s: new Set(), c0: 1e9, r0: 1e9, c1: -1, r1: -1 });
+      if (b.s.has(i)) continue; b.s.add(i);
+      b.c0 = Math.min(b.c0, c); b.c1 = Math.max(b.c1, c); b.r0 = Math.min(b.r0, r); b.r1 = Math.max(b.r1, r);
+    }
+    for (const b of bins.values()) if (b.s.size >= HOT_MIN) hot.push({ x: b.c0 * S, y: b.r0 * S, w: (b.c1 - b.c0 + 1) * S, h: (b.r1 - b.r0 + 1) * S });
+    if (hot.length) req();
+  }
+  const calmMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  function drawHot(g, kk, t) {
+    if (!hot.length) return;
+    const a = calmMotion ? 0.7 : 0.5 + 0.5 * Math.sin(t / 260), pad = Math.max(S, 6 / k());
+    for (const h of hot) {
+      const x = h.x - pad, y = h.y - pad, w = h.w + 2 * pad, hh = h.h + 2 * pad;
+      if (x + w < view.x || x > view.x + view.w || y + hh < view.y || y > view.y + vh()) continue;
+      g.fillStyle = 'rgba(255,77,64,' + (0.1 + 0.18 * a).toFixed(3) + ')'; g.fillRect(x, y, w, hh);
+      g.lineWidth = (1.5 + 1.5 * a) / kk; g.strokeStyle = 'rgba(255,90,77,' + (0.55 + 0.4 * a).toFixed(3) + ')'; g.strokeRect(x, y, w, hh);
+    }
+  }
+  function snap() { const cnt = new Int32Array(N + 1); for (let c = 1; c <= N; c++) cnt[c] = cellsOf[c].length; snaps.push({ t: Date.now(), cnt }); while (snaps.length > 30) snaps.shift(); }
+  function feedTick() {
+    if (lapse) return;
+    hotTick();
+    const now = Date.now(); lostRecent = lostRecent.filter(x => now - x[0] < 30000);
+    let msg = '';
+    if (me && lostRecent.length >= 2) {
+      const by = {}; for (const [, v] of lostRecent) by[v] = (by[v] || 0) + 1;
+      const top = Object.keys(by).sort((a, b) => by[b] - by[a])[0];
+      msg = T('Атака! ') + C[top].n + ': −' + by[top] + ' ' + plural(by[top], T('клетка'), T('клетки'), T('клеток')) + T(' за 30 с — отбивай!');
+    } else if (snaps.length > 6) {
+      const a = snaps[snaps.length - 7].cnt, b = snaps[snaps.length - 1].cnt; let best = 0, bd = 0;
+      for (let c = 1; c <= N; c++) { const d = b[c] - a[c]; if (d > bd) { bd = d; best = c; } }
+      if (best) msg = C[best].n + T(' растёт быстрее всех: +') + bd + T(' за минуту');
+    }
+    $('#feed').textContent = msg;
+  }
+  // ---------- сводка «пока тебя не было» ----------
+  // сравнивает карту на момент ухода (b) с нынешней: сколько клеток у твоей страны, кто больше всех отнял, что со столицей
+  const AWAY_MIN = 5 * 6e4;
+  let awayT = 0, awayChecked = false;
+  function durTxt(ms) {
+    const m = Math.round(ms / 6e4), d = Math.floor(m / 1440), h = Math.floor(m % 1440 / 60), mm = m % 60;
+    return d ? d + T(' д ') + h + T(' ч') : h ? h + T(' ч') + (mm ? ' ' + mm + T(' мин') : '') : Math.max(1, mm) + T(' мин');
+  }
+  function showAway(b, ms) {
+    if (!me || !b) return;
+    const cntB = new Int32Array(N + 1), by = new Map(); let lostN = 0, gain = 0;
+    for (let i = 0; i < own.length; i++) {
+      const x = b[i], y = own[i]; if (land(x)) cntB[x]++;
+      if (x === y) continue;
+      if (x === me && land(y)) { lostN++; by.set(y, (by.get(y) || 0) + 1); } else if (y === me) gain++;
+    }
+    const n0 = cntB[me], n1 = cellsOf[me].length, place = (arr, v) => { let q = 1; for (let c = 1; c <= N; c++) if (arr(c) > v) q++; return q; };
+    const p0 = place(c => cntB[c], n0), p1 = place(c => cellsOf[c].length, n1), d = n1 - n0;
+    const top = [...by.entries()].sort((a, c) => c[1] - a[1]).slice(0, 3), cap = capOf[me];
+    const head = T('<div class="awh"><b>Пока тебя не было</b><span class="mute">· ') + durTxt(ms) + T('</span><button type="button" data-x="awayx" aria-label="Закрыть сводку">×</button></div>');
+    let h = '';
+    if (!lostN && !gain) h += T('<p>Границы ') + esc(C[me].n) + T(' не изменились: ') + fmt(n1) + ' ' + plural(n1, T('клетка'), T('клетки'), T('клеток')) + ', ' + ord(p1) + T(' место.</p>');
+    else {
+      h += '<p><b>' + esc(C[me].n) + '</b>: ' + fmt(n0) + ' → ' + fmt(n1) + ' ' + plural(n1, T('клетка'), T('клетки'), T('клеток')) + (d ? ' <span class="' + (d > 0 ? 'ok' : '') + '" style="' + (d < 0 ? 'color:var(--foe);font-weight:700' : '') + '">(' + (d > 0 ? '+' : '−') + fmt(Math.abs(d)) + ')</span>' : '') + (p0 !== p1 ? T(' · место ') + p0 + ' → ' + p1 : '') + '</p>';
+      if (top.length) h += T('<p>Больше всех отняли: ') + top.map(([c, n]) => '<span class="chip" style="background:' + C[c].col + '"></span>' + esc(C[c].n) + ' ' + fmt(n)).join(', ') + '</p>';
+      if (gain) h += '<p>' + (LIVE ? T('Твоя команда и боты взяли и вернули') : T('Твоя команда взяла и вернула')) + ': +' + fmt(gain) + '</p>';
+    }
+    if (cap) h += '<p>' + (capFall[me] ? T('<span style="color:var(--foe);font-weight:700">Столица ') + esc(cap.n) + T(' пала</span> — её держит ') + esc(C[capFall[me]].n) + T('. Отбей город и половину зоны.') : T('Столица ') + esc(cap.n) + T(' держится') + (cap.foe ? T(', но в её зоне враг: ') + cap.foe + T(' из ') + cap.zone.length : '') + '.') + '</p>';
+    if(lostN){let j=b.findIndex((v,i)=>v===me&&own[i]!==me&&capZone.has(i));if(j<0)j=b.findIndex((v,i)=>v===me&&own[i]!==me);
+      h+='<button type="button" class="btn" data-jump="'+j+T('">Показать потерю</button>')}
+    h += T('<button type="button" class="btn" data-x="awaygo">Показать мою страну</button>');
+    if (reportDue() && showReport(T('<p class="awsub"><b>Пока тебя не было</b> · ') + durTxt(ms) + '</p>' + h)) return;
+    const el = $('#away'); el.innerHTML = head + h; el.hidden = false;
+    clearTimeout(awayT); awayT = setTimeout(() => { el.hidden = true; }, 45000);
+  }
+  // общая карта: состояние на момент ухода собираем из журнала — у клетки побеждает последняя закраска до этого времени
+  function ownAtLive(Tv){const a=orig.slice();for(let i=0;i<recN&&recT[i]<=Tv;i++)a[recE[i]>>>8]=recE[i]&255;return a}
+  function awayLive() {
+    if (!LIVE || !me || !st || !season || liveLoading) return;
+    const a = st.away, now = Date.now(); awayChecked = true;
+    if (a && a.n === season.n && now - a.t >= AWAY_MIN && a.t > season.start) showAway(ownAtLive(a.t - season.start), now - a.t);
+    st.away = { t: now, n: season.n };
+  }
+  function markSeen() { if (LIVE && awayChecked && st && season && me && !document.hidden && !liveLoading) st.away = { t: Date.now(), n: season.n }; }
+  // ---------- сезон, сохранение ----------
+  function newState(id) {
+    return { v: 2, me: id, season: { start: Date.now(), n: (st && st.season ? st.season.n + 1 : 1) }, energy: { n: BASE_MAX, t: Date.now() },
+      stats: { hits:0,byCountry:{},painted: 0, captured: 0, retaken: 0, bombs: 0 }, streak: { days: 1, last: today() }, invites: 0, bombs: 1, bombDay: today(), seen: 0, marks: [], base: null };
+  }
+  function streakTick() {
+    const t = today(); if (st.streak.last === t) return;
+    const ys=dayUTC(Date.now()-KDAY);
+    tickEnergy();st.streak.days = st.streak.last === ys ? st.streak.days + 1 : 1; st.streak.last = t;
+    if (st.streak.days >= 5 && st.bombDay !== t) { st.bombs=Math.min(10,st.bombs+1); st.bombDay = t; }
+  }
+  let saveT = 0;
+  function saveSoon() { clearTimeout(saveT); saveT = setTimeout(save, 800); }
+  function save() {
+    if (!W) return;
+    if(LIVE){saveLive();return}
+    if(!st||!me)return;
+    saveOut();st.injury=[...dmgSet].filter(i=>dmgOf(i)).map(i=>[i,dmg[i],dmgT[i],dmgBy[i]]);
+    st.capTimers=[...capitSince];st.captures=[...capTaker];
+    try {
+      const hold = []; for (let i = 0; i < own.length; i++) if (land(own[i]) && own[i] !== core[i]) hold.push(i, Math.max(0, Math.round(since[i])));
+      const o = Object.assign({}, st || {}, { own: rle(own),  hold: b64(new Uint8Array(new Uint32Array(hold).buffer)), saved: Date.now(), log: b64(new Uint8Array(log.buffer, 0, logN * 4)), paintsBy });
+      localStorage.setItem(KEY, JSON.stringify(o));
+    }catch{if(!saveFailed){saveFailed=true;toast(T('Устройство не сохранило игру. Проверь свободное место и доступ к хранилищу.'),true,7000)}}
+  }
+  function restore() {
+    let o = null;
+    try { o = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) { o = null; }
+    if (!o || o.v!==2 || !o.season || !o.me || !o.own) return null;
+    try {
+      own = unrle(o.own, COLS * ROWS);
+      if(own.some((v,i)=>land(orig[i])?!C[v]:v!==orig[i]))throw Error('map');
+      if (o.log) { const u = unb64(o.log); log = new Uint32Array(Math.max(1024, u.length / 4 * 2)); log.set(new Uint32Array(u.buffer, 0, u.length / 4)); logN = u.length / 4; }
+      paintsBy = o.paintsBy || [];
+      resetCore();
+      const now0 = o.season && o.season.start ? Date.now() - o.season.start : 0;
+      for (let i = 0; i < own.length; i++) if (land(own[i]) && own[i] !== core[i]) since[i] = now0;
+      if (o.hold) { const u = unb64(o.hold), h = new Uint32Array(u.buffer, 0, u.length >> 2); for (let q = 0; q + 1 < h.length; q += 2) since[h[q]] = h[q + 1]; }
+    } catch (e) { own = orig.slice(); resetCore(); logN = 0; return null; }
+    const s = o.me ? o : null;
+    if (s) { delete s.own; delete s.log; delete s.paintsBy; delete s.core; delete s.hold; }
+    return { s, saved: o.saved || Date.now() };
+  }
+  function endSeason() {
+    st.season.over = true; save();
+    clearTarget();if(lapse)closeLapse();tacticalStatus();
+    const rk = ranking().slice(0, 10), place = ranking().indexOf(me) + 1;
+    $('#overc').innerHTML = T('<h2 id="oh" class="stamp"><b>Сезон ') + st.season.n + T(' окончен</b></h2>') + awardsHtml(awardData()) +
+      '<p>' + esc(C[me].n) + ': ' + ord(place) + T(' место. Ты закрасил ') + fmt(st.stats.painted) + ' ' + plural(st.stats.painted, T('клетку'), T('клетки'), T('клеток')) + '.</p><div class="sbody" style="padding:0;overflow:auto">' + rankTable(rk) + '</div>' +
+      T('<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px"><button type="button" class="btn gold" data-x="lapse">Смотреть таймлапс</button><button type="button" class="btn" data-x="newseason">Новый сезон</button></div>');
+    $('#over').hidden = false;
+  }
+  function newSeason() {
+    const keep = st;
+    own = orig.slice(); resetCore(); indexCells(); cuts.clear(); cutChk.clear(); for (let i = 0; i < own.length; i++) pix(gimg, i, own[i]);
+    logN = 0; paintsBy = []; snaps.length = 0;
+    resetUI();st=null;me=0;
+    st = newState(keep.home||keep.me); st.season.n = keep.season.n + 1; me = C.findIndex(c => c && c.id === keep.home||keep.me);
+    st.streak=keep.streak;st.bombDay=keep.bombDay;streakTick();showHUD();capTick(true);focusTick(true);
+    gridDirty = cellsDirty = myDirty = true; computeLabels(); save(); $('#over').hidden = true; renderAll();
+    centerOn(me);
+  }
+  // ---------- выбор страны ----------
+  // Список слева (на телефоне — снизу), карта рядом: страну можно выбрать в списке или нажать на карте.
+  // Сначала просмотр — карта подлетает к стране, видны соседи, столица и игроки — и только потом «Играть за …».
+  let pv = 0, pvPath = null, pvFor = -1, nbr = [], invSel = '';
+  function buildNbr() {
+    nbr = []; for (let c = 0; c <= N; c++) nbr.push(new Set());
+    for (let i = 0; i < orig.length; i++) {
+      const v = orig[i]; if (!land(v)) continue;
+      const c = i % COLS, r = (i - c) / COLS, R = c < COLS - 1 ? i + 1 : i - COLS + 1, D = r < ROWS - 1 ? i + COLS : -1;
+      for (const j of [R, D]) { if (j < 0) continue; const w2 = orig[j]; if (land(w2) && w2 !== v) { nbr[v].add(w2); nbr[w2].add(v); } }
+    }
+  }
+  // насколько трудный старт: сколько соседей и сколько из них намного (втрое и больше) крупнее страны
+  function startLevel(c) {
+    const nb = [...(nbr[c] || [])], me0 = Math.max(1, start0[c]);
+    const sea = coastN[c] > 0 ? T(' Есть выход к морю: боты страны на 10% сильнее.') : T(' Выхода к морю нет — пробейся к нему, и боты станут на 10% сильнее.');
+    if (!nb.length) return { k: 'i', t: T('остров'), why: T('Соседей по суше нет: напасть сюда можно только по морским путям.') + sea };
+    const big = nb.filter(n => start0[n] >= me0 * 3).sort((a, b2) => start0[b2] - start0[a]);
+    const ns = nb.length + ' ' + plural(nb.length, T('сосед'), T('соседа'), T('соседей'));
+    const why = big.length ? ns + T(', из них намного крупнее тебя: ') + big.slice(0, 4).map(n => C[n].n).join(', ') + (big.length > 4 ? T(' и ещё ') + (big.length - 4) : '') + '.' : ns + T(', и никто из них не крупнее тебя втрое.');
+    if (nb.length <= 2 && !big.length) return { k: 'e', t: T('лёгкий старт'), why: why + sea };
+    if (big.length >= 2 || (nb.length >= 6 && big.length)) return { k: 'h', t: T('трудный старт'), why: why + sea };
+    return { k: 'm', t: T('средний старт'), why: why + sea };
+  }
+  // «Играть за Армению»: винительный падеж для названий стран
+  const ACC_X = { 'Папуа — Новая Гвинея': 'Папуа — Новую Гвинею', 'Гвинея-Бисау': 'Гвинею-Бисау' };
+  function accName(n) {
+    if (LANG === 'en') return n;
+    if (ACC_X[n]) return ACC_X[n];
+    return n.split(' ').map(w => {
+      const parts = w.split('-'), last = parts.pop(); let x = last;
+      if (/^[А-ЯЁ]/.test(last) || /ая$/.test(last)) {
+        if (/ая$/.test(last)) x = last.slice(0, -2) + 'ую';
+        else if (/[уо]а$/.test(last)) x = last;
+        else if (/я$/.test(last)) x = last.slice(0, -1) + 'ю';
+        else if (/а$/.test(last)) x = last.slice(0, -1) + 'у';
+      }
+      return parts.concat(x).join('-');
+    }).join(' ');
+  }
+  const sizePlace = c => { let n = 1; const v = cellsOf[c].length; for (let x = 1; x <= N; x++) if (cellsOf[x].length > v) n++; return n; };
+  function pickRow(c, t) {
+    const L = startLevel(c), n = cellsOf[c].length, tm = LIVE ? teamOf(c) : 0;
+    const sg = LIVE && signOpen() ? signCounts()[c] : 0;
+    const right = LIVE && signOpen() ? (sg ? '<span class="pp">' + esc(T('записались ') + fmt(sg)) + '</span>' : '') : LIVE ? (tm ? '<span class="pp">' + (playersNow(c) ? playersNow(c) + T(' сейчас') : T('в команде ') + tm) + '</span>' : '') : '<span class="pp">' + online(c, t) + ' '+plural(online(c,t),T('бот'),T('бота'),T('ботов'))+'</span>';
+    const ou = outOf(c);
+    return '<li><button type="button" data-pv="' + c + '"><span class="chip" style="background:' + C[c].col + '"></span><span class="pn"><b>' + flagImg(c, 11) + esc(C[c].n) + '</b><span class="pm">' + fmt(n) + ' ' + plural(n, T('клетка'), T('клетки'), T('клеток')) + ' · <span class="lv ' + (ou && ou.out ? 'h' : L.k) + '">' + (ou && ou.out ? T('выбыла ') + untilTxt(ou.until) : L.t) + '</span></span></span>' + right + '</button></li>';
+  }
+  function renderPicks() {
+    const q = $('#q').value.trim().toLowerCase().replaceAll('ё','е'), t = Date.now(), all = [];
+    for (let c = 1; c <= N; c++) all.push(c);
+    all.sort((a, b) => C[a].n.localeCompare(C[b].n, LANG));
+    let h = '';
+    if (q) {
+      const list = all.filter(c => C[c].n.toLowerCase().replaceAll('ё','е').includes(q)||C[c].ru.toLowerCase().replaceAll('ё','е').includes(q)||C[c].id.toLowerCase()===q||capOf[c]?.n.toLowerCase().replaceAll('ё','е').includes(q));
+      h = list.length ? list.map(c => pickRow(c, t)).join('') : T('<li class="none">Такой страны нет. Попробуй часть названия, например «Кор» — найдутся обе Кореи.</li>');
+    } else {
+      const sc = LIVE && signOpen() ? signCounts() : null;
+      const act = sc ? all.filter(c => sc[c] > 0).sort((a, b) => sc[b] - sc[a] || a - b).slice(0, 8)
+        : LIVE ? all.filter(c => teamOf(c) > 0).sort((a, b) => playersNow(b) - playersNow(a) || teamOf(b) - teamOf(a)).slice(0, 8)
+        : all.slice().sort((a, b) => online(b, t) - online(a, t)).slice(0, 6);
+      if (sc && act.length) h += '<li class="sec">' + esc(T('Больше всего записалось')) + '</li>' + act.map(c => pickRow(c, t)).join('');
+      else if (sc) h += '<li class="sec">' + esc(T('Больше всего записалось')) + '</li><li class="none">' + esc(T('Пока никто не записался — будь первым, и твоя страна окажется здесь.')) + '</li>';
+      else if (act.length) h += '<li class="sec">' + (LIVE ? T('Где играют сейчас') : T('Где сейчас активны боты')) + '</li>' + act.map(c => pickRow(c, t)).join('');
+      else if (LIVE) h += T('<li class="sec">Где играют сейчас</li><li class="none">В этом сезоне ещё никто не выбрал страну — начни первым, и твоя страна окажется здесь.</li>');
+      h += T('<li class="sec">Все страны · ') + all.length + '</li>' + all.map(c => pickRow(c, t)).join('');
+    }
+    $('#picks').innerHTML = h;
+  }
+  function openStart() {
+    clearTarget();$('#start').hidden = false; stage.classList.add('picking'); pv = 0; renderPreview();
+    if (LIVE) renderStartX(); renderPicks();
+    if(!LIVE)$('#stintro').textContent=T('Локальная игра с ботами · 7 дней. Выбери страну или найди её на карте. Прогресс хранится в этом браузере.');
+    if(!LIVE)$('#startx').innerHTML=me?T('<button class="btn" data-x="watch">Остаться в текущей команде</button>'):'';
+    if (CW <= 760 && W) requestAnimationFrame(() => fitWorld(400, startInset()));
+    setTimeout(() => { try { if (innerWidth > 760 && !$('#q').hidden) $('#q').focus(); } catch (e) { /* */ } }, 50);
+  }
+  function closeStart() { swapMode = false; $('#start').hidden = true; stage.classList.remove('picking'); pv = 0; renderPreview(); req(); }
+  // часть экрана, закрытая панелью выбора: карту центрируем в оставшейся
+  function startInset() {
+    const el = $('#start'); if (el.hidden) return null;
+    const r = el.getBoundingClientRect(), sr = stage.getBoundingClientRect();
+    return CW > 760 ? { l: r.right - sr.left, b: 0 } : { l: 0, b: sr.bottom - r.top };
+  }
+  function previewCountry(c) {
+    if (!(c >= 1 && c <= N)) return;
+    pv = c; renderPreview(); req();
+    requestAnimationFrame(() => centerOn(c, 700, startInset()));
+  }
+  function renderPreview() {
+    const box = $('#stpv'), on = !!pv && !$('#start').hidden;
+    $('#start').classList.toggle('pv', on); $('#sthd').hidden = on; $('#picks').hidden = on || !!$('#q').hidden; box.hidden = !on;
+    if (!on) { box.innerHTML = ''; return; }
+    const c = pv, L = startLevel(c), n = cellsOf[c].length, nb = [...(nbr[c] || [])].sort((a, b) => start0[b] - start0[a]), cap = capOf[c], t = Date.now();
+    const nbTxt = nb.length ? nb.slice(0, 5).map(x => esc(C[x].n)).join(', ') + (nb.length > 5 ? T(' и ещё ') + (nb.length - 5) : '') : T('только море');
+    const ppl = LIVE && signOpen() ? (signCounts()[c] ? fmt(signCounts()[c]) + T(' записались на сезон ') + signNext() : T('пока никто — запишись первым')) : LIVE ? (teamOf(c) ? T('в команде ') + teamOf(c) + (playersNow(c) ? T(', сейчас на карте ') + playersNow(c) : '') : T('пока никого — будешь первым')) : online(c,t);
+    const others = LIVE&&!me ? [...players.entries()].filter(([id]) => id !== myPid) : [];
+    box.innerHTML = T('<div class="pvh"><button type="button" data-x="pvback" aria-label="Назад к списку стран"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><span class="sw" style="background:') + C[c].col + '"></span><h2 id="pvh">' + flagImg(c, 16) + esc(C[c].n) + '</h2></div>' +
+      T('<div class="rw"><span>Сейчас</span><b>') + fmt(n) + ' ' + plural(n, T('клетка'), T('клетки'), T('клеток')) + ' · ' + ord(ranking().indexOf(c)+1) + T(' место</b></div>') +
+      T('<div class="rw"><span>В начале сезона</span><b>')+fmt(start0[c])+' · '+(n>=start0[c]?'+':'')+fmt(n-start0[c])+'</b></div>'+compareView(c)+
+      T('<div class="rw"><span>Соседи на старте</span><span>') + nbTxt + '</span></div>' +
+      (cap ? T('<div class="rw"><span>Столица</span><span>') + esc(cap.n) + (capFall[c] ? T(' — <span style="color:var(--foe)">пала, держит ') + esc(C[capFall[c]].n) + '</span>' : '') + '</span></div>' : '') +
+      '<div class="rw"><span>' + (LIVE ? T('Игроки') : T('Активные боты')) + '</span><span>' + ppl + '</span></div>' +
+      '<p class="lvp"><span class="lv ' + L.k + '">' + L.t + '</span> ' + esc(L.why) + '</p>' +
+      (others.length ? T('<label>Кто тебя позвал? Бонус после 5 разных захватов<select id="inv"><option value="">Никто, я сам</option>') + others.map(([id, p]) => { const ci = C.findIndex(c2 => c2 && c2.id === p.c); return '<option value="' + esc(id) + '"' + (id === invSel ? ' selected' : '') + '>' + esc(nameOf(p)) + (ci > 0 ? ' — ' + esc(C[ci].n) : '') + '</option>'; }).join('') + '</select></label>' : '') +
+      (backBy[c]?T('<p>Окно возвращения ')+untilTxt(backBy[c])+T(' · нужно ')+goal(c)+T(' клеток.</p>'):capitSince.has(c)?T('<p class="warn">Опасность капитуляции. Верни домашнюю клетку.</p>'):outOf(c)&&!outOf(c).out?T('<p>Высадка ')+untilTxt(outOf(c).until)+'</p>':'')+
+      (LIVE&&(!me||signOpen())?'<label class="layer"><input id="anon" type="checkbox" '+(maskPref?'checked':'')+T('>Скрыть имя в игре и титрах</label>'):'')+
+      (LIVE && signOpen() ? (canWrite ? '<button type="button" class="btn gold" data-x="sign">' + esc((mySign() && cidOf(mySign().c) === c ? T('Ты записан за ') : T('Записаться за ')) + accName(C[c].n)) + '</button><p class="warn">' + esc(T('Сезон ') + signNext() + (nextSeasonAt() ? T(' начнётся через ') + leftTxt(nextSeasonAt() - Date.now()) : T(' скоро начнётся')) + T('. Сменить страну можно до старта.')) + '</p>' : '') :
+      outOf(c) && outOf(c).out ? T('<p class="warn">Страна выбыла — вернуться за неё можно ') + hhmm(outOf(c).until) + '</p>' :
+      T('<button type="button" class="btn gold" data-x="play">Играть за ') + esc(accName(C[c].n)) + '</button>' +
+      '<p class="warn">' + (swapMode ? T('Пока ') + esc(C[me].n) + T(' выбыла, воюешь за эту страну. Когда она откроется, сможешь вернуться') : T('Выбор на весь сезон. После выбывания можно временно сменить команду.')) + '</p>');
+    box.setAttribute('aria-labelledby', 'pvh');
+    setTimeout(() => { try { if (!box.hidden) box.querySelector('.btn.gold').focus({ preventScroll: true }); } catch (e) { /* */ } }, 30);
+  }
+  function play(c) {
+    if (!c||me&&!swapMode&&c!==homeIdx()||LIVE&&(!canWrite||!seasonActive())) return;
+    if (me && (swapMode || c === homeIdx())) { switchTo(c); return; }
+    { const o = outOf(c); if (o && o.out) { toast(C[c].n + T(' выбыла — вернуться можно ') + hhmm(o.until), true); return; } }
+    if (LIVE && window.PIXWAR_SITE && window.PIXWAR_AUTH && !window.PIXWAR_AUTH.hasName()) { window.PIXWAR_AUTH.askName(() => play(c)); return; }
+    if (LIVE) { joinLive(c); return; }
+    me = c; st = newState(C[c].id); myDirty = true;
+    closeStart(); showHUD(); capTick(true); focusTick(true); renderFocusBtn(); renderAll(); centerOn(me); save();
+    eventNote(T('Нажми «К фронту», затем выбери клетку с точкой.'),capOf[c]?.core,true);
+  }
+  function showHUD() { $('#me').hidden = !me; $('#energy').hidden = !me || (LIVE && !canWrite); $('#dock').hidden = false; $('#legend').hidden = !me; $('#sheetno').hidden = false;tacticalStatus(); }
+  // ---------- панели ----------
+  let panel = null, rankTab = 'c';
+  function rankTable(list) {
+    const land0 = LAND || 1, t = Date.now();
+    const rk = ranking();
+    return T('<table><thead><tr><th class="n">#</th><th>Страна</th><th class="n">Клеток</th>') + onHead() + '</tr></thead><tbody>' + list.map(c => '<tr' + (c === me ? ' class="mine"' : '') + '><td class="n">' + (rk.indexOf(c) + 1) + '</td><td><span class="chip" style="background:' + C[c].col + '"></span>' + esc(C[c].n) + '</td><td class="n">' + fmt(cellsOf[c].length) + '<br><span class="mute" style="font-size:11px">' + (cellsOf[c].length / land0 * 100).toFixed(1).replace('.', DC) + '%</span></td>' + onCells(c, t) + '</tr>').join('') + '</tbody></table>';
+  }
+  // на общей карте — живые игроки и боты отдельными колонками, в демо — одна колонка «в сети»
+  const onHead = () => LIVE ? T('<th class="n">Игроки</th><th class="n">Боты</th>') : T('<th class="n">Боты</th>');
+  const onCells = (c, t) => LIVE ? '<td class="n">' + playersNow(c) + '</td><td class="n mute">' + online(c, t) + '</td>' : '<td class="n">' + (online(c, t)) + '</td>';
+  let rankSort = 'imp';
+  function awardTable(a) {
+    const val = { imp: c => cellsOf[c].length, exp: c => a.conq[c], pro: c => a.grow(c) }[rankSort];
+    const list = []; for (let c = 1; c <= N; c++) list.push(c);
+    list.sort((x, y) => val(y) - val(x) || cellsOf[y].length - cellsOf[x].length);
+    const top = list.slice(0, 20); if (me && !top.includes(me)) top.push(me);
+    const t = Date.now(), head = { imp: T('Клеток'), exp: T('Чужой земли'), pro: T('Рост') }[rankSort];
+    const cell = c => rankSort === 'imp' ? fmt(cellsOf[c].length) + '<br><span class="mute" style="font-size:11px">' + (cellsOf[c].length / (LAND || 1) * 100).toFixed(1).replace('.', DC) + '%</span>'
+      : rankSort === 'exp' ? fmt(a.conq[c]) : pct(a.grow(c)) + '<br><span class="mute" style="font-size:11px">' + fmt(start0[c]) + ' → ' + fmt(cellsOf[c].length) + '</span>';
+    const prior=list[list.indexOf(me)-1],gap=prior?val(prior)-val(me):0;
+    const hint=!me?'':!prior?T('<p>Твоя страна на первом месте.</p>'):T('<p>Впереди «')+esc(C[prior].n)+T('» · разрыв ')+(rankSort==='pro'?gap.toFixed(2).replace('.',DC)+T(' п. п.'):fmt(gap)+' '+plural(gap,T('клетка'),T('клетки'),T('клеток')))+'</p>';
+    return hint+T('<table><thead><tr><th class="n">#</th><th>Страна</th><th class="n">') + head + '</th>' + onHead() + '</tr></thead><tbody>' +
+      top.map(c => '<tr' + (c === me ? ' class="mine"' : '') + '><td class="n">' + (list.indexOf(c) + 1) + '</td><td><span class="chip" style="background:' + C[c].col + '"></span>' + flagImg(c, 10) + esc(C[c].n) + (capFall[c] ? T(' <span title="столица пала" style="color:var(--foe)">') + STAR + '</span>' : '') + '</td><td class="n">' + cell(c) + '</td>' + onCells(c, t) + '</tr>').join('') + '</tbody></table>';
+  }
+  function rankView() {
+    const rk = ranking(), top = rk.slice(0, 20); if (me && !top.includes(me)) top.push(me);
+    const tabs = LIVE ? [['c', T('Страны')], ['p', T('Игроки')], ['h', T('Зал славы')], ['s', T('Поддержали')], ['y', T('Ты')]] : [['c', T('Страны')], ['y', T('Ты')]];
+    let h = T('<div class="tabs seg" role="group" aria-label="Что показать">') + tabs.map(([k, t]) => '<button type="button" data-tab="' + k + '" aria-pressed="' + (rankTab === k) + '">' + t + '</button>').join('') + '</div>';
+    if (rankTab === 'c') {
+      const a = awardData();
+      return h + T('<p class="mute" style="margin:0 0 6px;font-size:13px">Три награды сезона — сейчас лидируют:</p>') + awardsHtml(a) +
+        T('<div class="sorts" role="group" aria-label="Сортировка"><span>Сортировать:</span>') + [['imp', T('Империя')], ['exp', T('Экспансия')], ['pro', T('Прорыв')]].map(([k2, t2]) => '<button type="button" data-rsort="' + k2 + '" aria-pressed="' + (rankSort === k2) + '">' + t2 + '</button>').join('') + '</div>' +
+        awardTable(a) + '<p class="mute" style="font-size:13px">' + (LIVE ? T('Прорыв считается от стартового размера страны, но не меньше чем от 200 клеток. Боты не нападают: страна отбивается тем сильнее, чем больше у неё отняли, а с падением столицы её боты сдаются. Звезда у названия — столица пала.') : T('Прорыв считается от стартового размера страны, но не меньше чем от 200 клеток. Активность меняется по местному времени: вечером больше ботов, ночью меньше.')) + '</p>';
+    }
+    if (rankTab === 'p' && LIVE) return h + playersTab();
+    if (rankTab === 'h' && LIVE) return h + hallTab();
+    if (rankTab === 's' && LIVE) return h + supTab();
+    if (!me) return h + T('<p class="mute">Сначала выбери страну.</p>');
+    const s=st.stats,contribution=(LIVE?players.get(myPid)?.byCountry:s.byCountry)?.[me]||0,share=paintsBy[me]?Math.min(100,Math.round(contribution/paintsBy[me]*100)):0;
+    return h + '<div class="box"><h3>' + esc(C[me].n) + T('</h3><div class="rw"><span>Ударов по клеткам</span><b>')+fmt(s.hits)+'</b></div>'+(LIVE?T('<div class="rw"><span>Очки сезона</span><b>')+s.points+'</b></div>':'')+T('<div class="rw"><span>Всего взято</span><b>') + fmt(s.painted) + T('</b></div><div class="rw"><span>Захвачено у других</span><b>') + fmt(s.captured) + T('</b></div><div class="rw"><span>Отбито своих клеток</span><b>') + fmt(s.retaken) + T('</b></div><div class="rw"><span>Бомб взорвано</span><b>') + s.bombs + T('</b></div><div class="rw"><span>Доля захватов за эту страну</span><b>') + share + '%</b></div></div>' +
+      (LIVE ? (amOwner ? T('<button type="button" class="btn" data-open="admin">Админка<small>Только для тебя как владельца: смена сезона и оформление профиля</small></button>') : '') :
+      T('<button type="button" class="btn" data-x="reset">Начать сезон заново<small>Демо: карта вернётся к началу, страну можно выбрать другую</small></button>'));
+  }
+  function boostView() {
+    if (!me) return T('<p class="mute">Сначала выбери страну.</p>');
+    if (LIVE) return rankBox() + boostCore();
+    return boostCore();
+  }
+  function boostCore() {
+    const d = st.streak.days, rows = [[2, T('+5 к запасу энергии')], [3, T('энергия восстанавливается в 1,5 раза быстрее')], [5, T('+1 бомба каждый день')], [7, T('ещё +5 к запасу энергии')]];
+    let h = T('<div class="box"><h3>Серия дней: ') + d + T('</h3><p class="mute" style="margin:0 0 4px">Смена дня в 00:00 UTC. Заходи каждый день — награды копятся. Пропустил день — серия начнётся заново.</p>') +
+      rows.map(([n, t]) => '<div class="rw"><span>' + n + ' ' + plural(n, T('день'), T('дня'), T('дней')) + T(' подряд: ') + t + '</span>' + (d >= n ? '<span class="ok">' + TICK + '</span>' : T('<span class="lock">ещё ') + (n - d) + '</span>') + '</div>').join('') + '</div>';
+    if (LIVE) h += T('<div class="box"><h3>Приглашения: ') + st.invites + T('</h3><p class="mute" style="margin:0 0 6px">Друг при входе выбирает, кто его позвал. После захвата 5 разных клеток другом ты получишь +2 к запасу, бомбу и 100 опыта. До 5 друзей за сезон.</p>') +
+      T('<button type="button" class="btn" data-x="copy">Скопировать ссылку на карту</button>') +
+      T('<p class="mute" style="font-size:12.5px;margin:8px 0 0">Красить смогут только те, кого владелец карты пригласил через «Поделиться» по почте с правом редактирования. Остальные по ссылке только смотрят.</p></div>');
+    else h+=T('<div class="box">В локальной игре нет приглашений и общего рейтинга. Включить тренировку можно в разделе «Штаб».</div>');
+    h += T('<div class="box"><h3>Сейчас</h3><div class="rw"><span>Запас энергии</span><b>') + maxE() + T('</b></div><div class="rw"><span>Один заряд</span><b>') + (regenMs() / 1000).toFixed(1).replace('.0', '').replace('.', DC) + T(' с</b></div><div class="rw"><span>Бомбы</span><b>') + st.bombs + '</b></div>' + (myTier() ? T('<div class="rw"><span>Звание за игру</span><b style="color:') + TIERS[myTier()].col + '">' + (paidTier() >= rankOf(myXp()) ? STAR : STAR_O) + ' ' + TIERS[myTier()].n + '</b></div>' : '') + T('<p class="mute" style="font-size:12.5px;margin:6px 0 0">Бомба наносит по одному удару в области 3×3. Пределы — 30 зарядов, двойная скорость, 10 бомб.') + (LIVE ? '' : T(' В демо заряды идут в разы быстрее, чем в настоящей игре.')) + '</p></div>';
+    return h;
+  }
+  // условные знаки: каждый значок нарисован так же, как на карте
+  function legendHtml() {
+    const sv = b => '<svg viewBox="0 0 44 26" aria-hidden="true">' + b + '</svg>';
+    const rows = [
+      [sv('<rect x="1" y="3" width="42" height="20" fill="#E39AA8"/><path d="M1 3h28v8h14" fill="none" stroke="#2457A6" stroke-width="2.6"/><rect x="29" y="11" width="14" height="12" fill="#D8C98F"/>'), T('Твоя страна — в полном цвете, контур синим карандашом')],
+      [sv('<rect x="1" y="3" width="42" height="20" fill="#D8C98F"/><g fill="rgba(29,34,36,.62)"><circle cx="8" cy="9" r="2"/><circle cx="17" cy="9" r="2"/><circle cx="26" cy="9" r="2"/><circle cx="8" cy="18" r="2"/></g>'), T('Точки — клетки, которые можно закрасить')],
+      [sv('<rect x="12" y="3" width="20" height="20" fill="#C8DDA5"/><rect x="12" y="13" width="20" height="10" fill="#E39AA8"/><path d="M12 13h20" stroke="rgba(29,34,36,.45)" stroke-width="1"/>'), T('Клетка в двух цветах — её атакуют: цвет нападающего заходит с его стороны, а доля показывает, сколько ударов уже нанесено')],
+      [sv('<rect x="1" y="3" width="42" height="20" fill="#C8DDA5"/><rect x="8" y="8" width="16" height="12" fill="rgba(184,50,42,.32)" stroke="#B8322A" stroke-width="1.4" stroke-dasharray="3 2"/><path d="M8 14l6-6M8 20l12-12M14 20l10-10M20 20l4-4" stroke="rgba(184,50,42,.7)" stroke-width="1"/><rect x="26" y="4" width="17" height="9" rx="4.5" fill="#F6F4EC" stroke="#B8322A"/><path d="M30 8.5h9" stroke="#B8322A" stroke-width="1.4"/>'), T('Красная штриховка с отсчётом — захваченный участок отрезан от своих. Через 60 секунд он вернётся хозяевам, если не пробиться к нему.')],
+      [sv('<rect x="1" y="3" width="42" height="20" fill="#E39AA8"/><path d="M1 17h12v-8h14v-5h16" fill="none" stroke="#1D2224" stroke-width="2.2"/>'), T('Граница твоей страны на старте сезона. Её видишь только ты')],
+      [sv('<rect x="1" y="3" width="21" height="20" fill="#B9C9E6"/><rect x="22" y="3" width="21" height="20" fill="#C8DDA5"/><path d="M22 3v20" stroke="rgba(29,34,36,.8)" stroke-width="1.6"/>'), T('Граница между странами сейчас')],
+      [sv('<rect x="1" y="3" width="42" height="20" fill="#C8DDA5"/><rect x="9" y="6" width="26" height="15" fill="none" stroke="#B8322A" stroke-width="1.8" stroke-dasharray="4 2.5"/><rect x="18" y="9.5" width="8" height="8" fill="#F6F7F3" stroke="#1D2224" stroke-width="1.3"/><rect x="20.6" y="12.1" width="2.8" height="2.8" fill="#1D2224"/>'), T('Зона столицы включает домашние клетки в квадрате 7×7. Захвати город и больше половины зоны.')],
+      [sv('<rect x="5" y="8" width="10" height="10" fill="#F6F7F3" stroke="#1D2224" stroke-width="1.4"/><rect x="8.5" y="11.5" width="3" height="3" fill="#1D2224"/><circle cx="31" cy="13" r="3.2" fill="#F6F7F3" stroke="#1D2224" stroke-width="1.3"/>'), T('Столица и город')],
+      [sv('<path d="M9 21V6" stroke="#1D2224" stroke-width="1.4"/><rect x="9.5" y="5" width="15" height="10" fill="#B5382E" stroke="rgba(29,34,36,.78)"/><rect x="9.5" y="5" width="15" height="3.3" fill="#B5382E"/><rect x="9.5" y="8.3" width="15" height="3.4" fill="#2C539A"/><rect x="9.5" y="11.7" width="15" height="3.3" fill="#D9803A"/><circle cx="9" cy="21" r="2.6" fill="#F6F7F3" stroke="#1D2224" stroke-width="1.3"/>'), T('Флажок — столица держится. Флаги есть у 67 стран, за которые чаще всего играют')],
+      [sv('<rect x="0" y="0" width="44" height="26" fill="#BCD7E4"/><path d="M5 20Q22 2 39 18" fill="none" stroke="#254E5E" stroke-width="1.6" stroke-dasharray="4 3"/><circle cx="5" cy="20" r="3" fill="#F6F7F3" stroke="#254E5E" stroke-width="1.4"/><circle cx="39" cy="18" r="3" fill="#F6F7F3" stroke="#254E5E" stroke-width="1.4"/>'), T('Морской путь между портами')],
+      [sv('<rect x="0" y="0" width="44" height="26" fill="#BCD7E4"/><path d="M0 9h12v8h14v9" fill="#D8C98F" stroke="rgba(37,78,94,.9)" stroke-width="1.2"/><path d="M0 4h16v8h14v14" fill="none" stroke="rgba(52,104,124,.5)" stroke-width="1"/><path d="M0 0h20v8h14v18" fill="none" stroke="rgba(52,104,124,.3)" stroke-width="1"/>'), T('Море и береговые линии')],
+      [sv('<circle cx="12" cy="13" r="9" fill="rgba(184,50,42,.85)"/><path d="M8 13h8M12 9v8" stroke="#fff" stroke-width="2"/><circle cx="32" cy="13" r="9" fill="rgba(36,87,166,.85)"/><path d="M32 7.5l4 2.2-1 4.8-3 3-3-3-1-4.8z" fill="none" stroke="#fff" stroke-width="1.8"/>'), T('Метки союзникам: атака и защита')],
+      [sv('<g transform="rotate(-6 22 13)"><rect x="3" y="5" width="38" height="16" fill="none" stroke="#5A3E9E" stroke-width="2"/><rect x="5.5" y="7.5" width="33" height="11" fill="none" stroke="#5A3E9E" stroke-width=".8"/></g>'), T('Штамп — большое событие: котёл, столица, звание')],
+      [sv('<rect x="0" y="0" width="44" height="26" fill="#EEF1EC"/><g fill="#1D2224"><rect x="0" y="4" width="11" height="3"/><rect x="22" y="4" width="11" height="3"/></g><path d="M0 9.5h44" stroke="#1D2224"/>'), T('Рамка: чёрно-белые деления — градусы долготы и широты на экране')]
+      , [sv('<circle cx="10" cy="12" r="3" fill="#172531"/><rect x="28" y="9" width="6" height="6" fill="#172531"/>'), T('Вблизи круг означает один удар до перехода, квадрат — два и больше.')]
+    ];
+    return rows.map(([i, t]) => '<div>' + i + '<span>' + t + '</span></div>').join('') + T('<p>Номер листа (например, K-38) — как у листов миллионной карты: ряд по широте и колонна по долготе.</p>');
+  }
+  function legendView() { return '<div class="lg">' + legendHtml() + '</div>'; }
+  function lapseView() {
+    return T('<p>Таймлапс проигрывает переходы территории, записанные к моменту открытия. В длинной локальной игре ранние ходы объединяются в стартовый кадр. В начале — заставка сезона, в конце — итоги.</p><p class="mute" style="font-size:13px">Записано закрасок: ') + fmt(LIVE ? recN : logN) + T('. Для TikTok и Reels включи кадр 9:16 и «Без кнопок», наведи карту на свою страну и запиши экран.</p><button type="button" class="btn gold" data-x="lapse">Смотреть таймлапс</button>');
+  }
+  const TITLES = { bag:T('Обоз'),tools:T('Штаб'),rank: T('Рейтинг'), boost: T('Бусты'), lapse: T('Таймлапс'), rules: T('Как играть'), sup: T('Донат'), admin: T('Админка'), legend: T('Условные знаки') };
+  function renderPanel() {
+    document.querySelectorAll('.dock button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.open === panel)));
+    if (!panel) { $('#sheet').hidden = true; return; }
+    $('#stitle').textContent = TITLES[panel];
+    const sb = $('#sbody'), keep = sb.dataset.p === panel ? sb.scrollTop : 0;
+    sb.innerHTML = { bag:bagView,tools:toolsView,rank: rankView, boost: boostView, lapse: lapseView, rules: rulesView, sup: supView, admin: adminView, legend: legendView }[panel]();
+    sb.scrollTop = keep; sb.dataset.p = panel; $('#sheet').hidden = false;
+    if (panel === 'boost' && st) { st.seen = boostLevel(); $('#bd-boost').hidden = true; }
+  }
+  const boostLevel = () => [2, 3, 5, 7].filter(n => st.streak.days >= n).length + st.invites;
+  function openPanel(p) { if(lapse)return;clearTarget();$('#toast').hidden=true; panel = panel === p ? null : p; renderPanel(); if (panel) $('#sbody').scrollTop = 0; }
+  // ---------- таймлапс ----------
+  function openLapse() {
+    clearTarget();$('#tactics').hidden=true;
+    panel = null; renderPanel(); $('#over').hidden = true;
+    const cvs = document.createElement('canvas'); cvs.width = COLS; cvs.height = ROWS;
+    const c2 = cvs.getContext('2d'), img = c2.createImageData(COLS, ROWS);
+    lapse = { cv: cvs, ctx: c2, img, pos: 0, base: st && st.base ? unrle(st.base, COLS * ROWS) : orig, end: logN, play: true, speed: 1, last: performance.now(), dirty: true, snap: log.slice(0, logN), times: null };
+    lapse.awards=awardData();lapse.finished=LIVE?sealed:st?.season.over;lapse.credits=LIVE?credits():'';
+    lapse.marks=(st?.marks||[]).map(x=>x.slice());
+    if (LIVE) {
+      lapse.snap=recE.slice(0,recN);lapse.times=recT.slice(0,recN);
+      lapse.base = orig; lapse.end = recN;
+    }
+    buildChapters();
+    resetLapse(); computeLabels();
+    for (const id of ['#energy', '#dock', '#me', '#season', '#feed', '#legend', '#sheetno']) $(id).style.visibility = 'hidden';
+    $('#away').hidden = true; $('#why').hidden = true; closeMenus();
+    $('#lapsebar').hidden = false; $('#lbox').hidden = false; $('#tip').hidden = true;
+    fitWorld(500); lapseTitle(); lapseUI(); req();
+  }
+  const SVG_PLAY = '<svg viewBox="0 0 24 24"><path d="M7 4.5v15l12.5-7.5z"/></svg>', SVG_PAUSE = '<svg viewBox="0 0 24 24"><path d="M6.5 4.5h4v15h-4zM13.5 4.5h4v15h-4z"/></svg>';
+  const lapseN = () => LIVE ? (season ? season.n : 1) : (st ? st.season.n : 1);
+  // заставка: название, сезон и сколько всего было закрасок; карта стоит, пока заставка на экране
+  function lapseTitle() {
+    const L = lapse, el = $('#ltitle'); if (!L) return;
+    el.innerHTML = T('<h2>Пиксельная война</h2><div class="stamp"><b>Сезон ') + lapseN() + T('</b><span>Хроника карты</span></div><div class="s2">') + fmt(L.end) + ' ' + plural(L.end, T('закраска'), T('закраски'), T('закрасок')) + (LIVE && players.size ? ' · ' + players.size + ' ' + plural(players.size, T('игрок'), T('игрока'), T('игроков')) : '') + ' · ' + N + ' ' + plural(N, T('страна'), T('страны'), T('стран')) + '</div>';
+    el.classList.remove('out'); el.hidden = false; void el.offsetWidth;
+    L.hold = performance.now() + 2200; L.play = true;
+    clearTimeout(L.titleT); L.titleT = setTimeout(() => { el.classList.add('out'); setTimeout(() => { if (el.classList.contains('out')) el.hidden = true; }, 480); }, 1900);
+  }
+  // итоги в конце: три награды и кто поддержал сезон
+  function lapseEnd() {
+    const cr=$('#credits'),over=lapse.finished,sup=lapse.credits;
+    const html = '<h3>' + (over ? T('Итоги сезона ') + lapseN() : T('Лидеры на сейчас')) + '</h3>' + awardsHtml(lapse.awards) + (sup ? T('<p class="sup"><span class="mute">Сезон поддержали:</span> ') + sup + '</p>' : '');
+    if (cr.dataset.t !== html) { cr.innerHTML = html; cr.dataset.t = html; }
+    cr.hidden = false;
+  }
+  function resetLapse() { const L = lapse; for (let i = 0; i < L.base.length; i++) pix(L.img, i, L.base[i], rgb); L.own = L.base.slice(); L.pos = 0; L.dirty = true; }
+  function lapseTo(p) {
+    const L = lapse; p = Math.max(0, Math.min(L.end, Math.round(p)));
+    if (p < L.pos) resetLapse();
+    for (let k2 = L.pos; k2 < p; k2++) { const e = L.snap[k2]; pix(L.img, e >>> 8, e & 255, rgb); L.own[e >>> 8] = e & 255; }
+    L.pos = p; L.dirty = true; cellsDirty = true;
+    const now = performance.now(); if (!L.play || p >= L.end || now - (L.labT || 0) > 300) { L.labT = now; computeLabels(); }
+  }
+  function lapseTime(p) {
+    if (lapse && lapse.times) {
+      if (!p || !season) return '';
+      const el = lapse.times[Math.min(p, lapse.times.length) - 1], h = new Date(season.start + el);
+      return T('День ') + (Math.floor(el / 864e5) + 1) + ' · ' + String(h.getHours()).padStart(2, '0') + ':' + String(h.getMinutes()).padStart(2, '0');
+    }
+    const m = lapse?.marks || []; if (!m.length) return '';
+    let t = m[0][0];
+    for (let n = 0; n < m.length; n++) { if (m[n][1] <= p) t = m[n][0]; else break; }
+    const el = t - (st ? st.season.start : t), d = Math.floor(el / 864e5) + 1, h = new Date(t);
+    return T('День ') + d + ' · ' + String(h.getHours()).padStart(2, '0') + ':' + String(h.getMinutes()).padStart(2, '0');
+  }
+  function lapseUI() {
+    const L = lapse, end = L.pos >= L.end && !L.play, tm = lapseTime(L.pos) || T('Начало сезона');
+    if (end && !L.cer) lapseEnd(); else $('#credits').hidden = true;
+    $('#lpos').value = L.end ? Math.round(L.pos / L.end * 1000) : 1000; $('#ltime').textContent = tm;
+    $('#ltag1').textContent = T('Пиксельная война · сезон ') + lapseN(); $('#ltag2').textContent = tm;
+    const pl = L.play ? 'p' : 's'; if ($('#lplay').dataset.s !== pl) { $('#lplay').innerHTML = L.play ? SVG_PAUSE : SVG_PLAY; $('#lplay').dataset.s = pl; }
+    $('#lplay').setAttribute('aria-label', L.play ? T('Пауза') : T('Играть')); $('#lspeed').textContent = '×' + L.speed;
+  }
+  function lapseFrame() {
+    if (!lapse || !lapse.play) return;
+    const now = performance.now(), dt = now - lapse.last; lapse.last = now;
+    if (lapse.hold && now < lapse.hold) { lapseUI(); return; }
+    const duration=Math.max(3000,Math.min(24000,lapse.end*350));
+    lapse.part=(lapse.part||0)+Math.min(dt,250)*lapse.end*lapse.speed/duration;
+    const advance=Math.floor(lapse.part);lapse.part-=advance;
+    if(advance)lapseTo(lapse.pos+advance);
+    if (lapse.pos >= lapse.end) lapse.play = false;
+    lapseUI(); req();
+  }
+  function closeLapse() {
+    const wasCer = !!(lapse && lapse.cer);
+    if (lapse) clearTimeout(lapse.titleT);
+    lapse = null; gridDirty = cellsDirty = true; computeLabels();
+    for (const id of ['#energy', '#dock', '#me', '#season', '#feed', '#legend', '#sheetno']) $(id).style.visibility = '';
+    $('#lapsebar').hidden = true; $('#lbox').hidden = true; $('#credits').hidden = true; $('#ltitle').hidden = true; $('#lhint').hidden = true;
+    stage.classList.remove('clean'); $('#lbox').classList.remove('frame'); $('#lframe').setAttribute('aria-pressed', 'false');
+    if (me) centerOn(me); req();
+    tacticalStatus();if(!wasCer&&(sealed||st?.season.over))$('#over').hidden=false;
+  }
+  $('#lplay').onclick = () => { if (!lapse) return; if (lapse.pos >= lapse.end) { resetLapse(); lapseTitle();cellsDirty=vecDirty=true; } else { lapse.play = !lapse.play; lapse.hold = 0; } lapse.last = performance.now(); lapseUI(); req(); };
+  $('#lframe').onclick = () => {
+    const on = !$('#lbox').classList.contains('frame'); $('#lbox').classList.toggle('frame', on); $('#lframe').setAttribute('aria-pressed', String(on));
+    vecDirty=true;req();if (on && me) requestAnimationFrame(() => { const fw = $('#lbox').getBoundingClientRect().width, side = Math.max(0, (CW - fw) / 2); centerOn(me, 600, { l: side, r: side, b: 0, f: 6 }); });
+  };
+  // режим без кнопок для записи экрана: вернуть кнопки — нажать на карту или Esc
+  let hintT = 0;
+  function cleanMode(on) { stage.classList.toggle('clean', on); const h = $('#lhint'); h.hidden = !on; clearTimeout(hintT); if (on) hintT = setTimeout(() => { h.hidden = true; }, 1600); }
+  $('#lclean').onclick = () => cleanMode(true);
+  $('#lspeed').onclick = () => { if (!lapse) return; lapse.speed = lapse.speed === 1 ? 2 : lapse.speed === 2 ? 4 : 1; lapseUI(); };
+  $('#lpos').oninput = e => { if (!lapse) return; lapse.play = false; lapse.hold = 0; lapseTo(lapse.end * e.target.value / 1000); lapseUI(); req(); };
+  $('#lclose').onclick = closeLapse;
+  // ---------- кнопки ----------
+  function closeMenus() { $('#more').hidden = true; $('#zmore').setAttribute('aria-expanded', 'false'); $('#marks').hidden = true; $('#zmark').setAttribute('aria-expanded', 'false'); }
+  $('#zin').onclick = () => zoomAt(1.5, view.x + view.w / 2, view.y + vh() / 2);
+  $('#zout').onclick = () => zoomAt(1 / 1.5, view.x + view.w / 2, view.y + vh() / 2);
+  $('#zme').onclick = () => { clearTarget(); if (me) centerOn(me); else fitWorld(); };
+  $('#zworld').onclick = () => {clearTarget();fitWorld()};
+  $('#me').onclick = () => { clearTarget(); if (me) centerOn(me); };
+  $('#lgbody').innerHTML = legendHtml();
+  $('#parts').innerHTML = PARTS.map((p, i) => '<button type="button" role="menuitem" data-part="' + i + '">' + p[0] + '</button>').join('');
+  $('#zfocus').onclick = () => { focus = !focus; try { localStorage.setItem('pixwar-focus', focus ? '1' : '0'); } catch (e) { /* */ } focusTick(true); renderFocusBtn(); toast(focus ? T('Фокус: твоя страна и соседи яркие, остальной мир приглушён') : T('Фокус выключен: все страны в полном цвете')); };
+  $('#zmark').onclick = openMarkMenu;
+  $('#marks').addEventListener('click', e => {
+    const b = e.target.closest('[data-mk]'); if (!b) return; closeMenus();
+    if (b.dataset.mk === 'x') { removeMark(); return; }
+    clearTarget();if(!canMark())return;
+    markArmed = b.dataset.mk; cv.fx.style.cursor = 'crosshair'; renderMarkBtn();
+    toast(T('Нажми на карту — туда встанет метка «') + (markArmed === 'a' ? T('Атака') : T('Защита')) + T('»'));
+  });
+  $('#zmore').onclick = () => { const m = $('#more'), open = m.hidden; closeMenus(); m.hidden = !open; $('#zmore').setAttribute('aria-expanded', String(open)); if (open) { const f = m.querySelector('button'); if (f) f.focus({ preventScroll: true }); } };
+  $('#more').addEventListener('click', e => { if (e.target.closest('[data-open]')) closeMenus(); });
+  $('#parts').addEventListener('click', e => { const b = e.target.closest('[data-part]'); if (!b) return; clearTarget();goPart(Number(b.dataset.part)); closeMenus(); });
+  $('#q').addEventListener('input', renderPicks);
+  document.addEventListener('change', e => {
+    if (e.target && e.target.id === 'inv') invSel = e.target.value;
+    if(e.target.id==='anon')maskPref=e.target.checked;
+  });
+  document.addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.cst) { const c = Number(b.dataset.cst); csHide(); if (C[c]) centerOn(c, 900); return; }
+    if (b.dataset.pv) { previewCountry(Number(b.dataset.pv)); return; }
+    if (b.dataset.open) { if (b.closest('#sbody')) panel = null; openPanel(b.dataset.open); return; }
+    if (b.dataset.tab) { rankTab = b.dataset.tab; renderPanel(); $('#sbody').scrollTop = 0; return; }
+    if (b.dataset.psort) { plSort = b.dataset.psort; renderPanel(); return; }
+    if (b.dataset.rsort) { rankSort = b.dataset.rsort; renderPanel(); return; }
+    const x = b.dataset.x; if (!x) return;
+    if (x === 'close') { panel = null; renderPanel(); }
+    else if(x==='play'){if(!armButton(b,T('Подтвердить выбор · ')+C[pv].n))return;play(pv)}
+    else if(x==='sign')doSign(pv);
+    else if(x==='acname'&&window.PIXWAR_AUTH)window.PIXWAR_AUTH.askName(()=>{if(panel==='tools')renderPanel()},{edit:true});
+    else if(x==='acgoogle'&&window.PIXWAR_AUTH)window.PIXWAR_AUTH.linkGoogle().catch(err=>toast(err.message,true,7000));
+    else if(x==='acout'&&window.PIXWAR_AUTH)window.PIXWAR_AUTH.signOut();
+    else if(x==='modname'&&window.PIXWAR_AUTH&&amOwner){const u=b.dataset.u;window.PIXWAR_AUTH.modName(u).then(n=>{names.set(u,n);toast(T('Ник сброшен: ')+n);closeProfile();if(panel)renderPanel()}).catch(()=>toast(T('Не получилось сбросить ник'),true))}
+    else if(x==='signopen'){$('#over').hidden=true;openStart()}
+    else if (x === 'awayx') $('#away').hidden = true;
+    else if (x === 'swap') { $('#away').hidden = true; panel=null;renderPanel();swapMode = true; openStart(); }
+    else if (x === 'goback') { const h = homeIdx(); if (h) switchTo(h); }
+    else if (x === 'awaygo') { $('#away').hidden = true; if (me) centerOn(me); }
+    else if (x === 'pvback') { const was = pv; pv = 0; renderPreview(); setTimeout(() => { const e2 = $('#picks [data-pv="' + was + '"]'); if (e2) { e2.focus({ preventScroll: true }); e2.scrollIntoView({ block: 'center' }); } }, 0); }
+    else if (x === 'lapse') openLapse();
+    else if (x === 'news') { panel = null; renderPanel(); showNews(NEWS.slice(0, 5)); }
+    else if (x === 'newseason') { if (LIVE) startNextSeason(false); else newSeason(); }
+    else if (x === 'cer') { const h = hall.get('s' + b.dataset.n); if (h) { $('#over').hidden = true; startCeremony(h, { replay: true }); } }
+    else if (x === 'firstseason') startNextSeason(false);
+    else if (x === 'grant') grantSup(false);
+    else if (x === 'revoke') grantSup(true);
+    else if (x === 'closeover') $('#over').hidden = true;
+    else if (x === 'watch') { closeStart(); showHUD(); }
+    else if (x === 'nextseason') {
+      if(!amOwner)return;
+      if (b.dataset.armed !== '1') { b.dataset.armed = '1'; b.firstChild.textContent = T('Точно? Карта сбросится у всех — нажми ещё раз'); return; }
+      panel = null; renderPanel(); startNextSeason(true);
+    }
+    else if (x === 'copy') { try { navigator.clipboard.writeText(location.href).then(() => toast(T('Ссылка скопирована — отправь друзьям')), () => toast(T('Не удалось скопировать: скопируй адрес страницы вручную'), true)); } catch (er) { toast(T('Не удалось скопировать: скопируй адрес страницы вручную'), true); } }
+    else if (x === 'reset') {
+      if(LIVE)return;
+      if (b.dataset.armed !== '1') { b.dataset.armed = '1'; b.firstChild.textContent = T('Точно? Нажми ещё раз'); return; }
+      resetUI();hideHUD();
+      own = orig.slice(); resetCore(); indexCells(); cuts.clear(); cutChk.clear(); for (let i = 0; i < own.length; i++) pix(gimg, i, own[i]);
+      logN = 0; paintsBy = []; snaps.length = 0; st = null; me = 0; panel = null;
+      try { localStorage.removeItem(KEY); } catch (er) { /* */ }
+      gridDirty = cellsDirty = myDirty = true; computeLabels(); renderPanel();
+      for (const id of ['#me', '#energy', '#dock']) $(id).hidden = true;
+      focusTick(true);renderSeason(); fitWorld(); openStart();
+    }
+  });
+  document.addEventListener('keydown', e => {
+    if (e.key !== 'Escape') { hotkey(e); return; }
+    if (!$('#chestov').hidden) { closeChest(); return; }
+    if (shieldArmed) { shieldArmed = false; cv.fx.style.cursor = ''; toast(T('Щит отменён')); return; }
+    if (markArmed) { markArmed = ''; cv.fx.style.cursor = ''; renderMarkBtn(); return; }
+    if (lapse) { if (stage.classList.contains('clean')) cleanMode(false); else closeLapse(); }
+    else if (!$('#more').hidden || !$('#marks').hidden) closeMenus();
+    else if (bombArmed||targetCell) { clearTarget(); }
+    else if (panel) { panel = null; renderPanel(); }
+    else if (!$('#start').hidden && pv) { const was = pv; pv = 0; renderPreview(); const e2 = $('#picks [data-pv="' + was + '"]'); if (e2) e2.focus({ preventScroll: true }); }
+    else if (!$('#start').hidden && (me || (LIVE && season))) { closeStart(); showHUD(); }
+  });
+  // горячие клавиши: B — бомба, F — фокус, M — метка, H — домой, + и − — масштаб (по месту клавиши, работает и в русской раскладке)
+  function hotkey(e) {
+    if (e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
+    const t = e.target; if (t && (t.closest('input,select,textarea,[contenteditable=true]'))) return;
+    if (liveLoading||!W || !$('#over').hidden) return;
+    const k2 = e.code, cx2 = view.x + view.w / 2, cy2 = view.y + vh() / 2;
+    if (k2 === 'Equal' || k2 === 'NumpadAdd') { zoomAt(1.5, cx2, cy2); e.preventDefault(); return; }
+    if (k2 === 'Minus' || k2 === 'NumpadSubtract') { zoomAt(1 / 1.5, cx2, cy2); e.preventDefault(); return; }
+    if(keyAction(e))return;
+    if (lapse) return;
+    if (k2 === 'KeyH') { if (me) centerOn(me); else fitWorld(); }
+    else if (k2 === 'KeyB') { if (me && st && !$('#energy').hidden) $('#bomb').click(); }
+    else if (k2 === 'KeyF') { if (me) $('#zfocus').click(); }
+    else if (k2 === 'KeyM') { if (!$('#zmark').hidden) $('#zmark').click(); }
+    else return;
+    e.preventDefault();
+  }
+  document.addEventListener('visibilitychange', () => { if (document.hidden) { markSeen(); save(); } else setTimeout(awayLive, 400); });
+  window.addEventListener('pagehide', save);
+  function renderAll() { renderMe(); renderSeason(); renderEnergy(); renderPanel(); req(); }
+  // ---------- общая карта: все игроки красят один мир ----------
+  // Ходы хранятся журналами: каждый игрок дописывает свои закраски в свои документы базы.
+  // Карта у всех одна и та же — это все журналы, сложенные по времени: у клетки побеждает последняя закраска.
+  const LIVE_REGEN = 15000, PAGE = 1500, LKEY = 'pixwar-live-v2';
+  let BOT_DEF = 7; // во сколько раз защитник медленнее игрока
+  let LIVE = false, db = null, room = null, usr = null, uid = null, devId = '', myPid = '', canWrite = true, amOwner = false, wroteOk = false, canEmit = true;
+  let season = null, seasonUnsub = null, subs = [], lastT = null, lost = [], liveLoading = false, gotLog = false, gotPl = false, loadTimer = 0, overFor = 0;
+  let recT = new Uint32Array(8192), recE = new Uint32Array(8192), recN = 0;
+  const docSeen = new Map(), players = new Map(), names = new Map(), statU = new Map();
+  let realOn = new Int32Array(1), viewers = 0, onlineU = new Set(), myW = null, botW = null, isHost = false, hostKey = '', botAcc = null, sentP = -1, invN = 0, quotaSaid = false;
+  const safeId = s => ('u' + String(s).replace(/[^A-Za-z0-9_\-~:@+]/g, '_')).slice(0, 80);
+  const rnd = n => { let s = ''; const a = 'abcdefghijkmnpqrstuvwxyz23456789'; for (let q = 0; q < n; q++) s += a[(Math.random() * a.length) | 0]; return s; };
+  const sPath = () => 'seasonsV2/' + season.n;
+  const seasonActive = () => !!season&&!sealed && Date.now() < season.start + SEASON;
+  const wait = (p, ms) => Promise.race([Promise.resolve(p).catch(() => null), new Promise(r => setTimeout(() => r(null), ms))]);
+  async function connectCaps() {
+    if(new URLSearchParams(location.search).get('demo')==='1')return false;
+    try { devId = localStorage.getItem('pixwar-dev') || ''; if (!devId) { devId = rnd(12); localStorage.setItem('pixwar-dev', devId); } } catch (e) { devId = devId || rnd(12); }
+    const cl = window.claude; if (!cl || typeof cl.use !== 'function') return false;
+    db = await wait(cl.use('db'), 10000); if (!db) return null;
+    [usr, room] = await Promise.all([wait(cl.use('user'), 5000), wait(cl.use('room'), 5000)]);
+    if (usr) {
+      try { uid = await wait(usr.id(), 4000); } catch (e) { uid = null; }
+      try { amOwner = !!(await wait(usr.isOwner(), 4000)); } catch (e) { amOwner = false; }
+      try { if ((await wait(usr.can('data.write'), 4000)) !== true) canWrite = false; } catch (e) { canWrite=false; }
+    }
+    if(!uid)canWrite=false;
+    myPid = safeId(uid || devId); hostKey = myPid + '-' + rnd(5);
+    return true;
+  }
+  function showLoad(t) { const el = $('#load'); el.textContent = t; el.hidden = false; }
+  function noSeason() {
+    season = null; $('#load').hidden = true; me = 0; hideHUD(); renderSeason(); openStart();
+  }
+  function setMe(ci, fly) {
+    me = ci; myDirty = true; st.me = C[ci].id;
+    closeStart(); showHUD(); capTick(true); focusTick(true); renderMarkBtn(); renderFocusBtn();
+    if(room?.presence)try{Promise.resolve(room.presence({c:ci})).catch(()=>{})}catch{}
+    computeLabels(); renderAll(); if (fly) centerOn(me, 900);
+  }
+  function hideHUD() { $('#tactics').hidden=true;$('#me').hidden = true; $('#energy').hidden = true; $('#dock').hidden = !(LIVE && season); $('#legend').hidden = true; }
+  let namesBusy = false;
+  async function refreshNames() {
+    if (!usr || namesBusy) return;
+    const all = [...players.values()].filter(p=>!p.anon).map(p=>p.u);
+    for (const s of sups.values()) all.push(s.u);
+    for (const h of hall.values()) for (const r of h.pl) if (Array.isArray(r)) all.push(r[0]);
+    const ids = [...new Set(all.filter(u => typeof u === 'string' && u && !names.has(u)))].slice(0, 200);
+    if (!ids.length) return;
+    namesBusy = true;
+    try {
+      const ps = await wait(usr.profiles(ids), 6000);
+      if (ps) for (const id of ids) names.set(id, (ps[id] && ps[id].name) || '');
+    } catch (e) { /* без имён */ }
+    namesBusy = false;
+    if (panel === 'rank' || panel === 'sup') renderPanel();
+    if (!$('#start').hidden) renderStartX();
+  }
+  const nameOf = p => publicName(p.u);
+  function countPeers(peers) {
+    realOn = new Int32Array(N + 1); viewers = 0; onlineU = new Set();
+    const seen = new Set(), seenV = new Set();
+    for (const p of peers || []) {
+      if (!p || p.kind !== 'viewer') continue;
+      const key = p.by || p.peer; if (p.by) onlineU.add(p.by);
+      if (!seenV.has(key)) { seenV.add(key); viewers++; }
+      const c = p.presence && p.presence.c;
+      if (Number.isInteger(c) && c >= 1 && c <= N && !seen.has(key)) { seen.add(key); realOn[c]++; }
+    }
+    try { if (season) { renderSeason(); renderMe(); } req(); } catch (e) { /* */ }
+  }
+  const playersNow = c => (realOn[c] || 0) + (c === me && !(realOn[c] > 0) ? 1 : 0);
+  function seasonOverLive() {
+    overFor = season.n;
+    clearTarget();closeStart();tacticalStatus();
+    const rk = ranking(), top = rk.slice(0, 10), place = me ? rk.indexOf(me) + 1 : 0;
+    const nx = nextSeasonAt(), hh = hall.get('s' + season.n);
+    $('#overc').innerHTML = T('<h2 id="oh" class="stamp"><b>Сезон ') + season.n + T(' окончен</b></h2>') + awardsHtml(awardData()) +
+      (nx ? '<p class="mute">' + esc(T('Сезон ') + (season.n + 1) + T(' начнётся сам через ') + leftTxt(nx - Date.now())) + '</p>' : '') +
+      (me ? '<p>' + esc(C[me].n) + ': ' + ord(place) + T(' место. Ты закрасил ') + fmt(st.stats.painted) + ' ' + plural(st.stats.painted, T('клетку'), T('клетки'), T('клеток')) + '.</p>' : '') +
+      '<div class="sbody" style="padding:0;overflow:auto">' + rankTable(top) + '</div>' +
+      T('<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px"><button type="button" class="btn gold" data-x="lapse">Смотреть таймлапс</button>') +
+      (hh ? '<button type="button" class="btn" data-x="cer" data-n="' + season.n + '">' + esc(T('Смотреть церемонию')) + '</button>' : '') +
+      (signOpen() && canWrite ? '<button type="button" class="btn gold" data-x="signopen">' + esc(T('Записаться на сезон ') + (season.n + 1)) + '</button>' : '') +
+      (canWrite&&amOwner ? T('<button type="button" class="btn" data-x="newseason">Начать сезон ') + (season.n + 1) + '</button>' : '') + T('<button type="button" class="btn" data-x="closeover">Закрыть</button></div>');
+    $('#over').hidden = false;
+  }
+  // ---------- торжество конца сезона ----------
+  // Церемония по шагам: горн и штамп, таймлапс сезона, номинации по одной с салютом, «Достойны упоминания»,
+  // личный наградной лист (картинкой 9:16) и награды. Видят все, кто играл в сезоне, — один раз, сразу или при следующем входе.
+  // Через 48 часов после конца следующий сезон начинается сам: его начало считается по записи зала славы, одинаково у всех.
+  const BREAK = 48 * 36e5;
+  const NOMS = [
+    ['imp', T('Империя'), T('больше всех клеток'), '#B8911C', x => fmt(x) + ' ' + plural(x, T('клетка'), T('клетки'), T('клеток'))],
+    ['exp', T('Экспансия'), T('больше всех чужой земли'), '#B8322A', x => fmt(x) + ' ' + plural(x, T('клетка'), T('клетки'), T('клеток'))],
+    ['pro', T('Прорыв'), T('рост от старта'), '#2457A6', x => pct(x)]
+  ];
+  let CER = null, chaining = false;
+  const cidOf = id => C.findIndex(x => x && x.id === id);
+  const leftTxt = ms => { const m = Math.max(1, Math.ceil(ms / 6e4)), h = Math.floor(m / 60); return h ? h + T(' ч ') + (m % 60) + T(' мин') : m + T(' мин'); };
+  function nextSeasonAt() { const h = season && hall.get('s' + season.n); return LIVE && sealed && h && h.end ? h.end + BREAK : 0; }
+  function chainCheck() {
+    if (!LIVE || !season || !sealed || liveLoading || CER || chaining) return;
+    const h = hall.get('s' + season.n); if (!h || !h.end || Date.now() < h.end + BREAK) return;
+    chaining = true;
+    const old = season.n, d = { n: old + 1, start: h.end + BREAK, profiles: h.profiles || '{}', own: season.owner || '' };
+    try { enterSeason(d); } finally { chaining = false; }
+    if (amOwner && canWrite) persistChain(d, old);
+  }
+  async function persistChain(d, old) {
+    try {
+      const ref = db.doc('game/pixelV2'), lock = await ref.acquire({ holder: hostKey, ttlMs: 15000 }); if (!lock?.acquired) return;
+      const q = await ref.get(); if ((q.exists ? q.data().n : 0) === old) await ref.set(d);
+    } catch (e) { /* следующий вход повторит */ }
+  }
+  // данные церемонии из записи зала славы
+  function cerFor(h) {
+    const aw = [];
+    for (const [k, t, d, col, f] of NOMS) {
+      const r = h.aw && h.aw[k]; if (!Array.isArray(r) || typeof r[0] !== 'string' || !r[0] || !(Number(r[1]) > 0)) continue;
+      const c = cidOf(r[0]); if (c < 1) continue;
+      aw.push({ k, t, d, col, c, v: f(Number(r[1])), tops: Array.isArray(r[2]) ? r[2].filter(x => Array.isArray(x) && typeof x[0] === 'string').slice(0, 3) : [] });
+    }
+    if (!aw.length && h.win && cidOf(h.win) > 0) aw.push({ k: 'imp', t: NOMS[0][1], d: NOMS[0][2], col: NOMS[0][3], c: cidOf(h.win), v: NOMS[0][4](Number(h.cells) || 0), tops: [] });
+    const hm = [], ok = r => Array.isArray(r) && typeof r[0] === 'string' && Number(r[2]) > 0, M = h.hm || {};
+    if (ok(M.don) && TIERS[M.don[2]]) hm.push([T('Самый большой донат'), M.don, TIERS[M.don[2]].n]);
+    if (ok(M.ses)) hm.push([T('Самый долгий сеанс'), M.ses, hdur(Number(M.ses[2]))]);
+    if (ok(M.cells)) hm.push([T('Больше всех закрасил'), M.cells, fmt(Number(M.cells[2]))]);
+    if (ok(M.city)) hm.push([T('Решающие удары по городам'), M.city, fmt(Number(M.city[2]))]);
+    const pl = Array.isArray(h.pl) ? h.pl.filter(r => Array.isArray(r) && typeof r[0] === 'string') : [];
+    const k = uid ? pl.findIndex(r => r[0] === uid) : -1;
+    let mine = null;
+    if (k >= 0) {
+      const r = pl[k], c = cidOf(r[1]), p = season && season.n === h.n ? players.get(myPid) : null;
+      let painted = Number(r[6]) || (p && p.stats.painted) || 0, city = Number(r[7]) || (p && p.stats.city) || 0, best = 0, bestD = '', sum = 0;
+      if (B && B.h) for (const d in B.h) {
+        const t = Date.parse(d + 'T12:00:00Z'); if (!(t >= h.start - 12 * 36e5 && t <= h.end + 12 * 36e5)) continue;
+        const v = Number(B.h[d][0]) || 0; sum += v; if (v > best) { best = v; bestD = d; }
+      }
+      if (!painted) painted = sum;
+      let cplace = h.cr && Number(h.cr[r[1]]) || 0;
+      if (!cplace && Array.isArray(h.top)) cplace = h.top.findIndex(x => Array.isArray(x) && x[0] === r[1]) + 1;
+      if (!cplace && season && season.n === h.n && c > 0) cplace = ranking().indexOf(c) + 1;
+      mine = { c, pts: Number(r[2]) || 0, cap: Number(r[3]) || 0, ret: Number(r[4]) || 0, painted, city, best, bestD, place: k + 1, of: pl.length, cplace, rw: B && B.rw ? B.rw['v2:' + h.n] || null : null };
+    }
+    return { n: h.n, start: h.start, end: h.end, aw, hm, mine, pl: pl.length, nc: new Set(pl.map(r => r[1])).size, h };
+  }
+  const cerWanted = h => !!h && h.end > Date.now() - 14 * KDAY && !(B && Array.isArray(B.cer) && B.cer.includes(h.n));
+  const playedIn = h => !!(uid && h && Array.isArray(h.pl) && h.pl.some(r => Array.isArray(r) && r[0] === uid));
+  // кому и когда показать: один раз каждому, кто играл; старше двух недель — молча отмечаем
+  function cerCheck(h0) {
+    if (!LIVE || !B || !bagReady || !uid || CER || liveLoading) return false;
+    if (!Array.isArray(B.cer)) B.cer = [];
+    const list = (h0 ? [h0] : [...hall.values()]).filter(h => h && h.n >= 1 && !(h.v1 && h.early) && playedIn(h) && !B.cer.includes(h.n)).sort((a, b) => b.n - a.n);
+    if (!list.length) return false;
+    let ch = false;
+    for (const h of list.slice(1)) if (!B.cer.includes(h.n)) { B.cer.push(h.n); ch = true; }
+    const h = list[0];
+    if (h.end < Date.now() - 14 * KDAY) { B.cer.push(h.n); bagTouch(); return false; }
+    seasonRewards(h);
+    B.cer.push(h.n); bagTouch();
+    startCeremony(h, { fresh: true });
+    return true;
+  }
+  const medalSvg = (col, inner) => '<svg class="cmedal" viewBox="0 0 120 156" aria-hidden="true"><path d="M30 0h26l12 44H44z" fill="' + col + '"/><path d="M90 0H64L52 44h24z" fill="' + col + '" style="filter:brightness(.8)"/><path d="M41 0h9M70 0h9" stroke="#F6F1DF" stroke-width="3"/>' +
+    '<circle cx="60" cy="98" r="48" fill="#F6F1DF" stroke="#1D2224" stroke-width="3.5"/><circle cx="60" cy="98" r="39" fill="none" stroke="' + col + '" stroke-width="6"/>' + inner + '</svg>';
+  const starP = '<path d="M60 70l8.2 16.6 18.3 2.7-13.2 12.9 3.1 18.2L60 111.8l-16.4 8.6 3.1-18.2-13.2-12.9 18.3-2.7z" fill="#1D2224"/>';
+  const ordMedal = (k, n) => { const x = NOMS.find(o => o[0] === k); return x ? medalSvg(x[3], starP) : medalSvg('#5A3E9E', '<text x="60" y="113" text-anchor="middle" font-family="Osifont, sans-serif" font-size="' + (n > 99 ? 30 : 42) + '" fill="#1D2224">' + n + '</text>'); };
+  const ordName = (k, n) => { const x = NOMS.find(o => o[0] === k); return x ? T('Орден «') + x[1] + T('» · сезон ') + n : T('Участник сезона ') + n; };
+  const flagBig = (c, h) => c > 0 && hasFlag(c) ? flagImg(c, h) : '<span class="cerfsw" style="background:' + (C[c] ? C[c].col : '#999') + ';width:' + Math.round(h * 1.5) + 'px;height:' + h + 'px"></span>';
+  function startCeremony(h, opt) {
+    if (!h || CER) return;
+    const D = cerFor(h);
+    closeMenus(); clearTarget(); $('#away').hidden = true; $('#news').hidden = true; $('#over').hidden = true; $('#cstamp').hidden = true;
+    if (panel) { panel = null; renderPanel(); }
+    if (!$('#chestov').hidden) closeChest();
+    const live = LIVE && season && season.n === h.n && sealed && recN > 0;
+    const steps = ['open']; D.aw.forEach((_, i) => steps.push('aw' + i)); if (D.hm.length) steps.push('hm'); if (D.mine) steps.push('me'); steps.push('end');
+    CER = { D, steps, i: -1, timers: [], live, opt: opt || {}, dl: null };
+    try { if (window.claude && typeof window.claude.use === 'function') CER.dl = window.claude.use('downloads').catch(() => null); } catch (e) { CER.dl = null; }
+    const el = $('#cer');
+    el.innerHTML = '<canvas class="cfx" aria-hidden="true"></canvas><div class="cbar"><span class="ctag">' + esc(T('Пиксельная война · сезон ') + h.n) + '</span><button type="button" class="cskip" data-cer="skip">' + esc(T('Пропустить')) + '</button></div>' +
+      '<div class="cday" hidden></div><div class="cstage" aria-live="polite"></div><div class="cfoot"><span class="cdots">' + steps.map(() => '<i></i>').join('') + '</span><span class="chint">' + esc(T('Нажми, чтобы продолжить')) + '</span></div>';
+    el.setAttribute('aria-label', T('Итоги сезона ') + h.n); el.hidden = false; el.className = ''; stage.classList.add('cering');
+    fxInit(el.querySelector('.cfx'));
+    if (live) {
+      openLapse(); const L = lapse; L.cer = true; clearTimeout(L.titleT); $('#ltitle').hidden = true; L.hold = 0; L.play = false;
+      $('#lapsebar').hidden = true; $('#lbox').hidden = true; $('#credits').hidden = true;
+      L.speed = Math.max(1, Math.max(3000, Math.min(24000, L.end * 350)) / 11000);
+    } else fitWorld(600);
+    cerNext();
+  }
+  const cerLater = (f, ms) => { if (CER) CER.timers.push(setTimeout(() => { if (CER) f(); }, ms)); };
+  function cerClear() { if (!CER) return; for (const t of CER.timers) clearTimeout(t); CER.timers = []; clearInterval(CER.tick); clearTimeout(CER.endT); CER.endT = 0; }
+  function cerNext() {
+    if (!CER) return; cerClear();
+    CER.i = Math.min(CER.i + 1, CER.steps.length - 1);
+    cerShow(CER.steps[CER.i]);
+  }
+  function cerSkip() { if (!CER) return; cerClear(); CER.i = CER.steps.indexOf(CER.D.mine ? 'me' : 'end') - 1; if (lapse && lapse.cer) { lapse.play = false; lapseTo(lapse.end); } cerNext(); }
+  function cerShow(s) {
+    const el = $('#cer'), st0 = el.querySelector('.cstage'), D = CER.D;
+    el.querySelectorAll('.cdots i').forEach((d, k) => d.classList.toggle('on', k <= CER.i));
+    el.dataset.step = s.replace(/\d+$/, ''); st0.className = 'cstage'; el.querySelector('.cday').hidden = true;
+    el.querySelector('.chint').hidden = s === 'me' || s === 'end';
+    if (s === 'open') {
+      el.classList.remove('dim');
+      const paints = CER.live ? lapse.end : 0;
+      st0.innerHTML = '<div class="cop cin"><div class="stamp"><b>' + esc(T('Сезон ') + D.n + T(' окончен')) + '</b><span>' + esc(dmy(D.start) + ' — ' + dmy(D.end)) + '</span></div><p class="csum">' +
+        esc(fmt(D.pl) + ' ' + plural(D.pl, T('игрок'), T('игрока'), T('игроков')) + ' · ' + fmt(D.nc) + ' ' + plural(D.nc, T('страна'), T('страны'), T('стран')) + (paints ? ' · ' + fmt(paints) + ' ' + plural(paints, T('закраска'), T('закраски'), T('закрасок')) : '')) + '</p></div>';
+      SFX.fanfare(); cerLater(() => SFX.stamp(), 160);
+      if (CER.live) {
+        cerLater(() => {
+          const op = st0.querySelector('.cop'); if (op) { op.classList.remove('cin'); void op.offsetWidth; op.classList.add('up'); } const L = lapse; if (!L) return;
+          L.play = true; L.hold = 0; L.last = performance.now(); req();
+          const day = el.querySelector('.cday'); day.hidden = false;
+          CER.tick = setInterval(() => {
+            if (!CER || !lapse) return; day.textContent = (lapseTime(lapse.pos) || T('Начало сезона')).replace(/ · .*$/, '');
+            if (lapse.pos >= lapse.end && !lapse.play && !CER.endT) CER.endT = setTimeout(() => { if (CER) { CER.endT = 0; cerNext(); } }, 1300);
+          }, 120);
+        }, 2000);
+      } else cerLater(cerNext, 3800);
+      return;
+    }
+    el.classList.add('dim');
+    if (s.startsWith('aw')) {
+      const a = D.aw[+s.slice(2)];
+      st0.classList.add('low');
+      st0.innerHTML = '<div class="cnpre cin"><span>' + esc(T('Номинация')) + '</span><b>' + esc(a.t) + '</b><em>' + esc(a.d) + '</em></div>';
+      SFX.roll();
+      if (CER.live && cellsOf[a.c].length) centerOn(a.c, 900, { l: 0, b: CH * 0.5 });
+      cerLater(() => {
+        const tops = a.tops.length ? '<ol class="cawt">' + a.tops.map(x => '<li>' + nameHtml(x[0]) + (Number(x[1]) > 0 ? ' <span>· ' + fmt(Number(x[1])) + ' ' + plural(Number(x[1]), T('очко'), T('очка'), T('очков')) + '</span>' : '') + '</li>').join('') + '</ol>' : '';
+        st0.innerHTML = '<div class="cawd cin" style="--nc:' + a.col + '">' + medalSvg(a.col, starP) + '<div class="cawh"><span>' + esc(T('Номинация')) + '</span><b>' + esc(a.t) + '</b><em>' + esc(a.d) + '</em></div>' +
+          '<div class="cawc">' + flagBig(a.c, 46) + '<b>' + esc(C[a.c].n) + '</b></div><div class="cawv">' + esc(a.v) + '</div>' + (tops ? '<p class="cawl">' + esc(T('Лучшие игроки страны')) + '</p>' + tops : '') + '</div>';
+        SFX.stamp(); cerLater(() => SFX.fanfare(), 120);
+        const p = cerSpot(a.c); fxBurst(p[0], p[1], [a.col, C[a.c].col, '#B8322A', '#2457A6']); cerLater(() => fxBurst(p[0] + 70, p[1] - 30, [C[a.c].col, '#B8911C']), 380); cerLater(() => fxBurst(p[0] - 80, p[1] - 10, ['#2E7D4F', a.col]), 720);
+        fxConfetti(60, C[a.c].col);
+        cerLater(cerNext, 5600);
+      }, 1250);
+      return;
+    }
+    if (s === 'hm') {
+      st0.innerHTML = '<div class="chm"><h3 class="cin">' + esc(T('Достойны упоминания')) + '</h3><div class="chmg">' + D.hm.map(([t, r, v], k) => {
+        const c = cidOf(r[1]);
+        return '<div class="chmc cin" style="animation-delay:' + (0.35 + k * 0.45).toFixed(2) + 's"><span class="t">' + esc(t) + '</span><b>' + nameHtml(r[0]) + '</b><span class="c">' + (c > 0 ? flagBig(c, 12) + ' ' + esc(C[c].n) : '') + '</span><em>' + esc(v) + '</em></div>';
+      }).join('') + '</div></div>';
+      D.hm.forEach((_, k) => cerLater(() => SFX.stamp(), 380 + k * 450));
+      cerLater(cerNext, 2600 + D.hm.length * 450 + 2600);
+      return;
+    }
+    if (s === 'me') {
+      const m = D.mine;
+      st0.innerHTML = sheetHtml(D) + '<div class="cbtns cin" style="animation-delay:.5s"><button type="button" class="btn gold" data-cer="png">' + esc(T('Сохранить картинку')) + '</button><button type="button" class="btn" data-cer="next">' + esc(T('Дальше')) + '</button></div>';
+      cerLater(() => SFX.stamp(), 700); if (m.rw && m.rw.ord) m.rw.ord.forEach((_, k) => cerLater(() => SFX.stamp(), 1000 + k * 260));
+      return;
+    }
+    // финал: награды, отсчёт до нового сезона
+    const rw = D.mine && D.mine.rw && !CER.opt.replay ? D.mine.rw : null, nx = nextSeasonAt(), own = LIVE && season && season.n === D.n && sealed;
+    let h = '<div class="cend cin"><h3>' + esc(rw ? T('Награды за сезон ') + D.n : T('Сезон ') + D.n + T(' в Зале славы')) + '</h3>';
+    if (rw) {
+      h += '<div class="cmeds">' + (rw.ord || []).map(k => '<figure>' + ordMedal(k, D.n) + '<figcaption>' + esc(ordName(k, D.n)) + '</figcaption></figure>').join('') + '</div><ul class="crw">' +
+        (rw.coins ? '<li>' + COIN + ' <b>+' + fmt(rw.coins) + '</b> ' + esc(plural(rw.coins, T('жетон'), T('жетона'), T('жетонов'))) + '</li>' : '') +
+        (rw.s ? '<li><i class="cbx" style="--cc:' + CHESTS.s.col + '"></i> ' + esc(CHESTS.s.n) + ' × ' + rw.s + '</li>' : '') +
+        (rw.g ? '<li><i class="cbx" style="--cc:' + CHESTS.g.col + '"></i> ' + esc(CHESTS.g.n) + ' × ' + rw.g + '</li>' : '') + '</ul>';
+    }
+    h += '<p class="cnext">' + (own && nx ? esc(T('Сезон ') + (D.n + 1) + T(' начнётся сам через ')) + '<b data-cleft>' + esc(leftTxt(nx - Date.now())) + '</b>' : season && season.n > D.n ? esc(T('Сезон ') + season.n + T(' уже идёт — вперёд, за свою страну!')) : '') + '</p>';
+    h += '<div class="cbtns">' + (signOpen() && canWrite && signNext() === D.n + 1 && !mySign() ? '<button type="button" class="btn gold" data-cer="sign">' + esc(T('Записаться на сезон ') + (D.n + 1)) + '</button>' : '') + (rw && B && B.ch.s > 0 ? '<button type="button" class="btn gold" data-cer="chest">' + esc(T('Вскрыть посылку')) + '</button>' : '') +
+      (own && canWrite && amOwner ? '<button type="button" class="btn" data-cer="newseason">' + esc(T('Начать сезон ') + (D.n + 1) + T(' сейчас')) + '</button>' : '') +
+      '<button type="button" class="btn' + (rw && B && B.ch.s > 0 ? '' : ' gold') + '" data-cer="close">' + esc(T('Закрыть')) + '</button></div></div>';
+    st0.innerHTML = h;
+    SFX.fanfare(); fxConfetti(90); const w = FX.w || CW, hh = FX.h || CH;
+    cerLater(() => fxBurst(w * 0.25, hh * 0.25, ['#B8911C', '#B8322A']), 300); cerLater(() => fxBurst(w * 0.75, hh * 0.22, ['#2457A6', '#2E7D4F']), 700);
+    if (own && nx) CER.tick = setInterval(() => { const b = $('#cer [data-cleft]'); if (b) b.textContent = leftTxt(nx - Date.now()); }, 1000);
+  }
+  // где на экране страна: центр её главного куска
+  function cerSpot(c) {
+    const w = FX.w || CW, h = FX.h || CH;
+    if (!CER || !CER.live || !cellsOf[c].length) return [w / 2, h * 0.3];
+    const list = mainCells(c); let x = 0, y = 0; for (const i of list) { const p = xyOf(i); x += p[0]; y += p[1]; }
+    const px = sx(x / list.length + S / 2), py = sy(y / list.length + S / 2);
+    return [Math.max(40, Math.min(w - 40, px)), Math.max(60, Math.min(h * 0.55, py))];
+  }
+  function sheetHtml(D) {
+    const m = D.mine, c = m.c, name = publicName(uid), rw = m.rw;
+    const cell = (v, t) => '<div><b>' + esc(v) + '</b><span>' + esc(t) + '</span></div>';
+    return '<div class="csheet cin"><div class="csh"><span>' + esc(T('Пиксельная война')) + '</span><b>' + esc(T('Наградной лист')) + '</b><em>' + esc(T('Сезон ') + D.n + ' · ' + dmy(D.start) + ' — ' + dmy(D.end)) + '</em></div>' +
+      '<p class="cnm2">' + esc(name) + '</p><p class="ccn">' + flagBig(c, 22) + ' ' + esc(c > 0 ? C[c].n : '') + '</p>' +
+      '<p class="cpl">' + esc((m.cplace ? T('Страна — ') + ord(m.cplace) + T(' место') + ' · ' : '') + T('ты — ') + ord(m.place) + T(' место из ') + fmt(m.of)) + '</p>' +
+      '<div class="cgrid">' + cell(fmt(m.pts), T('очков')) + cell(fmt(m.painted), T('закрашено')) + cell(fmt(m.cap), T('захвачено')) + cell(fmt(m.ret), T('отбито')) +
+      cell(m.best ? fmt(m.best) : '—', m.best ? T('лучший день · ') + dmy(Date.parse(m.bestD + 'T12:00:00Z')) : T('лучший день')) + cell(fmt(m.city), T('удары по городам')) + '</div>' +
+      '<div class="cords">' + (rw && rw.ord ? rw.ord : ['p']).map((k, i) => '<span class="cord" style="animation-delay:' + (0.7 + i * 0.26).toFixed(2) + 's" title="' + esc(ordName(k, D.n)) + '">' + ordMedal(k, D.n) + '</span>').join('') + '</div></div>';
+  }
+  function cerClose() {
+    if (!CER) return; cerClear(); clearTimeout(CER.endT);
+    const el = $('#cer'); el.hidden = true; el.innerHTML = ''; fxStop(); stage.classList.remove('cering');
+    const wasLive = CER.live; CER = null;
+    if (wasLive && lapse && lapse.cer) closeLapse();
+    if (LIVE && sealed) renderSeason();
+    setTimeout(chainCheck, 400);
+  }
+  // ---------- наградной лист картинкой 9:16 ----------
+  async function sheetPng(D) {
+    try { await Promise.all([document.fonts.load('400 40px Osifont'), document.fonts.load('400 40px "Golos Text"'), document.fonts.load('700 40px "Golos Text"')]); } catch (e) { /* */ }
+    const W = 1080, H = 1920, cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+    const g = cv.getContext('2d'), m = D.mine, c = m.c, INK = '#1D2224', MUT = '#5C625F';
+    const disp = s => '400 ' + s + 'px Osifont, "Golos Text", sans-serif', golos = (w, s) => w + ' ' + s + 'px "Golos Text", system-ui, sans-serif';
+    const sp = (txt, x, y, ls) => { try { g.letterSpacing = ls + 'px'; } catch (e) { /* */ } g.fillText(txt, x, y); try { g.letterSpacing = '0px'; } catch (e) { /* */ } };
+    g.fillStyle = '#E8E2CF'; g.fillRect(0, 0, W, H);
+    g.fillStyle = '#FBF8EE'; g.fillRect(54, 70, W - 108, H - 140);
+    g.strokeStyle = INK; g.lineWidth = 5; g.strokeRect(72, 88, W - 144, H - 176); g.lineWidth = 2; g.strokeRect(86, 102, W - 172, H - 204);
+    g.textAlign = 'center'; g.textBaseline = 'alphabetic'; g.fillStyle = INK;
+    g.font = disp(44); sp(T('Пиксельная война').toUpperCase(), W / 2, 200, 9);
+    g.font = disp(96); sp(T('Наградной лист').toUpperCase(), W / 2, 320, 6);
+    g.font = golos(500, 38); g.fillStyle = MUT; g.fillText(T('Сезон ') + D.n + ' · ' + dmy(D.start) + ' — ' + dmy(D.end), W / 2, 384);
+    g.fillStyle = INK; g.fillRect(150, 430, W - 300, 3);
+    let nm = publicName(uid); g.font = golos(700, 78); while (g.measureText(nm).width > W - 220 && nm.length > 4) nm = nm.slice(0, -2) + '…';
+    g.fillText(nm, W / 2, 540);
+    // флаг и страна
+    const cn = c > 0 ? C[c].n.toUpperCase() : ''; g.font = disp(64);
+    const tw = g.measureText(cn).width + cn.length * 4, fw = 96, fh = 64, x0 = W / 2 - (tw + fw + 26) / 2;
+    if (c > 0 && hasFlag(c)) { try { g.drawImage(flagBitmap(C[c].id, 64), x0, 588, fw, fh); } catch (e) { /* */ } } else if (c > 0) { g.fillStyle = C[c].col; g.fillRect(x0, 588, fw, fh); }
+    g.strokeStyle = INK; g.lineWidth = 2; g.strokeRect(x0, 588, fw, fh);
+    g.fillStyle = INK; g.textAlign = 'left'; sp(cn, x0 + fw + 26, 644, 4); g.textAlign = 'center';
+    g.font = golos(500, 38); g.fillStyle = MUT; g.fillText((m.cplace ? T('Страна — ') + ord(m.cplace) + T(' место') + ' · ' : '') + T('ты — ') + ord(m.place) + T(' место из ') + fmt(m.of), W / 2, 724);
+    // показатели: три колонки, два ряда
+    const cells = [[fmt(m.pts), T('очков')], [fmt(m.painted), T('закрашено')], [fmt(m.cap), T('захвачено')], [fmt(m.ret), T('отбито')], [m.best ? fmt(m.best) : '—', T('лучший день')], [fmt(m.city), T('удары по городам')]];
+    cells.forEach(([v, t], k) => {
+      const col = k % 3, row = (k / 3) | 0, bx = 121 + col * 286, by = 776 + row * 168;
+      g.strokeStyle = 'rgba(29,34,36,.35)'; g.lineWidth = 2; g.strokeRect(bx, by, 266, 148);
+      g.fillStyle = INK; g.font = golos(700, 64); g.fillText(v, bx + 133, by + 82); g.fillStyle = MUT; g.font = golos(500, 27); g.fillText(t, bx + 133, by + 124);
+    });
+    const hasMap = !!(CER && CER.live && lapse && lapse.own);
+    // ордена — круглые печати
+    // без карты — строка о победителе сезона
+    if (!hasMap && D.aw[0]) { const a0 = D.aw[0]; g.font = golos(600, 34); g.fillStyle = MUT; g.fillText(a0.t + ' ' + T('сезона') + ' — ' + C[a0.c].n + ' · ' + a0.v, W / 2, 1200); }
+    const ords = m.rw && m.rw.ord ? m.rw.ord : ['p'], my = hasMap ? 1218 : 1440;
+    ords.forEach((k, i) => {
+      const x = W / 2 + (i - (ords.length - 1) / 2) * 236, nom = NOMS.find(o => o[0] === k), col = nom ? nom[3] : '#5A3E9E';
+      g.save(); g.translate(x, my); g.rotate(-0.1 + i * 0.09);
+      g.fillStyle = '#FBF8EE'; g.beginPath(); g.arc(0, 0, 96, 0, 6.29); g.fill();
+      g.strokeStyle = col; g.lineWidth = 7; g.beginPath(); g.arc(0, 0, 94, 0, 6.29); g.stroke(); g.lineWidth = 3; g.beginPath(); g.arc(0, 0, 78, 0, 6.29); g.stroke();
+      g.fillStyle = col; g.font = disp(nom ? 30 : 27); sp((nom ? nom[1] : T('Участник')).toUpperCase(), 0, -4, 2); g.font = disp(26); sp((T('сезон ') + D.n).toUpperCase(), 0, 32, 2);
+      g.restore();
+    });
+    // карта сезона: своя страна яркая, остальной мир бумажный
+    if (hasMap) {
+      const src = lapse.own, mc = document.createElement('canvas'); mc.width = COLS; mc.height = ROWS;
+      const mg = mc.getContext('2d'), img = mg.createImageData(COLS, ROWS), d = img.data, hex = s2 => [1, 3, 5].map(j => parseInt(s2.slice(j, j + 2), 16));
+      const mine = c > 0 ? hex(C[c].colFull || C[c].col) : [0, 0, 0], cache = new Map();
+      for (let i = 0; i < src.length; i++) {
+        const v = src[i]; let rgb;
+        if (!land(v)) rgb = [214, 226, 228]; else if (v === c) rgb = mine;
+        else { rgb = cache.get(v); if (!rgb) { const q = C[v] ? hex(C[v].col) : [200, 200, 200]; rgb = q.map(x => Math.round(x * 0.25 + 228 * 0.75)); cache.set(v, rgb); } }
+        d[i * 4] = rgb[0]; d[i * 4 + 1] = rgb[1]; d[i * 4 + 2] = rgb[2]; d[i * 4 + 3] = 255;
+      }
+      mg.putImageData(img, 0, 0);
+      const mw = 840, mh = Math.round(mw * ROWS / COLS), my2 = 1346; g.imageSmoothingEnabled = true; g.drawImage(mc, (W - mw) / 2, my2, mw, mh);
+      g.strokeStyle = INK; g.lineWidth = 3; g.strokeRect((W - mw) / 2, my2, mw, mh);
+    }
+    g.font = disp(30); g.fillStyle = MUT; sp(T('Пиксельная война').toUpperCase() + ' · ' + new Date(D.end).getFullYear(), W / 2, H - 128, 6);
+    return cv;
+  }
+  async function cerPng() {
+    if (!CER || !CER.D.mine || CER.busy) return; CER.busy = true;
+    const btn = $('#cer [data-cer="png"]'); if (btn) btn.disabled = true;
+    try {
+      const cv = await sheetPng(CER.D), blob = await new Promise(r => cv.toBlob(r, 'image/png'));
+      if (!blob) throw new Error('png');
+      const dl = CER && CER.dl ? await CER.dl : null, name = 'pixel-war-season-' + CER.D.n + '.png';
+      if (dl) {
+        try { await dl.save({ filename: name, data: blob }); toast(T('Картинка сохранена')); return; }
+        catch (e) { if (e && e.code === 'declined') return; }
+      }
+      // сохранять файлы страница не может — показываем картинку: её можно сохранить из меню браузера
+      const url = URL.createObjectURL(blob), box = document.createElement('div'); box.className = 'cimg';
+      box.innerHTML = '<img alt="' + esc(T('Наградной лист')) + '"><p>' + esc(T('Зажми картинку и выбери «Сохранить изображение». На компьютере — правая кнопка мыши.')) + '</p><button type="button" class="btn gold" data-cer="imgx">' + esc(T('Готово')) + '</button>';
+      box.querySelector('img').src = url; $('#cer').appendChild(box);
+    } catch (e) { toast(T('Не получилось собрать картинку'), true); }
+    finally { if (CER) CER.busy = false; if (btn) btn.disabled = false; }
+  }
+  $('#cer').addEventListener('click', e => {
+    if (!CER) return;
+    const b = e.target.closest('button');
+    if (b && b.dataset.cer) {
+      const a = b.dataset.cer;
+      if (a === 'skip') cerSkip();
+      else if (a === 'next') cerNext();
+      else if (a === 'png') cerPng();
+      else if (a === 'imgx') { const box = b.closest('.cimg'); const im = box && box.querySelector('img'); if (im) URL.revokeObjectURL(im.src); if (box) box.remove(); }
+      else if (a === 'chest') { cerClose(); setTimeout(() => openChest('s'), 300); }
+      else if (a === 'newseason') { cerClose(); startNextSeason(false); }
+      else if (a === 'sign') { cerClose(); setTimeout(openStart, 300); }
+      else if (a === 'close') cerClose();
+      return;
+    }
+    if (b || e.target.closest('a,.cimg')) return;
+    const s = CER.steps[CER.i];
+    if (s === 'me' || s === 'end') return;
+    if (s === 'open' && lapse && lapse.cer && lapse.pos < lapse.end) { lapse.play = false; lapseTo(lapse.end); req(); return; }
+    cerNext();
+  });
+  document.addEventListener('keydown', e => {
+    if (!CER || e.key === 'Tab' || !$('#pcard').hidden) return;
+    e.stopImmediatePropagation();
+    if (e.key === 'Escape') { e.preventDefault(); if ($('#cer .cimg')) $('#cer .cimg [data-cer="imgx"]').click(); else if (CER.steps[CER.i] === 'end') cerClose(); else cerSkip(); }
+    else if ((e.key === 'Enter' || e.key === ' ' || e.key === 'ArrowRight') && !e.target.closest('button')) { e.preventDefault(); const s = CER.steps[CER.i]; if (s !== 'me' && s !== 'end') cerNext(); }
+  }, true);
+  // ---------- запись за страну до начала сезона ----------
+  // В перерыве между сезонами и до первого сезона игрок выбирает страну заранее: документ signV2/<его id> = {u, c, t, anon}.
+  // Когда сезон начался, первый зашедший записывает состав rosterV2/s<n>; все записавшиеся вступают в команды в нулевую секунду —
+  // это обычные события «join» с t = 0, поэтому у всех игроков картина одинаковая.
+  const signs = new Map(); let signUnsub = null, signFromNow = -1, signCache = null, rosterDoc = null, rosterBusy = false, hallReady = false;
+  function signFrom() {
+    if (season) { const h = hall.get('s' + season.n); return h && h.end ? h.end : season.start + SEASON; }
+    let e = 0; for (const h of hall.values()) if (h.end > e) e = h.end; return e;
+  }
+  const signOpen = () => !!(LIVE && db && seasonSeen && hallReady && (!season || sealed));
+  const signNext = () => season ? season.n + 1 : (hall.size ? Math.max(...[...hall.values()].map(h => h.n)) + 1 : 1);
+  const signOk = d => !!d && typeof d.c === 'string' && cidOf(d.c) > 0 && Number(d.t) > signFrom();
+  const mySign = () => { const d = uid && signs.get(uid); return signOpen() && signOk(d) ? d : null; };
+  function signCounts() {
+    if (signCache) return signCache;
+    const n = new Int32Array(N + 1), from = signFrom();
+    for (const d of signs.values()) if (d && Number(d.t) > from) { const c = cidOf(d.c); if (c > 0) n[c]++; }
+    return (signCache = n);
+  }
+  // подписка на записи только пока запись открыта
+  function signTick() {
+    const open = signOpen();
+    if (open && (!signUnsub || signFromNow !== signFrom())) {
+      if (signUnsub) try { signUnsub(); } catch (e) { /* */ }
+      signs.clear(); signCache = null; signFromNow = signFrom();
+      const col = db.collection('signV2'), q = typeof col.where === 'function' ? col.where('t', '>', signFromNow) : col;
+      signUnsub = q.onSnapshot(qs => {
+        if (qs.metadata?.fromCache) return;
+        for (const ch of qs.docChanges()) { if (ch.type === 'removed') signs.delete(ch.doc.id); else { const d = ch.doc.data(); if (d && d.u === ch.doc.id) signs.set(ch.doc.id, d); } }
+        signCache = null; renderSignBar();
+        if (!$('#start').hidden) { if (pv) renderPreview(); else { renderStartX(); renderPicks(); } }
+      }, () => {});
+    } else if (!open && signUnsub) { try { signUnsub(); } catch (e) { /* */ } signUnsub = null; signs.clear(); signCache = null; signFromNow = -1; }
+  }
+  async function doSign(c) {
+    if (!signOpen() || !canWrite || !uid || !(c >= 1 && c <= N)) return;
+    if (window.PIXWAR_SITE && window.PIXWAR_AUTH && !window.PIXWAR_AUTH.hasName()) { window.PIXWAR_AUTH.askName(() => doSign(c)); return; }
+    const d = { u: uid, c: C[c].id, t: Date.now(), anon: !!$('#anon')?.checked }, n = signNext();
+    signs.set(uid, d); signCache = null;
+    try { localStorage.setItem('pixwar-sign', JSON.stringify({ n, c: d.c, t: d.t })); } catch (e) { /* */ }
+    try {
+      await db.collection('signV2').doc(uid).set(d);
+      const at = nextSeasonAt();
+      toast(T('Запись принята: ') + C[c].n + T(' · сезон ') + n + (at ? T(' · старт через ') + leftTxt(at - Date.now()) : ''), false, 5000);
+    } catch (e) { signs.delete(uid); signCache = null; toast(T('Не получилось записаться — попробуй ещё раз'), true); }
+    closeStart(); if (me) showHUD(); renderSignBar();
+  }
+  function renderSignBar() {
+    const el = $('#signbar'); if (!el) return;
+    const on = signOpen() && canWrite && $('#start').hidden && !CER && $('#over').hidden;
+    el.hidden = !on; if (!on) return;
+    const my = mySign(), at = nextSeasonAt(), n = signNext(), c = my ? cidOf(my.c) : 0;
+    const when = at ? T('старт через ') + leftTxt(at - Date.now()) : T('скоро старт');
+    const html = my ? '<span>' + flagBig(c, 12) + ' ' + esc(T('Ты записан за ') + accName(C[c].n) + T(' на сезон ') + n + ' · ' + when) + '</span><button type="button" class="btn" data-x="signopen">' + esc(T('Сменить')) + '</button>'
+      : '<span>' + esc(T('Сезон ') + n + ' · ' + when + T(' — выбери страну заранее')) + '</span><button type="button" class="btn gold" data-x="signopen">' + esc(T('Выбрать страну')) + '</button>';
+    if (el.dataset.h !== html) { el.innerHTML = html; el.dataset.h = html; }
+  }
+  // состав на старте сезона
+  function applyRoster(d) {
+    if (!season || !d || Number(d.n) !== season.n || !Array.isArray(d.pl)) return;
+    rosterDoc = d; let add = 0;
+    for (const r of d.pl) {
+      if (!Array.isArray(r) || typeof r[0] !== 'string' || typeof r[1] !== 'string' || r[0] !== safeId(r[1])) continue;
+      const c = cidOf(r[2]); if (c < 1) continue;
+      const e = { id: '!' + r[0], op: 'join', t: 0, c, anon: r[3] === 1, by: null, u: r[1], pid: r[0] };
+      if (!ledger.has(e.id)) { addEvent(e); add++; }
+    }
+    if (add && !liveLoading) { applyStream(); refreshNames(); renderAll(); if (!$('#start').hidden && !pv) renderPicks(); }
+    if (me) $('#load').hidden = true;
+  }
+  async function ensureRoster() {
+    if (!LIVE || !season || sealed || rosterDoc || rosterBusy || !canWrite || !hallReady || Date.now() < season.start) return;
+    rosterBusy = true;
+    const n = season.n, ref = db.doc('rosterV2/s' + n), epoch = sessionKey;
+    try {
+      const lock = await ref.acquire({ holder: hostKey, ttlMs: 15000 }); if (!lock?.acquired || epoch !== sessionKey) return;
+      const q = await ref.get(); if (q.exists) { applyRoster(q.data()); return; }
+      const prev = hall.get('s' + (n - 1)), from = prev && prev.end ? prev.end : 0;
+      const col = db.collection('signV2'), qs = await (typeof col.where === 'function' ? col.where('t', '>', from) : col).get();
+      const pl = [];
+      for (const doc of qs.docs) {
+        const d = doc.data(); if (!d || typeof d.u !== 'string' || doc.id !== d.u) continue;
+        const t = Number(d.t), c = cidOf(d.c); if (!(t > from && t < season.start) || c < 1) continue;
+        pl.push([safeId(d.u), d.u, C[c].id, d.anon ? 1 : 0]);
+      }
+      pl.sort((a, b) => a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0);
+      if (epoch !== sessionKey) return;
+      await ref.set({ n, at: Date.now(), pl });
+    } catch (e) { /* следующий заход повторит */ } finally { rosterBusy = false; }
+  }
+  // записывался на этот сезон с этого устройства — ждём состав, а не показываем выбор страны
+  function seedPending() {
+    try { const d = JSON.parse(localStorage.getItem('pixwar-sign') || 'null'); return !!(d && season && d.n === season.n && d.t < season.start && !rosterDoc); } catch (e) { return false; }
+  }
+  // ---------- карточка игрока ----------
+  // Нажатие на имя игрока где угодно открывает его карточку: сезон, главный противник, сеансы, карьера по Залу славы.
+  const agoTxt = ms => { const m = Math.floor(ms / 6e4); if (m < 1) return T('только что'); if (m < 60) return m + T(' мин назад'); const h = Math.floor(m / 60); if (h < 48) return h + T(' ч назад'); return Math.floor(h / 24) + ' ' + plural(Math.floor(h / 24), T('день'), T('дня'), T('дней')) + T(' назад'); };
+  let pcFrom = null;
+  function profileData(u) {
+    const p = LIVE ? players.get(safeId(u)) || null : null, hist = [], ords = [], ments = [];
+    let best = 0, painted = 0;
+    for (const h of [...hall.values()].filter(h => h && Array.isArray(h.pl)).sort((a, b) => b.n - a.n)) {
+      const pl = h.pl.filter(r => Array.isArray(r) && typeof r[0] === 'string'), k = pl.findIndex(r => r[0] === u); if (k < 0) continue;
+      const r = pl[k];
+      hist.push({ n: h.n, c: cidOf(r[1]), place: k + 1, of: pl.length, pts: Number(r[2]) || 0, painted: Number(r[6]) || 0, cap: Number(r[3]) || 0, ret: Number(r[4]) || 0, inv: Number(r[5]) || 0, city: Number(r[7]) || 0 });
+      if (!best || k + 1 < best) best = k + 1; painted += Number(r[6]) || 0;
+      ords.push([h.n, 'p']);
+      for (const x of NOMS) { const a = h.aw && h.aw[x[0]]; if (Array.isArray(a) && a[0] === r[1] && Number(a[1]) > 0) ords.push([h.n, x[0]]); }
+      const M = h.hm || {};
+      for (const [key, t] of [['don', T('Самый большой донат')], ['ses', T('Самый долгий сеанс')], ['cells', T('Больше всех закрасил')], ['city', T('Решающие удары по городам')]]) if (Array.isArray(M[key]) && M[key][0] === u) ments.push([h.n, t]);
+    }
+    const cur = !!(p && season && !hall.has('s' + season.n));
+    if (cur) painted += p.stats.painted || 0;
+    return { u, p, cur, hist, best, painted, seasons: hist.length + (cur ? 1 : 0), ords, ments };
+  }
+  function openProfile(u, n0) {
+    if (!u || isHiddenU(u)) return;
+    const P = profileData(u), p = P.p, sn = n0 || (CER ? CER.D.n : season ? season.n : 0);
+    const live = !!(p && season && season.n === sn), hrow = P.hist.find(x => x.n === sn) || (!live ? P.hist[0] : null);
+    const c = live ? p.ci : hrow ? hrow.c : P.hist[0] ? P.hist[0].c : 0;
+    const cell = (v, t) => '<div><b>' + esc(v) + '</b><span>' + esc(t) + '</span></div>';
+    const row = (t, v) => '<div class="rw"><span>' + esc(t) + '</span><b>' + v + '</b></div>';
+    // шапка: имя, где сейчас, звание и поддержка
+    const on = onlineU && onlineU.has(u), last = p && p.ses && season ? season.start + p.ses[1] : 0;
+    const status = on ? '<i class="dot" style="background:var(--good)"></i> ' + esc(T('в игре сейчас')) : last ? esc(T('был в игре ') + agoTxt(Date.now() - last)) : P.hist[0] ? esc(T('играл в сезоне ') + P.hist[0].n) : '';
+    const er = earnedOfU(u), sp = supOfU(u), xp = u === uid ? myXp() : xp30(xps.get(u));
+    let h = '<div class="pc" role="document"><button type="button" class="pcx" data-pcx aria-label="' + esc(T('Закрыть')) + '">×</button>' +
+      '<div class="pch">' + (c > 0 ? flagBig(c, 34) : '') + '<div><b class="pcn">' + nameHtml(u, '', true) + '</b><span class="pcs">' + status + (c > 0 ? ' · ' + esc((live ? T('играет за ') : T('играл за ')) + accName(C[c].n)) : '') + '</span></div></div>' +
+      '<div class="pcr"><span class="pchip" style="--tc:' + (er ? TIERS[er].col : 'var(--muted)') + '">' + esc(T('Звание: ') + (er ? TIERS[er].n : T('Новобранец'))) + ' · ' + esc(fmt(xp) + T(' опыта за 30 дней')) + '</span>' +
+      (sp ? '<span class="pchip" style="--tc:' + TIERS[sp].col + '">' + STAR + ' ' + esc(T('Поддержал игру · ') + TIERS[sp].n) + '</span>' : '') + '</div>';
+    // сезон
+    if (live || hrow) {
+      const n = live ? season.n : hrow.n;
+      h += '<h4>' + esc(T('Сезон ') + n + (live && !sealed ? T(' · идёт') : '')) + '</h4>';
+      if (live) {
+        const order = [...players.values()].sort((a, b) => b.stats.points - a.stats.points), pl = order.indexOf(p) + 1;
+        h += '<div class="pcg">' + cell(ord(pl) + T(' из ') + fmt(order.length), T('место')) + cell(fmt(p.stats.points), T('очков')) + cell(fmt(p.stats.painted), T('закрашено')) +
+          cell(fmt(p.stats.captured), T('захвачено')) + cell(fmt(p.stats.retaken), T('отбито')) + cell(fmt(p.stats.city || 0), T('удары по городам')) + '</div>';
+        const vs = Object.entries(p.vs || {}).filter(([k]) => C[+k]).sort((a, b) => b[1] - a[1])[0];
+        h += '<div class="pcl">' + (vs ? row(T('Главный противник'), flagBig(+vs[0], 12) + ' ' + esc(C[+vs[0]].n) + ' <span class="mute">· ' + esc(fmt(vs[1]) + ' ' + plural(vs[1], T('клетка'), T('клетки'), T('клеток'))) + '</span>') : '') +
+          (p.ses && p.ses[2] > 0 ? row(T('Самый долгий сеанс'), esc(hdur(p.ses[2]))) : '') +
+          (p.streak && p.streak.days ? row(T('Дней подряд'), esc(fmt(p.streak.days))) : '') +
+          (p.invites ? row(T('Позвал в игру'), esc(fmt(p.invites))) : '') + '</div>';
+      } else {
+        h += '<div class="pcg">' + cell(ord(hrow.place) + T(' из ') + fmt(hrow.of), T('место')) + cell(fmt(hrow.pts), T('очков')) + cell(hrow.painted ? fmt(hrow.painted) : '—', T('закрашено')) +
+          cell(fmt(hrow.cap), T('захвачено')) + cell(fmt(hrow.ret), T('отбито')) + cell(fmt(hrow.city), T('удары по городам')) + '</div>' +
+          '<p class="mute pcnote">' + esc(T('Главный противник и сеансы хранятся только для идущего сезона')) + '</p>';
+      }
+    }
+    // за всю игру
+    h += '<h4>' + esc(T('За всю игру')) + '</h4><div class="pcg">' + cell(fmt(P.seasons), plural(P.seasons, T('сезон'), T('сезона'), T('сезонов'))) +
+      cell(P.best ? ord(P.best) : '—', T('лучшее место')) + cell(fmt(P.painted), T('всего закрашено')) + '</div>';
+    if (P.ords.length) h += '<div class="sords pcords">' + P.ords.map(([n, k]) => '<span class="sord">' + ordMedal(k, n) + '<b>' + esc(ordName(k, n)) + '</b></span>').join('') + '</div>';
+    if (P.ments.length) h += '<ul class="pcm">' + P.ments.map(([n, t]) => '<li><b>' + esc(T('Достоин упоминания')) + '</b> · ' + esc(t) + ' · ' + esc(T('сезон ') + n) + '</li>').join('') + '</ul>';
+    const rows = (P.cur ? [{ n: season.n, c: p.ci, place: 0, pts: p.stats.points, now: true }] : []).concat(P.hist);
+    if (rows.length) h += '<table class="pct"><thead><tr><th>' + esc(T('Сезон')) + '</th><th>' + esc(T('Страна')) + '</th><th class="n">' + esc(T('Место')) + '</th><th class="n">' + esc(T('Очков')) + '</th></tr></thead><tbody>' +
+      rows.map(r => '<tr><td>' + r.n + '</td><td>' + (r.c > 0 ? flagBig(r.c, 11) + ' ' + esc(C[r.c].n) : '—') + '</td><td class="n">' + (r.now ? esc(T('идёт')) : esc(ord(r.place))) + '</td><td class="n">' + fmt(r.pts) + '</td></tr>').join('') + '</tbody></table>';
+    if (window.PIXWAR_SITE && amOwner && u !== uid) h += '<div class="row" style="margin-top:12px"><button type="button" class="btn" data-x="modname" data-u="' + esc(u) + '">' + esc(T('Сбросить ник')) + '</button></div>';
+    h += '</div>';
+    const el = $('#pcard'); pcFrom = document.activeElement; el.innerHTML = h; el.setAttribute('aria-label', T('Карточка игрока ') + publicName(u)); el.hidden = false;
+    el.querySelector('.pcx').focus();
+  }
+  function closeProfile() { const el = $('#pcard'); if (el.hidden) return; el.hidden = true; el.innerHTML = ''; try { pcFrom && pcFrom.focus && pcFrom.focus(); } catch (e) { /* */ } pcFrom = null; }
+  document.addEventListener('click', e => {
+    const t = e.target.closest && e.target.closest('[data-pu]');
+    if (t && !t.closest('#pcard')) { e.preventDefault(); e.stopPropagation(); openProfile(t.dataset.pu); return; }
+    if (!$('#pcard').hidden && (e.target.closest('[data-pcx]') || e.target.id === 'pcard')) { e.preventDefault(); e.stopPropagation(); closeProfile(); }
+  }, true);
+  document.addEventListener('keydown', e => {
+    if (!$('#pcard').hidden && e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); closeProfile(); return; }
+    const t = e.target && e.target.closest && e.target.closest('[data-pu]');
+    if (t && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); e.stopImmediatePropagation(); openProfile(t.dataset.pu); }
+  }, true);
+  // ---------- салют и конфетти ----------
+  const FX = { cv: null, g: null, parts: [], raf: 0, w: 0, h: 0 };
+  const CONF = ['#B8322A', '#2457A6', '#B8911C', '#2E7D4F', '#1D2224', '#5A3E9E'];
+  const calm = () => { try { return matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) { return false; } };
+  function fxInit(cv) { FX.cv = cv; FX.g = cv.getContext('2d'); FX.parts = []; fxSize(); }
+  function fxSize() { if (!FX.cv) return; const r = FX.cv.getBoundingClientRect(), d = Math.min(2, devicePixelRatio || 1); FX.w = r.width; FX.h = r.height; FX.cv.width = Math.max(1, r.width * d); FX.cv.height = Math.max(1, r.height * d); FX.g.setTransform(d, 0, 0, d, 0, 0); }
+  function fxStop() { cancelAnimationFrame(FX.raf); FX.raf = 0; FX.parts = []; FX.cv = null; }
+  function fxBurst(x, y, cols, n) {
+    if (!FX.cv || calm()) return; n = n || 60;
+    for (let i = 0; i < n; i++) { const a = Math.PI * 2 * i / n + Math.random() * 0.15, v = 3 + Math.random() * 4; FX.parts.push({ k: 'f', x, y, px: x, py: y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: 1, dec: 0.011 + Math.random() * 0.01, col: cols[i % cols.length] }); }
+    FX.parts.push({ k: 'r', x, y, r: 4, life: 1, col: cols[0] }); SFX.pop(); fxRun();
+  }
+  function fxConfetti(n, extra) {
+    if (!FX.cv || calm()) return; const cols = extra ? CONF.concat([extra, extra]) : CONF;
+    for (let i = 0; i < n; i++) FX.parts.push({ k: 'c', x: Math.random() * FX.w, y: -10 - Math.random() * FX.h * 0.5, vx: (Math.random() - 0.5) * 1.4, vy: 1.6 + Math.random() * 2, r: Math.random() * 6.28, vr: (Math.random() - 0.5) * 0.22, w: 7 + Math.random() * 7, hh: 4 + Math.random() * 4, col: cols[(Math.random() * cols.length) | 0], t: Math.random() * 6 });
+    fxRun();
+  }
+  function fxRun() {
+    if (FX.raf || !FX.cv) return;
+    let last = performance.now();
+    const step = now => {
+      FX.raf = 0; if (!FX.cv) return;
+      const k = Math.max(0, Math.min(3, (now - last) / 16.7)); last = Math.max(last, now); const g = FX.g; g.clearRect(0, 0, FX.w, FX.h);
+      const next = [];
+      for (const p of FX.parts) {
+        if (p.k === 'f') {
+          p.px = p.x; p.py = p.y; p.vx *= Math.pow(0.975, k); p.vy = p.vy * Math.pow(0.975, k) + 0.05 * k; p.x += p.vx * k; p.y += p.vy * k; p.life -= p.dec * k;
+          if (p.life <= 0) continue;
+          g.globalAlpha = Math.max(0, Math.min(1, p.life * 1.3)); g.strokeStyle = p.col; g.lineWidth = 3.4; g.lineCap = 'round';
+          g.beginPath(); g.moveTo(p.px - p.vx * 3.2, p.py - p.vy * 3.2); g.lineTo(p.x, p.y); g.stroke(); g.fillStyle = '#FBF8EE'; g.fillRect(p.x - 1, p.y - 1, 2, 2);
+          if (p.life < 0.5 && Math.random() < 0.08) { g.fillStyle = p.col; g.fillRect(p.x + (Math.random() - 0.5) * 6, p.y + (Math.random() - 0.5) * 6, 2, 2); }
+        } else if (p.k === 'r') {
+          p.r += 3.2 * k; p.life -= 0.05 * k; if (p.life <= 0) continue;
+          g.globalAlpha = p.life * 0.7; g.strokeStyle = p.col; g.lineWidth = 2; g.beginPath(); g.arc(p.x, p.y, Math.max(0.5, p.r), 0, 6.29); g.stroke();
+        } else {
+          p.t += 0.05 * k; p.x += (p.vx + Math.sin(p.t) * 0.6) * k; p.y += p.vy * k; p.r += p.vr * k;
+          if (p.y > FX.h + 20) continue;
+          g.globalAlpha = 1; g.save(); g.translate(p.x, p.y); g.rotate(p.r); g.scale(1, Math.abs(Math.cos(p.t * 1.3)) * 0.8 + 0.2); g.fillStyle = p.col; g.fillRect(-p.w / 2, -p.hh / 2, p.w, p.hh); g.restore();
+        }
+        next.push(p);
+      }
+      g.globalAlpha = 1; FX.parts = next;
+      if (next.length) FX.raf = requestAnimationFrame(step); else g.clearRect(0, 0, FX.w, FX.h);
+    };
+    FX.raf = requestAnimationFrame(step);
+  }
+  addEventListener('resize', () => { if (CER) fxSize(); });
+  // экран входа в общую карту
+  function renderStartX() {
+    const x = $('#startx');
+    if (signOpen() && canWrite) {
+      const n = signNext(), at = nextSeasonAt(), my = mySign(), c = my ? cidOf(my.c) : 0;
+      for (const el of [$('#q'), $('#picks'), $('#qhint')]) el.hidden = false;
+      $('#sth').textContent = T('Запись на сезон ') + n;
+      $('#stintro').textContent = (at ? T('Сезон начнётся через ') + leftTxt(at - Date.now()) + '. ' : T('Сезон скоро начнётся. ')) + T('Выбери страну заранее — с первой секунды сезона будешь в её команде. Сменить можно до старта.');
+      x.innerHTML = (my ? '<p class="signed">' + flagBig(c, 12) + ' ' + esc(T('Ты записан за ') + accName(C[c].n)) + '</p>' : '') +
+        (!season && amOwner ? '<button type="button" class="btn gold" data-x="firstseason">' + esc(T('Начать сезон ') + n) + '</button>' : '') +
+        (season ? T('<button data-x="watch" class="btn">Смотреть карту</button>') : '');
+      return;
+    }
+    const pick = !!season && seasonActive() && canWrite;
+    for (const el of [$('#q'), $('#picks'), $('#qhint')]) el.hidden = !pick;
+    if (!pick && pv) { pv = 0; renderPreview(); }
+    $('#stintro').textContent = !season ? T('Карта общая: все игроки красят один и тот же мир вживую, а в конце недели смотрят таймлапс войны.') : !canWrite ? T('Карта общая: здесь вживую воюют приглашённые игроки.') : T('Страна — твоя команда на весь сезон. Карта общая: все игроки красят один мир вживую, а страны без игроков защищают боты.');
+    if (!season) {
+      $('#sth').textContent = T('Сезон ещё не начался');
+      x.innerHTML = canWrite&&amOwner ? '<button type="button" class="btn gold" data-x="firstseason">' + esc(T('Начать сезон ') + signNext()) + '</button>' : T('<p class="mute" style="margin:0">Как только владелец карты начнёт сезон, карта оживёт.</p>');
+      return;
+    }
+    if(!seasonActive()){$('#sth').textContent=T('Сезон окончен');x.innerHTML=T('<button data-x="watch" class="btn">Смотреть карту</button>');return}
+    if (!canWrite) {
+      $('#sth').textContent = T('Общая карта');
+      x.innerHTML = T('<p style="margin:0">Ты смотришь войну вживую. Красить могут только приглашённые в игру: попроси владельца карты пригласить тебя по почте с правом редактирования.</p><button type="button" class="btn gold" data-x="watch">Смотреть карту</button>');
+      return;
+    }
+    $('#sth').textContent = T('Выбери страну'); x.innerHTML = me?T('<button class="btn" data-x="watch">Остаться в текущей команде</button>'):'';
+  }
+  const teamOf = c => { let n = 0; for (const p of players.values()) if (p.c === C[c].id) n++; return n; };
+  // ---------- поддержка игры: уровни и плюшки ----------
+  // Оплата появится, когда игра переедет на свой сайт; пока это витрина, а статус может выдать владелец карты.
+  const TIERS = [null,
+    { n: T('Сторонник'), price: '3 €', col: '#2457A6', e: 0, r: 1, b: 0, perks: [T('Значок ★ и цветное имя в рейтинге'), T('Золотая вспышка у твоих закрасок — её видят все'), T('Имя в титрах таймлапса')] },
+    { n: T('Знаменосец'), price: '7 €', col: '#2E7D4F', e: 5, r: 1.25, b: 0, perks: [T('Всё, что у Сторонника'), T('+5 к запасу энергии'), T('Заряд в 1,25 раза быстрее')] },
+    { n: T('Генерал'), price: '15 €', col: '#8A5A00', e: 10, r: 1.5, b: 1, perks: [T('Всё, что у Знаменосца'), T('+10 к запасу энергии вместо +5'), T('Заряд в 1,5 раза быстрее'), T('+1 бомба каждый день'), T('Метки союзникам: «Атака сюда» и «Защита сюда»')] }];
+  const sups = new Map(), hall = new Map();
+  const unl=()=>LIVE?grantMap.get(myPid)===true:!!st?.practice;
+  let supUnsub = null, hallUnsub = null, plSort = 'p';
+  const supOfU = u => { if (!u) return 0; for (const s of sups.values()) if (s.u === u && s.until > Date.now()) return s.tier; return 0; };
+  const paidTier = () => (LIVE && sups.has(myPid) && sups.get(myPid).until > Date.now() ? sups.get(myPid).tier : 0);
+  const myTier = () => (LIVE ? rankOf(myXp()) : 0);
+  const tierE = () => { const t = myTier(); return t ? TIERS[t].e : 0; };
+  const tierR = () => { const t = myTier(); return t ? TIERS[t].r : 1; };
+  const dmy = t => { const d = new Date(t); return LANG === 'en' ? d.getDate() + ' ' + d.toLocaleDateString('en-GB', { month: 'short' }) : d.getDate() + '.' + String(d.getMonth() + 1).padStart(2, '0'); };
+  const isHiddenU = u => !!(players.get(safeId(u))?.anon || [...hall.values()].some(h => h.hidden?.includes(u)));
+  if (window.PIXWAR_AUTH) window.PIXWAR_AUTH.onName = (u, n) => { names.set(u, n); if (panel === 'rank' || panel === 'tools') renderPanel(); };
+  function nameHtml(u, fallback, plain) {
+    const p = supOfU(u), e = earnedOfU(u), t = Math.max(p, e), nm = esc(publicName(u,fallback));
+    const paid = p >= e;
+    const inner = !t ? nm : '<span style="color:' + TIERS[t].col + ';font-weight:700" title="' + TIERS[t].n + (paid ? T(' — поддержал игру') : T(' — звание за игру')) + '">' + (paid ? STAR : STAR_O) + ' ' + nm + '</span>';
+    if (plain || !u || typeof u !== 'string' || isHiddenU(u)) return inner;
+    return '<span class="pn" data-pu="' + esc(u) + '" role="button" tabindex="0" aria-label="' + esc(T('Карточка игрока ') + publicName(u, fallback)) + '">' + inner + '</span>';
+  }
+  function watchExtra() {
+    supUnsub = db.collection('supportersV2').onSnapshot(qs => {
+      for (const ch of qs.docChanges()) {
+        if (ch.type === 'removed') { sups.delete(ch.doc.id); continue; }
+        const d = ch.doc.data() || {}, tier = Math.floor(Number(d.tier));
+        if (!(tier >= 1 && tier <= 3) || typeof d.u !== 'string') { sups.delete(ch.doc.id); continue; }
+        sups.set(ch.doc.id, { u: d.u, tier, since: Number(d.since) || 0, until: Number(d.until) || 0 });
+      }
+      refreshNames();  renderEnergy();
+      if (panel === 'rank' || panel === 'sup' || panel === 'boost') renderPanel();
+    }, () => {});
+    hallUnsub = db.collection('hallV2').onSnapshot(qs => {if(qs.metadata?.hasPendingWrites||qs.metadata?.fromCache)return;hallReady=true;setTimeout(seasonRewards,0);
+      for (const ch of qs.docChanges()) {
+        if (ch.type === 'removed') { hall.delete(ch.doc.id); continue; }
+        const d = ch.doc.data() || {};
+        if (!(Number(d.n) >= 1)) continue;
+        hall.set(ch.doc.id, { v1:!!d.v1,hidden:d.hidden||[],entries:d.entries,n: Math.floor(Number(d.n)), start: Number(d.start) || 0, end: Number(d.end) || 0, early: !!d.early, win: String(d.win || ''), cells: Number(d.cells) || 0,
+          top: Array.isArray(d.top) ? d.top.slice(0, 5) : [], aw: d.aw && typeof d.aw === 'object' ? d.aw : null, hm: d.hm && typeof d.hm === 'object' && !Array.isArray(d.hm) ? d.hm : null, pl: Array.isArray(d.pl) ? d.pl.slice(0, 5000) : [], sup: Array.isArray(d.sup) ? d.sup.slice(0, 100) : [], profiles: typeof d.profiles === 'string' ? d.profiles : '{}', cr: d.cr && typeof d.cr === 'object' && !Array.isArray(d.cr) ? d.cr : null });
+      }
+      refreshNames(); if(season)useFinish(hall.get('s'+season.n));
+      if (panel === 'rank') renderPanel();
+      setTimeout(() => { if (!liveLoading) { cerCheck(); chainCheck(); } }, 1500);
+    }, () => {});
+  }
+  const invMap=()=>new Map([...players].map(([pid,p])=>[pid,p.invites]));
+  const cName = id => { const c = C.find(x => x && x.id === id); return c ? c.n : '—'; };
+  const cChip = id => { const k = C.findIndex(x => x && x.id === id), c = C[k]; return c ? '<span class="chip" style="background:' + c.col + '"></span>' + flagImg(k, 10) + esc(c.n) : '—'; };
+  function playersTab() {
+    const inv = invMap(), key = { p: T('Очки'), cap: T('Захватов'), ret: T('Отбито'), inv: T('Позвал') };
+    const val = (pid, p) => plSort === 'inv' ? (inv.get(pid) || 0) : statOf(pid, p)[plSort];
+    const list = [...players.entries()].map(([pid, p]) => [pid, p, val(pid, p)]).sort((a, b) => b[2] - a[2]);
+    let h = T('<div class="sorts" role="group" aria-label="Сортировка"><span>Сортировать:</span>') + Object.keys(key).map(k => '<button type="button" data-psort="' + k + '" aria-pressed="' + (plSort === k) + '">' + { p: T('Очки'), cap: T('Захватили'), ret: T('Отбили'), inv: T('Позвали') }[k] + '</button>').join('') + '</div>';
+    if (!list.length) return h + T('<p class="mute">В этом сезоне пока никто не выбрал страну.</p>');
+    h += T('<table><thead><tr><th class="n">#</th><th>Игрок</th><th>Страна</th><th class="n">') + key[plSort] + '</th></tr></thead><tbody>' + list.map(([pid, p, v], n) => {
+      const on = onlineU.has(p.u) || pid === myPid;
+      return '<tr' + (pid === myPid ? ' class="mine"' : '') + '><td class="n">' + (n + 1) + '</td><td>' + (on ? T('<i class="dot" style="background:var(--good)" title="на карте сейчас"></i> ') : '<i class="dot" style="border:1.5px solid var(--dim)"></i> ') + nameHtml(p.u) + (pid === myPid ? T(' <span class="mute">(ты)</span>') : '') + '</td><td>' + cChip(p.c) + '</td><td class="n">' + fmt(v) + '</td></tr>';
+    }).join('') + '</tbody></table>';
+    return h + T('<p class="mute" style="font-size:12.5px">«Захватили» — чужие клетки, «Отбили» — клетки своей страны, которые вернули. В столбце «Позвали» — друзья, за которых начислена награда. Очки даются за взятие клетки, повторно раз в пять минут.</p>');
+  }
+  function hallTab() {
+    const list = [...hall.values()].sort((a, b) => b.n - a.n);
+    if (!list.length) return T('<p class="mute">Зал славы пополнится, когда закончится первый сезон: сюда попадут страна-победитель и лучшие игроки.</p>');
+    const tot = new Map();
+    for (const s of list) for (const r of s.pl) { if (!Array.isArray(r) || typeof r[0] !== 'string') continue; const o = tot.get(r[0]) || { p: 0, cap: 0, inv: 0, n: 0 }; o.p += Number(r[2]) || 0; o.cap += Number(r[3]) || 0; o.inv += Number(r[5]) || 0; o.n++; tot.set(r[0], o); }
+    const champs = [...tot.entries()].sort((a, b) => b[1].p - a[1].p).slice(0, 10);
+    let h = T('<div class="box"><h3>Лучшие игроки за всё время</h3>') + (champs.length ? T('<table><thead><tr><th class="n">#</th><th>Игрок</th><th class="n">Очков</th><th class="n">Сезонов</th></tr></thead><tbody>') + champs.map(([u, o], n) => '<tr' + (u === uid ? ' class="mine"' : '') + '><td class="n">' + (n + 1) + '</td><td>' + nameHtml(u) + '</td><td class="n">' + fmt(o.p) + '</td><td class="n">' + o.n + '</td></tr>').join('') + '</tbody></table>' : T('<p class="mute" style="margin:0">Пока пусто.</p>')) + '</div>';
+    for (const s of list) {
+      const best = s.pl[0], inv = s.pl.filter(r => Number(r[5]) > 0).sort((a, b) => b[5] - a[5])[0];
+      h += T('<div class="box hallS"><h3>Сезон ') + s.n + '</h3><p class="mute" style="margin:0 0 8px;font-size:13px">' + dmy(s.start) + ' — ' + dmy(s.end) + (s.early ? T(' · закончен досрочно') : '') + '</p>';
+      if (s.aw) {
+        for (const [k2, t2, d2, f] of [['imp', T('Империя'), T('больше всех клеток'), x => fmt(x) + ' ' + plural(x, T('клетка'), T('клетки'), T('клеток'))], ['exp', T('Экспансия'), T('больше всех чужой земли'), x => fmt(x) + ' ' + plural(x, T('клетка'), T('клетки'), T('клеток'))], ['pro', T('Прорыв'), T('рост от старта'), x => pct(x)]]) {
+          const r = s.aw[k2]; if (!Array.isArray(r) || typeof r[0] !== 'string' || !r[0] || !(Number(r[1]) > 0)) continue;
+          const tops = Array.isArray(r[2]) ? r[2].filter(x => Array.isArray(x) && typeof x[0] === 'string') : [];
+          h += '<div class="nom ' + k2 + '"><div class="nh"><b>' + t2 + '</b><span>' + d2 + '</span></div><div class="nw">' + cChip(r[0]) + '<span class="nv">' + f(Number(r[1])) + '</span></div>' +
+            (tops.length ? T('<div class="np"><span class="mute">Лучшие игроки страны:</span> ') + tops.map((x, q) => '<span class="pp">' + (q + 1) + '. ' + nameHtml(x[0]) + (Number(x[1]) > 0 ? ' · ' + fmt(Number(x[1])) + ' ' + plural(Number(x[1]), T('очко'), T('очка'), T('очков')) : '') + '</span>').join('') + '</div>' : '') + '</div>';
+        }
+      } else h += T('<div class="rw"><span>Победитель</span><b>') + cChip(s.win) + ', ' + fmt(s.cells) + '</b></div>';
+      h += (best && best[2] > 0 ? T('<div class="rw"><span>Лучший игрок сезона</span><span>') + nameHtml(best[0]) + ' · ' + esc(cName(best[1])) + ' · ' + fmt(Number(best[2]) || 0) + '</span></div>' : '') +
+        (inv ? T('<div class="rw"><span>Позвал больше всех</span><span>') + nameHtml(inv[0]) + ' · ' + inv[5] + '</span></div>' : '');
+      const hm = s.hm && typeof s.hm === 'object' ? s.hm : null, ok = r => Array.isArray(r) && typeof r[0] === 'string' && Number(r[2]) > 0;
+      if (hm && ['don', 'ses', 'cells', 'city'].some(k => ok(hm[k]))) {
+        const who = r => nameHtml(r[0]) + (r[1] ? ' · ' + esc(cName(r[1])) : '');
+        h += T('<div class="hm"><h4>Достойны упоминания</h4>') +
+          (ok(hm.don) && TIERS[hm.don[2]] ? T('<div class="rw"><span>Самый большой донат</span><span>') + who(hm.don) + ' · <b style="color:' + TIERS[hm.don[2]].col + '">' + TIERS[hm.don[2]].n + '</b></span></div>' : '') +
+          (ok(hm.ses) ? T('<div class="rw"><span>Самый долгий сеанс</span><span>') + who(hm.ses) + ' · <b>' + hdur(Number(hm.ses[2])) + '</b></span></div>' : '') +
+          (ok(hm.cells) ? T('<div class="rw"><span>Больше всех закрасил</span><span>') + who(hm.cells) + ' · <b>' + fmt(Number(hm.cells[2])) + '</b></span></div>' : '') +
+          (ok(hm.city) ? T('<div class="rw"><span>Решающие удары по городам</span><span>') + who(hm.city) + ' · <b>' + fmt(Number(hm.city[2])) + '</b></span></div>' : '') + '</div>';
+      }
+      h += T('<div class="rw"><span>Игроков в сезоне</span><b>') + s.pl.length + '</b></div>' + (s.pl.length ? '<button type="button" class="btn" data-x="cer" data-n="' + s.n + '">' + esc(T('Смотреть церемонию')) + '</button>' : '') + '</div>';
+    }
+    return h;
+  }
+  // длительность для зала славы: «2 ч 15 мин»
+  const hdur = ms => { const m = Math.max(1, Math.round(ms / 60000)); return m >= 60 ? Math.floor(m / 60) + T(' ч') + (m % 60 ? ' ' + (m % 60) + T(' мин') : '') : m + T(' мин'); };
+  function supTab() {
+    const now = Date.now(), act = [...sups.entries()].filter(([, s]) => s.until > now).sort((a, b) => b[1].tier - a[1].tier || a[1].since - b[1].since);
+    let h = act.length ? T('<table><thead><tr><th>Игрок</th><th>Уровень</th><th class="n">До</th></tr></thead><tbody>') + act.map(([pid, s]) => '<tr' + (pid === myPid ? ' class="mine"' : '') + '><td>' + nameHtml(s.u) + '</td><td>' + TIERS[s.tier].n + '</td><td class="n">' + dmy(s.until) + '</td></tr>').join('') + '</tbody></table>'
+      : T('<p class="mute" style="margin:0">Пока никто не поддержал игру. Первые поддержавшие попадут сюда и в титры таймлапса.</p>');
+    return h + T('<button type="button" class="btn gold" data-open="sup">Как поддержать игру</button>');
+  }
+  // ---------- донат: витрина с ценами (оплата появится на своём сайте) ----------
+  const COIN_PACKS = [[300, '1 €'], [1000, '3 €', T('выгоднее на 10%')], [2500, '6 €', T('выгоднее на 28%')]];
+  // предметы за деньги — наборами, по цене жетонов: 300 жетонов = 1 €
+  const MONEY_ITEMS = { bomb: [5, '1 €'], ration: [5, '0,70 €'], march: [3, '0,50 €'], shield: [3, '0,80 €'] };
+  const SOON = T('<small>скоро</small>');
+  function supView() {
+    const s = sups.get(myPid), pt = paidTier();
+    let h = T('<p class="donlead">Донат помогает игре жить. Оплата пока не подключена: здесь витрина с ценами, кнопки заработают, когда игра переедет на свой сайт.</p>');
+    h += T('<div class="box"><h3>Жетоны</h3><p class="mute" style="margin:0 0 4px;font-size:13px">Жетоны тратятся в лавке обоза на бомбы, сухпайки, марш-броски и щиты.</p>') +
+      COIN_PACKS.map(([n, pr, note]) => '<div class="item">' + ICON.coins + '<div><b>' + fmt(n) + T(' жетонов</b>') + (note ? '<span class="mute">' + note + '</span>' : '') + '</div><button type="button" class="btn money" disabled>' + eur(pr) + SOON + '</button></div>').join('') + '</div>';
+    h += T('<div class="box"><h3>Предметы</h3><p class="mute" style="margin:0 0 4px;font-size:13px">Попадают сразу в ранец. Применять можно с тем же дневным лимитом.</p>') +
+      ITEM_KEYS.map(k => '<div class="item">' + ICON[k] + '<div><b>' + esc(ITEMS[k].n) + ' × ' + MONEY_ITEMS[k][0] + '</b><span>' + esc(ITEMS[k].d) + '</span></div><button type="button" class="btn money" disabled>' + eur(MONEY_ITEMS[k][1]) + SOON + '</button></div>').join('') + '</div>';
+    h += T('<div class="box"><h3>Статус поддержки</h3><p class="mute" style="margin:0 0 4px;font-size:13px">На 30 дней. Это оформление: на энергию и силу команды статус не влияет.</p>');
+    for (let k = 1; k <= 3; k++) {
+      const Tv = TIERS[k];
+      h += '<div class="tiercard" style="--rc:' + Tv.col + '"><b class="tn">' + STAR + ' ' + Tv.n + '</b><button type="button" class="btn money" disabled>' + eur(Tv.price) + SOON + T('</button><ul><li>Звезда и ') + [T('синее'), T('зелёное'), T('золотое')][k - 1] + T(' имя в рейтинге</li><li>Золотая вспышка у твоих закрасок</li><li>Имя в титрах таймлапса</li></ul></div>');
+    }
+    h += '</div>';
+    if (pt) h += '<div class="box" style="border-color:' + TIERS[pt].col + '"><h3 style="color:' + TIERS[pt].col + '">' + STAR + T(' Ты — ') + TIERS[pt].n + T('</h3><p class="mute" style="margin:0">Статус действует до ') + dmy(s.until) + T('. Спасибо!</p></div>');
+    if (LIVE && amOwner) {
+      const list = [...players.entries()];
+      h += T('<div class="box"><h3>Выдать статус вручную</h3><p class="mute" style="margin:0 0 8px;font-size:13px">Видно только тебе как владельцу. Оформление на 30 дней.</p>') +
+        (list.length ? T('<label class="mute" style="font-size:13px;display:flex;flex-direction:column;gap:4px">Игрок<select id="gpl">') + list.map(([pid, p]) => '<option value="' + esc(pid) + '">' + esc(publicName(p.u)) + ' — ' + esc(cName(p.c)) + (pid === myPid ? T(' (ты)') : '') + '</option>').join('') + '</select></label>' +
+        T('<label class="mute" style="font-size:13px;display:flex;flex-direction:column;gap:4px;margin-top:8px">Уровень<select id="gtier"><option value="1">Сторонник</option><option value="2">Знаменосец</option><option value="3">Генерал</option></select></label>') +
+        T('<div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap"><button type="button" class="btn gold" data-x="grant">Выдать на 30 дней</button><button type="button" class="btn" data-x="revoke">Снять статус</button></div>')
+        : T('<p class="mute" style="margin:0">В этом сезоне ещё нет игроков.</p>')) + '</div>';
+    }
+    return h;
+  }
+  async function grantSup(remove) {
+    if(!LIVE||!amOwner||!canWrite)return;
+    const pid = $('#gpl') && $('#gpl').value, p = pid && players.get(pid); if (!p) return;
+    const ref = db.collection('supportersV2').doc(pid);
+    try {
+      if (remove) { await ref.delete(); toast(T('Статус снят')); }
+      else { const tier = Number($('#gtier').value) || 1; await ref.set({ u: p.u, tier, since: Date.now(), until: Date.now() + 30 * 864e5 }); toast(T('Статус «') + TIERS[tier].n + T('» выдан на 30 дней')); }
+    } catch (e) { toast(T('Не удалось: менять статусы может только владелец карты'), true); }
+  }
+  function credits() {
+    const act = [...sups.values()].filter(s => season && s.until > season.start).sort((a, b) => b.tier - a.tier);
+    return act.map(s => nameHtml(s.u)).join(' · ');
+  }
+  // ---------- звания за игру: опыт вместо доната ----------
+  // Опыт даётся за полезные действия, а не за клики; за закраски есть дневной лимит.
+  // Звание считается по опыту за последние 30 дней: бросил играть — звание постепенно уходит, как и платный статус через 30 дней.
+  const XP_CAP = 200, XP_LOGIN = 20, XP_INV = 100, RANK = [0, 600, 2000, 4500];
+  const xps = new Map(); // id игрока → { день: опыт }
+  const xp30=days=>recentXp({xpDays:days},Date.now());
+  const rankOf = x => (x >= RANK[3] ? 3 : x >= RANK[2] ? 2 : x >= RANK[1] ? 1 : 0);
+  const myXp = () => xp30(st && st.xpDays);
+  const earnedOfU = u => (u && u === uid ? rankOf(myXp()) : rankOf(xp30(xps.get(u))));
+  const tierOfU = u => Math.max(supOfU(u), earnedOfU(u));
+  // звания за игру: что даёт каждое — отдельной карточкой своего цвета
+  const RANK_PERKS = [null,
+    [T('Звезда и синее имя в рейтинге — тебя замечают союзники')],
+    [T('+5 к запасу энергии'), T('Заряд восстанавливается в 1,25 раза быстрее'), T('Зелёное имя в рейтинге')],
+    [T('+10 к запасу энергии'), T('Заряд восстанавливается в 1,5 раза быстрее'), T('+1 бомба каждый день'), T('Метки союзникам: «Атака сюда» и «Защита сюда»'), T('Золотое имя в рейтинге')]];
+  function rankBox() {
+    const x = myXp(), r = rankOf(x), next = r < 3 ? RANK[r + 1] : 0, pct = next ? Math.min(100, Math.round((x - RANK[r]) / (next - RANK[r]) * 100)) : 100, g = st.xpDay === today() ? st.xpG || 0 : 0;
+    let h = '<div class="box rkhead"' + (r ? ' style="--rc:' + TIERS[r].col + '"' : '') + T('><h3>Твоё звание</h3><p class="rknow">') + (r ? STAR + ' ' + TIERS[r].n : T('Новобранец')) + '</p>' +
+      T('<div class="xpbar" role="img" aria-label="Прогресс звания"><i style="width:') + pct + '%"></i></div>' +
+      '<p style="margin:6px 0 0">' + fmt(x) + T(' опыта за 30 дней') + (next ? T(' · до «') + TIERS[r + 1].n + T('» ещё ') + fmt(next - x) : T(' · высшее звание')) + '</p></div>';
+    h += T('<div class="box"><h3>Звания</h3><p class="mute" style="margin:0 0 4px;font-size:13px">Звание считается по опыту за последние 30 дней. Перестал играть — опыт уходит, и звание вместе с ним.</p>');
+    for (let k = 1; k <= 3; k++) {
+      const Tv = TIERS[k], got = r >= k, cur = r === k;
+      h += '<div class="rk' + (got ? ' got' : '') + (cur ? ' cur' : '') + '" style="--rc:' + Tv.col + '"><div class="rh"><b>' + STAR + ' ' + Tv.n + '</b><span class="need">' + (cur ? T('твоё звание') : got ? TICK + T(' получено') : T('от ') + fmt(RANK[k]) + T(' опыта')) + '</span></div>' +
+        '<ul>' + RANK_PERKS[k].map(t => '<li>' + t + '</li>').join('') + '</ul></div>';
+    }
+    h += T('</div><div class="box"><h3>Как получить опыт</h3>') +
+      T('<div class="rw"><span>Удар по чужой земле</span><b>+2</b></div><div class="rw"><span>Удар по захваченной родине</span><b>+3</b></div>') +
+      T('<div class="rw"><span>Зайти в игру за день</span><b>+') + XP_LOGIN + T('</b></div><div class="rw"><span>Друг взял 5 разных клеток</span><b>+') + XP_INV + '</b></div>' +
+      T('<div class="rw"><span>Твоя страна в тройке сезона</span><b>до +150</b></div><div class="rw"><span>Ты в тройке игроков сезона</span><b>+100</b></div>') +
+      T('<div class="rw"><span>Сегодня за закраски</span><b>') + g + ' / ' + XP_CAP + '</b></div>' +
+      T('<p class="mute" style="margin:8px 0 0;font-size:13px">За одну и ту же клетку опыт даётся раз в минуту.</p>') +
+      T('<p class="mute" style="margin:4px 0 0;font-size:13px">Очко рейтинга за её захват — раз в 5 минут.</p></div>');
+    return h;
+  }
+  // ---------- метки союзникам ----------
+  // ---------- обоз: жетоны, ящики, задания дня, ордена, послужной список ----------
+  // Кошелёк и прогресс — личный документ игрока (data/users/<id>/bag), общий для всех его устройств; в локальной игре — в браузере.
+  // Предметы, которые меняют общую карту (бомба, сухпаёк, марш-бросок, щит), уходят событием в журнал сезона:
+  // у всех игроков их действие считается одинаково, а дневной лимит на них проверяет сам журнал.
+  const ITEMS = {
+    bomb: { n: T('Бомба'), d: T('закрасить 3×3 у своей границы'), price: 60, day: 3 },
+    ration: { n: T('Сухпаёк'), d: T('+10 энергии сразу, до полного запаса'), price: 40, day: 3 },
+    march: { n: T('Марш-бросок'), d: T('час заряды в 1,5 раза быстрее (вместе с бонусами — не больше ×2)'), price: 50, day: 2 },
+    shield: { n: T('Щит'), d: T('клетки 3×3 твоей страны на 10 минут крепче на 1 удар'), price: 80, day: 3 }
+  };
+  const ITEM_KEYS = ['bomb', 'ration', 'march', 'shield'];
+  const SHIELD_MS = 600000, MARCH_MS = 3600000, COIN_LOGIN = 10, CELL_COIN_CAP = 60, BUY_DAY = 3, CAP_COIN = 50;
+  const CHESTS = { s: { n: T('Сезонная посылка'), col: '#A9342B', how: T('за участие в сезоне') }, c: { n: T('Обычный ящик'), col: '#7C6A3E', how: T('каждый день за вход') }, r: { n: T('Редкий ящик'), col: '#2457A6', how: T('за все три задания дня') }, g: { n: T('Генеральский ящик'), col: '#8A5A00', how: T('за каждые 7 дней подряд и места в тройке сезона') } };
+  const QPOOL = [['paint', 40, 25], ['foe', 20, 30], ['retake', 5, 30], ['hits', 10, 25], ['big', 10, 35], ['capz', 3, 40], ['city', 1, 40], ['bomb', 1, 20], ['pocket', 1, 40]];
+  const cellsW = n => n + ' ' + plural(n, T('клетку'), T('клетки'), T('клеток'));
+  const qText = (k, n) => ({ paint: T('Закрась ') + cellsW(n), foe: T('Захвати ') + cellsW(n) + T(' у других стран'), retake: T('Отбей ') + cellsW(n) + T(' своей страны'), hits: T('Нанеси ') + n + ' ' + plural(n, T('удар'), T('удара'), T('ударов')) + T(' по крепким клеткам'), big: T('Захвати ') + cellsW(n) + T(' у страны крупнее твоей'), capz: T('Закрась ') + cellsW(n) + T(' в зоне чужой столицы'), city: T('Возьми город'), bomb: T('Взорви бомбу'), pocket: T('Закрой котёл') }[k] || k);
+  const ORDERS = [
+    ['storm', T('Штурмовик'), T('клеток закрашено всего'), b => b.tot.p, [100, 1000, 10000]],
+    ['capital', T('Взятие столицы'), T('столиц взято'), b => b.tot.cap, [1, 5, 20]],
+    ['blitz', T('Ударник'), T('клеток за один день'), b => b.tot.best, [50, 150, 400]],
+    ['loyal', T('Верность'), T('дней подряд в игре'), b => b.tot.sm, [3, 7, 30]],
+    ['guard', T('Оборона'), T('своих клеток отбито'), b => b.tot.r, [20, 200, 1000]],
+    ['sapper', T('Подрывник'), T('бомб взорвано'), b => b.tot.b, [1, 10, 50]],
+    ['duty', T('Исполнительность'), T('заданий дня выполнено'), b => b.tot.q, [5, 30, 150]],
+    ['recruit', T('Вербовщик'), T('друзей пришло по зову'), b => b.tot.inv, [1, 3, 10]],
+    ['vet', T('Ветеран'), T('сезонов сыграно'), b => (b.szl || []).length, [2, 5, 10]],
+    ['chest', T('Интендант'), T('ящиков вскрыто'), b => b.tot.ch, [5, 30, 100]]
+  ];
+  const ORD_COIN = [20, 50, 150], ORD_LV = [T('бронза'), T('серебро'), T('золото')], ORD_COL = ['#9A6A3A', '#7F8A93', '#B8911C'];
+  const COIN = '<svg class="coin" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.6"/><path d="M8 4.4l1.1 2.3 2.5.3-1.8 1.7.5 2.5L8 10l-2.3 1.2.5-2.5-1.8-1.7 2.5-.3z"/></svg>';
+  const ICON = {
+    bomb: '<svg viewBox="0 0 24 24"><circle cx="10" cy="14" r="7" fill="currentColor" stroke="none"/><path d="M14.5 9.5l2.5-2.5"/><path d="M18.5 2.5v2M21.5 5.5h-2M20.6 3.4l-1.3 1.3"/></svg>',
+    ration: '<svg viewBox="0 0 24 24"><rect x="4" y="7" width="16" height="12" rx="2"/><path d="M4 11h16M9 7V5h6v2"/></svg>',
+    march: '<svg viewBox="0 0 24 24"><path d="M4 7l5 5-5 5M11 7l5 5-5 5M18 7v10"/></svg>',
+    shield: '<svg viewBox="0 0 24 24"><path d="M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6z"/><path d="M9 12l2 2 4-4"/></svg>',
+    coins: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 7.5l1.3 2.8 3 .4-2.2 2 .6 3-2.7-1.5-2.7 1.5.6-3-2.2-2 3-.4z"/></svg>'
+  };
+  let B = null, bagReady = false, bagDirtyF = false, bagBusy = false, bagRemoteT = 0, bagTab = 'q', shieldArmed = false;
+  const shields = new Map(); // клетка → [страна, до какого времени сезона]
+  const shieldHP = i => { const s = shields.get(i); return s && s[0] === own[i] && seasonT() < s[1] ? 1 : 0; };
+  function newBag() {
+    return { v: 1, t: 0, coins: 0, it: { bomb: 0, ration: 0, march: 0, shield: 0 }, ch: { c: 0, r: 0, g: 0, s: 0 }, dd: '', q: [], qr: 0, qChest: 0, rd: '', h: {},
+      tot: { p: 0, r: 0, f: 0, hits: 0, cap: 0, b: 0, q: 0, best: 0, sm: 0, ch: 0, inv: 0 }, ord: {}, cc: { d: '', n: 0, a: 0 }, invS: '', buy: { d: '', n: {} }, szn: [], szl: [], caps: [], skd: '', inv0: 0, march: 0, snap: null, cer: [], sord: [], rw: {} };
+  }
+  // старые сохранения дополняем недостающими полями
+  function fixBag(o) {
+    const b = newBag(); if (!o || typeof o !== 'object') return b;
+    for (const k in b) if (o[k] !== undefined && typeof o[k] === typeof b[k]) b[k] = o[k];
+    for (const k of ITEM_KEYS) b.it[k] = Math.max(0, Math.floor(Number(b.it[k]) || 0));
+    for (const k in CHESTS) b.ch[k] = Math.max(0, Math.floor(Number(b.ch[k]) || 0));
+    b.tot = Object.assign(newBag().tot, b.tot); b.coins = Math.max(0, Math.floor(Number(b.coins) || 0));
+    if (!Array.isArray(b.q)) b.q = [];
+    return b;
+  }
+  const bagKey = () => 'pixwar-bag' + (LIVE && uid ? ':' + uid : '');
+  function bagLocal() { let o = null; try { o = JSON.parse(localStorage.getItem(bagKey()) || 'null'); } catch (e) { o = null; } return fixBag(o); }
+  function bagSaveLocal() { try { localStorage.setItem(bagKey(), JSON.stringify(B)); } catch (e) { /* */ } }
+  const bagDoc = () => db.collection('data/users/' + uid).doc('bag');
+  // загрузка: свежее из устройства и из базы побеждает по времени изменения
+  function bagInit() {
+    B = bagLocal(); bagReady = !LIVE || !uid || !db;
+    if (bagReady) { bagStart(); return; }
+    let done = false; const fin = () => { if (done) return; done = true; bagReady = true; bagStart(); };
+    setTimeout(fin, 6000);
+    try {
+      bagDoc().get().then(s => {
+        const d = s.exists ? s.data() : null;
+        if (d && typeof d.b === 'string') { let o = null; try { o = JSON.parse(d.b); } catch (e) { o = null; } if (o && (Number(o.t) || 0) > (B.t || 0)) { B = fixBag(o); bagSaveLocal(); } bagRemoteT = Number(d.t) || 0; }
+        if (!d && B.t) bagDirtyF = true;
+        fin();
+      }, fin);
+    } catch (e) { fin(); }
+  }
+  function bagStart() { bagDay(); ordTick(true); seasonRewards(); renderBagBadge(); setTimeout(() => { if (!liveLoading) cerCheck(); }, 1500); }
+  function bagTouch() { if (!B) return; B.t = Date.now(); bagDirtyF = true; bagSaveLocal(); renderBagBadge(); if (panel === 'bag') renderPanel(); }
+  function bagFlush() {
+    if (!LIVE || !uid || !db || !bagReady || !bagDirtyF || bagBusy || !canWrite) return;
+    bagDirtyF = false; bagBusy = true;
+    let ref; try { ref = bagDoc(); } catch (e) { bagBusy = false; return; }
+    ref.set({ t: B.t, b: JSON.stringify(B) }).then(() => { wroteOk = true; bagRemoteT = B.t; }, () => { bagDirtyF = true; }).then(() => { bagBusy = false; });
+  }
+  const hist = d => { const h = B.h[d] || (B.h[d] = [0, 0, 0, 0, 0]); return h; };
+  function earn(n, why) { if (!n) return; B.coins += n; hist(today())[4] += n; if (why) toast('+' + n + ' ' + plural(n, T('жетон'), T('жетона'), T('жетонов')) + ' · ' + why, false, 2600); }
+  // случайность заданий своя у каждого игрока и дня, но одинаковая на всех его устройствах
+  function seeded(str) { let h = 2166136261; for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); } return () => { h = Math.imul(h ^ (h >>> 15), 2246822507) ^ Math.imul(h ^ (h >>> 13), 3266489909); return ((h ^= h >>> 16) >>> 0) / 4294967296; }; }
+  function genQuests(d) {
+    const r = seeded(d + ':' + (uid || devId)), pool = QPOOL.slice(1), out = [QPOOL[0]];
+    while (out.length < 3) { const k = (r() * pool.length) | 0; out.push(pool.splice(k, 1)[0]); }
+    return out.map(([k, n, c]) => ({ k, n, c, p: 0, done: 0 }));
+  }
+  // новый день (по UTC, как и серия входов): жетоны за вход, ящик дня, свежие задания
+  function bagDay() {
+    if (!B || !bagReady) return;
+    const d = today();
+    if (B.dd !== d) {
+      B.dd = d; B.q = genQuests(d); B.qr = 0; B.qChest = 0;
+      B.ch.c++; earn(COIN_LOGIN); B.cc = { d, n: 0, a: 0 };
+      const keep = dayUTC(Date.now() - 40 * KDAY); for (const k in B.h) if (k < keep) delete B.h[k];
+      bagTouch();
+    }
+    const sd = st && st.streak ? st.streak.days || 0 : 0;
+    if (sd > B.tot.sm) { B.tot.sm = sd; bagTouch(); }
+    if (sd >= 7 && sd % 7 === 0 && B.skd !== d) { B.skd = d; B.ch.g++; stamp(T('Генеральский ящик'), sd + T(' дней подряд')); bagTouch(); }
+    const inv = st ? st.invites || 0 : 0;
+    if (LIVE && inv > (B.inv0 || 0) && B.invS === seasonTag()) { B.tot.inv += inv - B.inv0; B.inv0 = inv; bagTouch(); }
+    else if (LIVE && B.invS !== seasonTag()) { B.invS = seasonTag(); B.inv0 = inv; bagTouch(); }
+  }
+  const seasonTag = () => (LIVE ? 'v2:' + (season ? season.n : 0) : 'demo:' + (st && st.season ? st.season.start : 0));
+  function qAdd(kind, n) {
+    if (!B || !n || n < 0) return;
+    for (const q of B.q) {
+      if (q.k !== kind || q.done) continue;
+      q.p = Math.min(q.n, q.p + n);
+      if (q.p >= q.n) { q.done = 1; B.tot.q++; earn(q.c); stamp(T('Задание выполнено'), qText(q.k, q.n) + ' · +' + q.c); }
+    }
+    if (B.q.length && B.q.every(q => q.done) && !B.qChest) { B.qChest = 1; B.ch.r++; setTimeout(() => stamp(T('Все задания дня'), T('редкий ящик ждёт в обозе')), 2900); }
+  }
+  // сыгранный ход: история дня, итоги, задания, жетоны за захваты
+  function onMyMove(op, c, res, ownerBefore) {
+    if (!B || !bagReady || !res || !res.list) return;
+    const h = hist(today()), taken = res.taken || [], hits = res.hits || [];
+    let ret = 0, foe = 0, capz = 0, city = 0, big = 0;
+    const bigFoe = ownerBefore && land(ownerBefore) && ownerBefore !== c && cellsOf[ownerBefore] && cellsOf[ownerBefore].length > cellsOf[c].length;
+    for (const i of taken) {
+      if (orig[i] === c) ret++; else { foe++; if (bigFoe) big++; }
+      const z = capZone.get(i); if (z && z.ci !== c) capz++;
+      if ((cityHP.get(i) || 0) >= HP_CITY) city++;
+    }
+    h[0] += taken.length; h[1] += ret; h[2] += hits.length;
+    B.tot.p += taken.length; B.tot.r += ret; B.tot.f += foe; B.tot.hits += hits.length;
+    if (h[0] > B.tot.best) B.tot.best = h[0];
+    if (op === 'area') { B.tot.b++; qAdd('bomb', 1); }
+    qAdd('paint', taken.length); qAdd('foe', foe); qAdd('retake', ret); qAdd('hits', hits.length); qAdd('capz', capz); qAdd('city', city); qAdd('big', big);
+    if (res.pocket && res.pocket.length) qAdd('pocket', 1);
+    // 1 жетон за каждые 5 взятых клеток, не больше 60 в день
+    if (B.cc.d !== today()) B.cc = { d: today(), n: 0, a: 0 };
+    B.cc.a += taken.length;
+    while (B.cc.a >= 5 && B.cc.n < CELL_COIN_CAP) { B.cc.a -= 5; B.cc.n++; earn(1); }
+    if (B.cc.n >= CELL_COIN_CAP) B.cc.a = 0;
+    const tag = seasonTag(); if (taken.length && !B.szl.includes(tag)) { B.szl.push(tag); if (B.szl.length > 60) B.szl.shift(); }
+    ordTick(false); bagTouch();
+  }
+  // ты нанёс последний удар по столице
+  function onMyCapital(p) {
+    if (!B || !bagReady) return;
+    const key = seasonTag() + ':' + p.ci; if (B.caps.includes(key)) return;
+    B.caps.push(key); if (B.caps.length > 300) B.caps.shift();
+    B.tot.cap++; hist(today())[3]++; earn(CAP_COIN, T('взята столица')); ordTick(false); bagTouch();
+  }
+  // итоги прошлых сезонов: личная тройка — жетоны и генеральский ящик, страна в тройке — ещё жетоны
+  function seasonRewards(extra) {
+    if (!LIVE || !B || !bagReady || !uid) return;
+    if (!Array.isArray(B.sord)) B.sord = []; if (!B.rw || typeof B.rw !== 'object' || Array.isArray(B.rw)) B.rw = {};
+    let ch = false;
+    for (const h of [...hall.values(), extra]) {
+      if (!h || !(h.n >= 1)) continue;
+      const key = 'v2:' + h.n; if (B.szn.includes(key) || !Array.isArray(h.pl) || (h.v1 && h.early)) continue;
+      const k = h.pl.findIndex(r => Array.isArray(r) && r[0] === uid); if (k < 0) continue;
+      B.szn.push(key); ch = true;
+      const row = h.pl[k], cp = Array.isArray(h.top) ? h.top.findIndex(r => Array.isArray(r) && r[0] === row[1]) : -1;
+      const won = NOMS.map(x => x[0]).filter(x => h.aw && Array.isArray(h.aw[x]) && h.aw[x][0] === row[1] && Number(h.aw[x][1]) > 0);
+      const coins = ([200, 120, 80][k] || 0) + ([100, 60, 30][cp] || 0), g = (k < 3 ? 1 : 0) + won.length;
+      B.ch.s = (B.ch.s || 0) + 1; B.ch.g += g;
+      B.sord.push([h.n, 'p']); for (const w of won) B.sord.push([h.n, w]);
+      if (coins) { B.coins += coins; hist(today())[4] += coins; }
+      B.rw[key] = { coins, s: 1, g, ord: ['p', ...won], place: k + 1 };
+      if (!B.szl.includes(key)) B.szl.push(key);
+      // церемония покажет награды сама; если её уже не будет — короткий штамп
+      if (!cerWanted(h)) stamp(T('Итоги сезона ') + h.n, (coins ? '+' + coins + T(' жетонов · ') : '') + T('сезонная посылка'));
+    }
+    if (ch) { ordTick(false); bagTouch(); }
+  }
+  function ordTick(quiet) {
+    if (!B) return;
+    for (const [k, nm, , f] of ORDERS) {
+      const v = f(B) || 0, lv = ORDERS.find(o => o[0] === k)[4].filter(x => v >= x).length, was = B.ord[k] || 0;
+      if (lv <= was) continue;
+      for (let l = was; l < lv; l++) { B.coins += ORD_COIN[l]; hist(today())[4] += ORD_COIN[l]; }
+      B.ord[k] = lv;
+      if (!quiet) setTimeout(() => stamp(T('Орден «') + nm + T('»'), ORD_LV[lv - 1] + ' · +' + ORD_COIN[lv - 1] + T(' жетонов')), 600);
+    }
+  }
+  // ---------- ящики ----------
+  const pick = a => a[(Math.random() * a.length) | 0];
+  function rollChest(k) {
+    const out = { coins: 0, it: {} }, add = (i, n) => { out.it[i] = (out.it[i] || 0) + n; };
+    if (k === 'c') { const r = Math.random(); if (r < 0.5) out.coins = 15 + ((Math.random() * 16) | 0); else if (r < 0.65) add('bomb', 1); else if (r < 0.85) add('ration', 1); else add('march', 1); }
+    else if (k === 'r') { out.coins = 30 + ((Math.random() * 31) | 0); add(pick(ITEM_KEYS), 1); add(pick(ITEM_KEYS), 1); }
+    else if (k === 's') { out.coins = 80 + ((Math.random() * 41) | 0); add('bomb', 2); add('shield', 1); add(pick(ITEM_KEYS), 1); }
+    else { out.coins = 100; add('bomb', 3); add('shield', 2); add('march', 1); }
+    return out;
+  }
+  function openChest(k) {
+    if (!B || !CHESTS[k] || B.ch[k] < 1) return;
+    B.ch[k]--; B.tot.ch++;
+    const got = rollChest(k);
+    B.coins += got.coins; hist(today())[4] += got.coins;
+    for (const i in got.it) B.it[i] += got.it[i];
+    ordTick(false); bagTouch(); showChest(k, got);
+  }
+  // ---------- вскрытие ящика в духе Clash Royale ----------
+  // Ящик падает, по нажатию трясётся и взрывается светом; награды вылетают по одной — каждая по нажатию; в конце сводка.
+  // Награды уже лежат в обозе до анимации: закрыть можно в любой момент, ничего не пропадёт.
+  let sndOn = true; try { sndOn = localStorage.getItem('pixwar-sound') !== '0'; } catch (e) { /* */ }
+  let AC = null;
+  function ac() { if (!sndOn) return null; try { AC = AC || new (window.AudioContext || window.webkitAudioContext)(); if (AC.state === 'suspended') AC.resume(); return AC; } catch (e) { return null; } }
+  function tone(f, d, o = {}) {
+    const a = ac(); if (!a) return; const t = a.currentTime + (o.at || 0), osc = a.createOscillator(), v = a.createGain();
+    osc.type = o.type || 'sine'; osc.frequency.setValueAtTime(f, t); if (o.f2) osc.frequency.exponentialRampToValueAtTime(o.f2, t + d);
+    v.gain.setValueAtTime(0.0001, t); v.gain.exponentialRampToValueAtTime(o.g || 0.2, t + (o.att || 0.005)); v.gain.exponentialRampToValueAtTime(0.0001, t + d);
+    osc.connect(v).connect(a.destination); osc.start(t); osc.stop(t + d + 0.05);
+  }
+  let NOISE = null;
+  function noise(d, o = {}) {
+    const a = ac(); if (!a) return; const t = a.currentTime + (o.at || 0);
+    if (!NOISE) { NOISE = a.createBuffer(1, a.sampleRate * 2, a.sampleRate); const ch = NOISE.getChannelData(0); for (let i = 0; i < ch.length; i++) ch[i] = Math.random() * 2 - 1; }
+    const src = a.createBufferSource(); src.buffer = NOISE; const lp = a.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.setValueAtTime(o.lp || 2000, t); if (o.f2) lp.frequency.exponentialRampToValueAtTime(o.f2, t + d);
+    const hp = a.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = o.hp || 20;
+    const v = a.createGain(); v.gain.setValueAtTime(0.0001, t); v.gain.exponentialRampToValueAtTime(o.g || 0.2, t + (o.att || 0.01)); v.gain.exponentialRampToValueAtTime(0.0001, t + d);
+    src.connect(lp).connect(hp).connect(v).connect(a.destination); src.start(t); src.stop(t + d + 0.05);
+  }
+  // звуки «посылки из штаба»: дерево, сургуч, бумага, штамп и короткий горн
+  const SFX = {
+    drop() { noise(0.25, { g: 0.06, lp: 2500, f2: 500, att: 0.2 }); tone(120, 0.32, { f2: 48, g: 0.6, at: 0.3 }); noise(0.16, { g: 0.32, lp: 900, hp: 120, at: 0.3 }); noise(0.05, { g: 0.12, lp: 2200, hp: 700, at: 0.42 }); noise(0.05, { g: 0.08, lp: 2200, hp: 700, at: 0.5 }); },
+    wobble() { noise(0.05, { g: 0.07, lp: 1600, hp: 500 }); tone(150, 0.08, { type: 'triangle', g: 0.04 }); },
+    rattle(q) { noise(0.045, { g: 0.13, lp: 1900 + q * 120, hp: 600 }); tone(140 + q * 12, 0.06, { type: 'triangle', g: 0.07 }); },
+    burst() { noise(0.03, { g: 0.3, lp: 9000, hp: 3000 }); noise(0.06, { g: 0.2, lp: 7000, hp: 2500, at: 0.04 }); tone(90, 0.45, { f2: 40, g: 0.5, at: 0.02 }); tone(70, 0.5, { type: 'sawtooth', f2: 45, g: 0.03, at: 0.05 }); noise(0.5, { g: 0.12, lp: 4000, f2: 800, hp: 900, at: 0.1, att: 0.08 }); },
+    card(q) { noise(0.26, { g: 0.1, lp: 5500, f2: 1200, hp: 1200, att: 0.1 }); noise(0.12, { g: 0.05, lp: 3000, hp: 800, at: 0.14 }); },
+    stamp() { tone(130, 0.12, { f2: 60, g: 0.45 }); noise(0.07, { g: 0.22, lp: 1200, hp: 150 }); noise(0.03, { g: 0.08, lp: 6000, hp: 2500, at: 0.01 }); },
+    // барабанная дробь перед объявлением: удары всё чаще, в конце тарелка
+    roll() { let t = 0; for (let k = 0; k < 20; k++) { noise(0.06, { g: 0.05 + k * 0.006, lp: 1100, hp: 140, at: t }); tone(110, 0.05, { f2: 70, g: 0.05 + k * 0.004, at: t }); t += Math.max(0.03, 0.07 - k * 0.0025); } noise(0.7, { g: 0.12, lp: 9000, hp: 3500, at: t + 0.02 }); },
+    pop() { noise(0.09, { g: 0.22, lp: 3200, hp: 250 }); tone(220, 0.16, { f2: 70, g: 0.16 }); for (let k = 0; k < 6; k++) noise(0.02, { g: 0.05, lp: 8000, hp: 3000, at: 0.18 + k * 0.05 + Math.random() * 0.04 }); },
+    tick(q) { noise(0.025, { g: 0.05, lp: 7000, hp: 3500 }); tone(2200 + (q % 4) * 120, 0.02, { type: 'triangle', g: 0.012 }); },
+    // горн: «соль — до — ми — соль … до»
+    fanfare() { [[392, 0, 0.14], [523, 0.15, 0.14], [659, 0.3, 0.14], [784, 0.45, 0.34], [659, 0.82, 0.12], [784, 0.96, 0.55]].forEach(([f, t, d]) => { tone(f, d, { type: 'triangle', g: 0.13, at: t, att: 0.015 }); tone(f * 2, d, { type: 'sine', g: 0.025, at: t, att: 0.015 }); }); }
+  };
+  const SND_ON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/></svg>', SND_OFF = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M17 9.5l5 5M22 9.5l-5 5"/></svg>';
+  // ящик нарисован чернилами по бумаге: доски, ремни цвета ящика, штриховка в тени, сургучная печать
+  const crateSvg = no => '<svg class="crate2" viewBox="0 0 200 172" aria-hidden="true"><defs><pattern id="crh" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><path d="M0 0v5" stroke="#1D2224" stroke-width="1.1"/></pattern></defs>' +
+    '<ellipse class="sh" cx="100" cy="162" rx="84" ry="7"/>' +
+    '<g class="body"><rect class="bx" x="18" y="66" width="164" height="90" rx="2"/><rect class="hz" x="160" y="68" width="20" height="86"/><path class="pl" d="M18 96h164M18 126h164"/><path class="gr" d="M28 80q16-3 30 0M70 111q18 3 40 0M30 141q14-3 26 0M118 82q14 3 22 0M116 141q16 3 30 0"/>' +
+    '<rect class="band" x="40" y="66" width="18" height="90"/><rect class="band" x="140" y="66" width="18" height="90"/><g class="rv"><circle cx="49" cy="74" r="2"/><circle cx="49" cy="148" r="2"/><circle cx="149" cy="74" r="2"/><circle cx="149" cy="148" r="2"/></g>' +
+    '<text class="st" x="99" y="119" text-anchor="middle">' + esc(T('ОБОЗ')) + '</text><text class="no" x="99" y="141" text-anchor="middle">№ ' + no + '</text></g>' +
+    '<g class="lid"><rect class="bx" x="10" y="40" width="180" height="28" rx="2"/><rect class="hz" x="168" y="42" width="20" height="24"/><path class="pl" d="M10 54h180"/><rect class="band" x="38" y="40" width="18" height="28"/><rect class="band" x="144" y="40" width="18" height="28"/></g>' +
+    '<g class="seal"><path d="M100 51c6 0 9 2 11.5 5 3.5 1 6 4.5 5.5 9 1.5 3.5 0 8-3.5 10-1.5 4-6 6-10 5-3 2-8 1.5-10-1-4.5-.5-7.5-4-7-8.5-2-3.5-.5-8 3-10 1-4 5.5-7 10.5-9.5z"/><path class="sv" d="M100 58l2.6 5.4 5.9.8-4.3 4.1 1 5.8-5.2-2.8-5.2 2.8 1-5.8-4.3-4.1 5.9-.8z"/></g></svg>';
+  let CR = null;
+  function showChest(k, got) {
+    const ov = $('#chestov'), C0 = CHESTS[k], no = String((B && B.tot.ch) || 1).padStart(4, '0');
+    const list = [];
+    if (got.coins) list.push({ ic: 'coins', n: got.coins, t: plural(got.coins, T('жетон'), T('жетона'), T('жетонов')), d: T('тратятся в лавке обоза'), coins: true });
+    for (const [i, n] of Object.entries(got.it)) list.push({ ic: i, n, t: ITEMS[i].n, d: ITEMS[i].d });
+    ov.innerHTML = '<div class="cr" data-k="' + k + '" role="dialog" aria-modal="true" aria-label="' + esc(C0.n) + '" style="--cc:' + C0.col + '">' +
+      '<div class="rays" aria-hidden="true"></div><div class="glow" aria-hidden="true"></div><div class="crframe" aria-hidden="true"></div>' +
+      '<div class="crtop"><button type="button" class="crsnd" data-bag="snd" aria-label="' + (sndOn ? T('Выключить звук') : T('Включить звук')) + '" aria-pressed="' + sndOn + '">' + (sndOn ? SND_ON : SND_OFF) + '</button>' +
+      '<div class="crhead"><p class="crname">' + esc(C0.n) + '</p><p class="crsub">' + esc(T('Посылка из штаба')) + ' · № ' + no + ' · ' + dmy(Date.now()) + '</p></div>' +
+      '<button type="button" class="crskip" data-bag="chskip">' + esc(T('Пропустить')) + '</button></div>' +
+      '<div class="crstage"><div class="crchest">' + crateSvg(no) + '<div class="crleft" aria-live="polite"><b>' + list.length + '</b></div></div><div class="crcard" hidden></div><div class="sparks" aria-hidden="true"></div></div>' +
+      '<p class="crhint">' + esc(T('Нажми, чтобы вскрыть печать')) + '</p><div class="crtray" aria-label="' + esc(T('Уже получено')) + '"></div><div class="crsum" hidden></div></div>';
+    ov.hidden = false; ov.classList.remove('open');
+    CR = { k, list, i: -1, phase: 'drop', lock: 0, timers: [], no };
+    const el = ov.querySelector('.cr'); void el.offsetWidth; el.classList.add('drop');
+    SFX.drop();
+    crLater(() => { if (!CR) return; CR.phase = 'idle'; el.classList.remove('drop'); el.classList.add('idle'); }, 750);
+    crLater(() => { if (CR && CR.phase === 'idle') SFX.wobble(); }, 1900);
+    setTimeout(() => { const b = ov.querySelector('.crskip'); if (b) b.focus({ preventScroll: true }); }, 60);
+  }
+  function crLater(f, ms) { if (CR) CR.timers.push(setTimeout(f, ms)); }
+  function crTap() {
+    if (!CR || Date.now() < CR.lock) return;
+    const el = $('#chestov .cr'); if (!el) return;
+    if (CR.phase === 'idle' || CR.phase === 'drop') {
+      CR.phase = 'opening'; el.classList.remove('idle', 'drop'); el.classList.add('shake');
+      for (let q = 0; q < 6; q++) crLater(() => SFX.rattle(q), q * 80);
+      crLater(() => { el.classList.remove('shake'); el.classList.add('burst'); SFX.burst(CR.k); sparks(el.querySelector('.sparks'), 30); }, 500);
+      crLater(() => crNext(), 950);
+      return;
+    }
+    if (CR.phase === 'card') crNext();
+  }
+  // клочки бумаги, крошки сургуча и брызги чернил
+  function sparks(host, n) {
+    if (!host) return; host.innerHTML = '';
+    for (let q = 0; q < n; q++) {
+      const a = Math.random() * Math.PI * 2, r = 90 + Math.random() * 170, kind = q % 4, sp = document.createElement('i');
+      const w = kind === 3 ? 5 + Math.random() * 3 : 7 + Math.random() * 10, h = kind === 3 ? w : 5 + Math.random() * 7;
+      sp.className = ['pp', 'pp', 'wx', 'ik'][kind];
+      sp.style.cssText = '--dx:' + (Math.cos(a) * r).toFixed(0) + 'px;--dy:' + (Math.sin(a) * r * 0.8 - 60).toFixed(0) + 'px;--r:' + ((Math.random() * 540 - 270) | 0) + 'deg;width:' + w.toFixed(0) + 'px;height:' + h.toFixed(0) + 'px;animation-delay:' + (Math.random() * 0.08).toFixed(2) + 's';
+      host.appendChild(sp);
+    }
+  }
+  const itemNo = q => CR.no + '-' + (q + 1);
+  function crNext() {
+    if (!CR) return;
+    const el = $('#chestov .cr'); if (!el) return;
+    const prev = CR.list[CR.i];
+    if (prev) { const tr = el.querySelector('.crtray'), chip = document.createElement('span'); chip.className = 'chip2 ' + prev.ic; chip.innerHTML = ICON[prev.ic] + '<b>' + (prev.coins ? '+' : '×') + prev.n + '</b>'; tr.appendChild(chip); }
+    CR.i++;
+    if (CR.i >= CR.list.length) { crSummary(); return; }
+    const it = CR.list[CR.i], card = el.querySelector('.crcard'), left = CR.list.length - CR.i - 1, q = CR.i;
+    CR.phase = 'card'; CR.lock = Date.now() + 420;
+    el.querySelector('.crleft b').textContent = left; el.querySelector('.crleft').classList.toggle('zero', !left);
+    el.querySelector('.crhint').textContent = left ? T('Нажми — следующая накладная') : T('Нажми — к ведомости');
+    card.hidden = false; card.className = 'crcard ' + it.ic; card.style.setProperty('--tilt', ((q % 2 ? 1 : -1) * (1 + (q % 3) * 0.6)).toFixed(1) + 'deg');
+    card.innerHTML = '<div class="chd"><span>' + esc(T('Накладная')) + '</span><span>№ ' + itemNo(q) + '</span></div><div class="cic">' + ICON[it.ic] + '</div><b class="cn">' + (it.coins ? '+0' : '×' + it.n) + '</b><span class="ct">' + esc(it.t) + '</span><span class="cd">' + esc(it.d) + '</span><span class="cstamp">' + esc(T('Выдано')) + '</span>';
+    void card.offsetWidth; card.classList.add('pop');
+    SFX.card(q); crLater(() => { if (CR && CR.i === q) SFX.stamp(); }, 430);
+    if (it.coins) {
+      const nEl = card.querySelector('.cn'), t0 = performance.now() + 250, dur = Math.min(900, 300 + it.n * 6); let last = -1, k2 = 0;
+      const step = now => {
+        if (!CR || CR.list[CR.i] !== it) return;
+        const u = Math.max(0, Math.min(1, (now - t0) / dur)), v = Math.round(it.n * (1 - Math.pow(1 - u, 3)));
+        if (v !== last) { nEl.textContent = '+' + v; last = v; if (u > 0 && k2++ % 2 === 0) SFX.tick(k2); }
+        if (u < 1) requestAnimationFrame(step);
+      };
+      requestAnimationFrame(step);
+    }
+  }
+  // итог — ведомость выдачи с подписью начальника обоза и круглой печатью
+  function crSummary() {
+    if (!CR) return;
+    const el = $('#chestov .cr'); if (!el) return;
+    for (const t of CR.timers) clearTimeout(t); CR.timers = [];
+    CR.phase = 'sum'; el.classList.remove('drop', 'idle', 'shake'); el.classList.add('burst', 'done');
+    const sum = el.querySelector('.crsum');
+    sum.innerHTML = '<div class="crsheet"><h3>' + esc(T('Ведомость выдачи')) + '</h3><p class="shsub">' + esc(CHESTS[CR.k].n) + ' · № ' + CR.no + ' · ' + dmy(Date.now()) + '</p>' +
+      '<ol class="shl">' + CR.list.map((it, q) => '<li class="' + it.ic + '" style="--d:' + q + '">' + ICON[it.ic] + '<span class="nm">' + esc(it.t) + '</span><span class="dl"></span><b>' + (it.coins ? '+' + it.n : '×' + it.n) + '</b></li>').join('') + '</ol>' +
+      '<div class="shfoot"><span>' + esc(T('Выдал: начальник обоза')) + '</span><svg class="sig" viewBox="0 0 120 36" aria-hidden="true"><path d="M4 26c10-14 16-18 18-10s-6 14 2 10 12-20 18-16-4 16 4 14 10-12 16-10 0 10 8 8 14-12 22-10 10 4 22 0"/></svg>' +
+      '<span class="rstamp" aria-hidden="true"><b>' + esc(T('Обоз')) + '</b><i>' + esc(T('Выдано')) + '</i></span></div></div>' +
+      '<button type="button" class="btn gold" data-bag="chclose">' + esc(T('Забрать в обоз')) + '</button>';
+    sum.hidden = false; el.querySelector('.crcard').hidden = true; el.querySelector('.crhint').textContent = '';
+    SFX.fanfare(); crLater(() => SFX.stamp(), 700); sparks(el.querySelector('.sparks'), 20);
+    setTimeout(() => { const b = sum.querySelector('.btn'); if (b) b.focus({ preventScroll: true }); }, 60);
+  }
+  function crSound() {
+    sndOn = !sndOn; try { localStorage.setItem('pixwar-sound', sndOn ? '1' : '0'); } catch (e) { /* */ }
+    const b = $('#chestov .crsnd'); if (b) { b.innerHTML = sndOn ? SND_ON : SND_OFF; b.setAttribute('aria-pressed', String(sndOn)); b.setAttribute('aria-label', sndOn ? T('Выключить звук') : T('Включить звук')); }
+    if (sndOn) SFX.tick(1);
+  }
+  // ---------- предметы ----------
+  function useItem(k) {
+    if (!B || !ITEMS[k] || B.it[k] < 1 || !me || !st) return;
+    if (LIVE && (!canWrite || !seasonActive() || liveLoading)) { toast(T('Общая карта пока недоступна'), true); return; }
+    const used = usedToday(k); if (used >= ITEMS[k].day) { toast(T('На сегодня лимит: ') + ITEMS[k].day + T(' в день'), true); return; }
+    if (k === 'shield') { shieldArmed = true; bombArmed = false; panel = null; renderPanel(); renderBomb(); cv.fx.style.cursor = 'cell'; toast(T('Нажми на клетку своей страны — щит встанет на 3×3 вокруг неё'), false, 4000); return; }
+    if (k === 'ration') { tickEnergy(); if (st.energy.n >= maxE()) { toast(T('Запас энергии и так полный'), true); return; } }
+    if (k === 'bomb' && st.bombs >= 10) { toast(T('Бомб уже 10 — больше не помещается'), true); return; }
+    applyItem(k, -1);
+  }
+  function applyItem(k, i) {
+    B.it[k]--; bagTouch();
+    if (LIVE) {
+      submit('item', { k, i: i >= 0 ? i : 0, c: me }).then(ok => {
+        if (ok === true) itemDone(k);
+        else { B.it[k]++; bagTouch(); if (ok == null) toast(T('Не получилось — предмет вернулся в обоз'), true); }
+        renderEnergy(); req();
+      });
+      return;
+    }
+    // локальная игра: действие сразу
+    const d = today(); if (st.itemDay !== d) { st.itemDay = d; st.itemN = {}; }
+    st.itemN[k] = (st.itemN[k] || 0) + 1;
+    if (k === 'bomb') st.bombs = Math.min(10, st.bombs + 1);
+    else if (k === 'ration') { tickEnergy(); st.energy.n = Math.min(maxE(), st.energy.n + 10); }
+    else if (k === 'march') { tickEnergy(); B.march = Math.max(B.march || 0, Date.now()) + MARCH_MS; bagTouch(); }
+    else if (k === 'shield') putShield(i, me, seasonT());
+    itemDone(k); saveSoon(); renderEnergy(); req();
+  }
+  function itemDone(k) {
+    const msg = { bomb: T('Бомба в запасе'), ration: T('Сухпаёк: +10 энергии'), march: T('Марш-бросок: час заряды быстрее'), shield: T('Щит стоит 10 минут') }[k];
+    toast(msg); if (panel === 'bag') renderPanel();
+  }
+  function putShield(j, c, t) {
+    for (const [i, s] of shields) if (s[1] <= t) shields.delete(i);
+    const x = j % COLS, y = Math.floor(j / COLS);
+    for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) { const i = cellIndex(x + dx, y + dy); if (i >= 0 && own[i] === c) shields.set(i, [c, t + SHIELD_MS]); }
+    vecDirty = true;
+  }
+  function placeShield(j) {
+    shieldArmed = false; cv.fx.style.cursor = '';
+    if (!me || own[j] !== me) { toast(T('Щит ставится на клетку своей страны'), true); return; }
+    if (!B || B.it.shield < 1) return;
+    applyItem('shield', j);
+  }
+  // сколько раз предмет уже применён сегодня (лимит считает журнал сезона)
+  function usedToday(k) {
+    const d = today();
+    if (LIVE) { const p = players.get(myPid); return p && p.itemDay === d && p.itemN ? p.itemN[k] || 0 : 0; }
+    return st && st.itemDay === d && st.itemN ? st.itemN[k] || 0 : 0;
+  }
+  const marchLeft = () => { if (LIVE) { const p = players.get(myPid); return p ? Math.max(0, (p.march || 0) - Date.now()) : 0; } return B ? Math.max(0, (B.march || 0) - Date.now()) : 0; };
+  // ---------- лавка ----------
+  function buy(k) {
+    if (!B || !ITEMS[k]) return;
+    const d = today(); if (B.buy.d !== d) B.buy = { d, n: {} };
+    if ((B.buy.n[k] || 0) >= BUY_DAY) { toast(T('В лавке на сегодня лимит: ') + BUY_DAY + T(' в день'), true); return; }
+    if (B.coins < ITEMS[k].price) { toast(T('Не хватает жетонов'), true); return; }
+    B.coins -= ITEMS[k].price; B.buy.n[k] = (B.buy.n[k] || 0) + 1; B.it[k]++; bagTouch(); toast(ITEMS[k].n + T(' — в обозе'));
+  }
+  function rerollQuest(n) {
+    if (!B || B.qr || !B.q[n] || B.q[n].done) return;
+    const have = new Set(B.q.map(q => q.k)), pool = QPOOL.filter(x => !have.has(x[0])); if (!pool.length) return;
+    const [k, cnt, c] = pick(pool); B.q[n] = { k, n: cnt, c, p: 0, done: 0 }; B.qr = 1; bagTouch(); toast(T('Задание заменено'));
+  }
+  const bagAlert = () => !!B && (B.ch.c + B.ch.r + B.ch.g + (B.ch.s || 0) > 0);
+  function renderBagBadge() { const el = $('#bd-bag'); if (el) el.hidden = !bagAlert(); }
+  // ---------- панель «Обоз» ----------
+  const fmtLeft = ms => { const m = Math.ceil(ms / 6e4); return m >= 60 ? Math.floor(m / 60) + T(' ч ') + (m % 60) + T(' мин') : m + T(' мин'); };
+  function bagView() {
+    if (!B) return T('<p class="mute">Обоз загружается…</p>');
+    const tabs = [['q', T('Задания')], ['i', T('Ранец')], ['s', T('Лавка')], ['h', T('Служба')], ['o', T('Ордена')]];
+    let h = '<div class="wallet">' + COIN + '<b>' + fmt(B.coins) + '</b><span>' + plural(B.coins, T('жетон'), T('жетона'), T('жетонов')) + '</span></div>';
+    const cs = Object.keys(CHESTS).filter(k => B.ch[k] > 0);
+    if (cs.length) h += '<div class="chests">' + cs.map(k => '<button type="button" class="chestbtn" data-bag="open" data-k="' + k + '" style="--cc:' + CHESTS[k].col + '"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="9" width="18" height="11" rx="1.5"/><path d="M3 13h18M2.5 6h19v3h-19z"/><circle cx="12" cy="9" r="2.2"/></svg><span><b>' + esc(CHESTS[k].n) + (B.ch[k] > 1 ? ' × ' + B.ch[k] : '') + T('</b>Вскрыть</span></button>')).join('') + '</div>';
+    h += T('<div class="tabs seg" role="group" aria-label="Раздел обоза">') + tabs.map(([k, t]) => '<button type="button" data-bagtab="' + k + '" aria-pressed="' + (bagTab === k) + '">' + t + '</button>').join('') + '</div>';
+    return h + ({ q: questView, i: kitView, s: shopView, h: serviceView, o: ordersView }[bagTab] || questView)();
+  }
+  function questView() {
+    if (!B.q.length) return T('<p class="mute">Задания появятся, когда выберешь страну.</p>');
+    let h = T('<div class="box"><h3>Задания дня</h3><p class="mute" style="margin:0 0 6px;font-size:13px">Обновляются в 00:00 по UTC. Выполни все три — получишь редкий ящик.</p>');
+    B.q.forEach((q, n) => {
+      const pct = Math.round(q.p / q.n * 100);
+      h += '<div class="quest' + (q.done ? ' done' : '') + '"><div class="qt"><span>' + (q.done ? TICK + ' ' : '') + esc(qText(q.k, q.n)) + '</span><b>' + COIN + q.c + '</b></div>' +
+        T('<div class="xpbar" role="img" aria-label="Выполнено ') + q.p + T(' из ') + q.n + '"><i style="width:' + pct + '%"></i></div><div class="qs"><span class="mute">' + q.p + T(' из ') + q.n + '</span>' +
+        (!q.done && !B.qr ? '<button type="button" class="linkbtn" data-bag="reroll" data-n="' + n + T('">Заменить</button>') : '') + '</div></div>';
+    });
+    h += '<p class="mute" style="margin:6px 0 0;font-size:12.5px">' + (B.qr ? T('Замену на сегодня уже использовал.') : T('Одно задание в день можно заменить на другое.')) + (B.qChest ? T(' Редкий ящик за сегодня получен.') : '') + '</p></div>';
+    h += T('<div class="box"><h3>Жетоны</h3><div class="rw"><span>Вход в игру за день</span><span>+') + COIN_LOGIN + T(' и обычный ящик</span></div><div class="rw"><span>Задание дня</span><span>+20…40</span></div><div class="rw"><span>Каждые 5 взятых клеток</span><span>+1, до ') + CELL_COIN_CAP + T(' в день</span></div><div class="rw"><span>Последний удар по столице</span><span>+') + CAP_COIN + T('</span></div><div class="rw"><span>Орден</span><span>+20, +50, +150</span></div><div class="rw"><span>Тройка игроков сезона</span><span>+200, +120, +80 и генеральский ящик</span></div><div class="rw"><span>Твоя страна в тройке сезона</span><span>+100, +60, +30</span></div>') +
+      T('<p class="mute" style="margin:6px 0 0;font-size:12.5px">Сегодня за захваты: ') + (B.cc.d === today() ? B.cc.n : 0) + T(' из ') + CELL_COIN_CAP + '.</p></div>';
+    return h;
+  }
+  function kitView() {
+    let h = T('<div class="box"><h3>Ранец</h3>');
+    for (const k of ITEM_KEYS) {
+      const n = B.it[k], used = usedToday(k), lim = ITEMS[k].day;
+      const off = !n || used >= lim || !me || (LIVE && !canWrite);
+      h += '<div class="item">' + ICON[k] + '<div><b>' + esc(ITEMS[k].n) + (n ? ' × ' + n : '') + '</b><span>' + esc(ITEMS[k].d) + T('</span><span class="mute">Сегодня применено: ') + used + T(' из ') + lim + '</span></div><div class="ibtns"><button type="button" class="btn" data-bag="use" data-k="' + k + '"' + (off ? ' disabled' : '') + T('>Применить</button><button type="button" class="btn money" disabled title="Оплата появится, когда игра переедет на свой сайт">× ') + MONEY_ITEMS[k][0] + ' · ' + eur(MONEY_ITEMS[k][1]) + SOON + '</button></div></div>';
+    }
+    const ml = marchLeft(); if (ml > 0) h += T('<p style="margin:8px 0 0"><b>Марш-бросок</b> действует ещё ') + fmtLeft(ml) + '.</p>';
+    return h + T('<p class="mute" style="margin:8px 0 0;font-size:12.5px">Предметы попадают в ранец из ящиков, лавки и доната. Бомба, сухпаёк, марш-бросок и щит меняют общую карту, поэтому на них есть дневной лимит.</p></div><button type="button" class="btn" data-open="sup">Все цены — во вкладке «Донат»</button>');
+  }
+  function shopView() {
+    const d = today(), bn = B.buy.d === d ? B.buy.n : {};
+    let h = T('<div class="box"><h3>Лавка</h3><p class="mute" style="margin:0 0 6px;font-size:13px">Каждый предмет — не больше ') + BUY_DAY + T(' в день.</p>');
+    for (const k of ITEM_KEYS) {
+      const left = BUY_DAY - (bn[k] || 0), off = left <= 0 || B.coins < ITEMS[k].price;
+      h += '<div class="item">' + ICON[k] + '<div><b>' + esc(ITEMS[k].n) + '</b><span>' + esc(ITEMS[k].d) + T('</span><span class="mute">Сегодня можно купить ещё ') + Math.max(0, left) + '</span></div><button type="button" class="btn" data-bag="buy" data-k="' + k + '"' + (off ? ' disabled' : '') + '>' + COIN + ITEMS[k].price + '</button></div>';
+    }
+    return h + T('</div><button type="button" class="btn" data-open="sup">Жетоны за деньги<small>Наборы жетонов — во вкладке «Донат»</small></button>');
+  }
+  // послужной список: столбики по дням за 30 дней, рекорды и итоги
+  function serviceView() {
+    const days = []; for (let k = 29; k >= 0; k--) { const d = dayUTC(Date.now() - k * KDAY); days.push([d, (B.h[d] || [0])[0]]); }
+    const mx = Math.max(10, ...days.map(x => x[1])), W2 = 300, H2 = 96, bw = W2 / 30;
+    const bars = days.map(([d, v], k) => { const hh = v ? Math.max(3, v / mx * (H2 - 14)) : 0, x = k * bw + 1, dd = +d.slice(8), mm = +d.slice(5, 7);
+      return '<g class="bar' + (k === 29 ? ' now' : '') + '" tabindex="0"><title>' + dd + '.' + String(mm).padStart(2, '0') + ': ' + fmt(v) + ' ' + plural(v, T('клетка'), T('клетки'), T('клеток')) + '</title><rect class="hit" x="' + (k * bw) + '" y="0" width="' + bw + '" height="' + H2 + '"/>' + (hh ? '<path d="M' + x.toFixed(1) + ' ' + H2 + 'V' + (H2 - hh + 2).toFixed(1) + 'q0 -2 2 -2h' + (bw - 6).toFixed(1) + 'q2 0 2 2V' + H2 + 'z"/>' : '') + '</g>'; }).join('');
+    const sum = days.reduce((a, x) => a + x[1], 0), active = days.filter(x => x[1]).length;
+    let h = T('<div class="box"><h3>Послужной список</h3><p class="mute" style="margin:0 0 6px;font-size:13px">Клетки, взятые тобой за последние 30 дней. Наведи или нажми на столбик — увидишь день.</p>') +
+      '<svg class="chart30" viewBox="0 0 ' + W2 + ' ' + (H2 + 14) + T('" role="img" aria-label="Клетки по дням за 30 дней, всего ') + sum + '"><path class="base" d="M0 ' + H2 + 'H' + W2 + '"/>' + bars +
+      '<text x="0" y="' + (H2 + 12) + '">' + +days[0][0].slice(8) + '.' + days[0][0].slice(5, 7) + '</text><text x="' + W2 + '" y="' + (H2 + 12) + T('" text-anchor="end">сегодня</text><text x="0" y="9">') + fmt(mx) + '</text></svg>' +
+      T('<div class="rw"><span>За 30 дней</span><b>') + fmt(sum) + T(' · дней в бою: ') + active + '</b></div></div>';
+    const t = B.tot;
+    h += T('<div class="box"><h3>Рекорды и итоги</h3>') + [[T('Лучший день'), fmt(t.best) + ' ' + plural(t.best, T('клетка'), T('клетки'), T('клеток'))], [T('Самая длинная серия'), t.sm + ' ' + plural(t.sm, T('день'), T('дня'), T('дней'))], [T('Клеток взято всего'), fmt(t.p)], [T('Из них своих отбито'), fmt(t.r)], [T('Ударов по крепким клеткам'), fmt(t.hits)], [T('Столиц взято'), t.cap], [T('Бомб взорвано'), t.b], [T('Заданий выполнено'), t.q], [T('Ящиков вскрыто'), t.ch], [T('Сезонов сыграно'), (B.szl || []).length]].map(([a, b]) => '<div class="rw"><span>' + a + '</span><b>' + b + '</b></div>').join('') + '</div>';
+    if (LIVE) h += rankBox();
+    return h;
+  }
+  function medal(lv) {
+    const col = lv ? ORD_COL[lv - 1] : '#B9BDB6';
+    return '<svg class="medal" viewBox="0 0 40 48" aria-hidden="true"><path d="M12 2h7l4 12h-7zM28 2h-7l-4 12h7z" fill="' + (lv ? '#B8322A' : '#C9CCC4') + '"/><circle cx="20" cy="30" r="14" fill="' + col + '"/><circle cx="20" cy="30" r="10.5" fill="none" stroke="rgba(255,255,255,.55)" stroke-width="1.4"/><path d="M20 22.5l2.2 4.6 5 .6-3.7 3.4 1 5-4.5-2.5-4.5 2.5 1-5-3.7-3.4 5-.6z" fill="rgba(255,255,255,' + (lv ? '.92' : '.6') + ')"/></svg>';
+  }
+  function ordersView() {
+    let h = T('<div class="box"><h3>Ордена</h3><p class="mute" style="margin:0 0 6px;font-size:13px">У каждого ордена три степени: бронза, серебро, золото. За степень — 20, 50 и 150 жетонов.</p><div class="orders">');
+    for (const [k, nm, what, f, th] of ORDERS) {
+      const v = f(B) || 0, lv = B.ord[k] || 0, next = th[lv];
+      h += '<div class="order">' + medal(lv) + '<div><b>' + esc(nm) + '</b><span>' + (lv ? ORD_LV[lv - 1] : T('ещё нет')) + '</span><span class="mute">' + (next ? fmt(Math.min(v, next)) + T(' из ') + fmt(next) + ' · ' + what : T('высшая степень · ') + fmt(v) + ' ' + what) + '</span></div></div>';
+    }
+    h += '</div></div>';
+    // ордена сезонов: «Участник сезона N» и ордена номинаций
+    const so = Array.isArray(B.sord) ? B.sord.filter(x => Array.isArray(x) && x[0] >= 1).slice().sort((x, y) => y[0] - x[0]) : [];
+    if (so.length) h += T('<div class="box"><h3>Ордена сезонов</h3><div class="sords">') + so.map(([n, k]) => '<span class="sord">' + ordMedal(k, n) + '<b>' + esc(ordName(k, n)) + '</b></span>').join('') + '</div></div>';
+    return h;
+  }
+  // ---------- «Донесение»: первый вход за день ----------
+  const reportDue = () => !!B && bagReady && !!me && B.rd !== today() && !lapse;
+  const dmyLong = d => { const [y, m, dd] = d.split('-'); return +dd + ' ' + [T('января'), T('февраля'), T('марта'), T('апреля'), T('мая'), T('июня'), T('июля'), T('августа'), T('сентября'), T('октября'), T('ноября'), T('декабря')][+m - 1]; };
+  function reportHtml() {
+    const yd = dayUTC(Date.now() - KDAY), y = B.h[yd], sd = st && st.streak ? st.streak.days || 0 : 0;
+    let h = T('<div class="awh"><b>Донесение</b><span class="mute">· ') + dmyLong(today()) + T('</span><button type="button" data-x="awayx" aria-label="Закрыть донесение">×</button></div>');
+    h += y && (y[0] || y[2]) ? T('<p><b>Вчера</b>: взято ') + fmt(y[0]) + ' ' + plural(y[0], T('клетка'), T('клетки'), T('клеток')) + (y[1] ? T(', из них своих ') + fmt(y[1]) : '') + T(', ударов по крепким ') + fmt(y[2]) + (y[3] ? T(', столиц ') + y[3] : '') + '.</p>' : T('<p>Вчера ты не воевал.</p>');
+    if (me && cellsOf[me]) { const n = cellsOf[me].length, place = 1 + C.reduce((a, c, k) => a + (k && cellsOf[k] && cellsOf[k].length > n ? 1 : 0), 0); h += '<p>' + flagImg(me, 11) + esc(C[me].n) + ': ' + fmt(n) + ' ' + plural(n, T('клетка'), T('клетки'), T('клеток')) + ' · ' + ord(place) + T(' место.</p>'); }
+    if (LIVE) { const x = myXp(), r = rankOf(x), next = r < 3 ? RANK[r + 1] : 0, pct = next ? Math.min(100, Math.round((x - RANK[r]) / (next - RANK[r]) * 100)) : 100;
+      h += T('<p style="margin-bottom:2px">Звание: ') + (r ? TIERS[r].n : T('новобранец')) + (next ? T(' · до «') + TIERS[r + 1].n + T('» ещё ') + fmt(next - x) + T(' опыта') : T(' · высшее')) + T('</p><div class="xpbar" role="img" aria-label="Прогресс звания ') + pct + '%"><i style="width:' + pct + '%"></i></div>'; }
+    const nx = [[2, T('+5 к запасу энергии')], [3, T('заряд в 1,5 раза быстрее')], [5, T('+1 бомба каждый день')], [7, T('ещё +5 к запасу и генеральский ящик')]].find(([n]) => n > sd);
+    h += T('<p>Серия: ') + sd + ' ' + plural(sd, T('день'), T('дня'), T('дней')) + T(' подряд') + (nx ? T(' · через ') + (nx[0] - sd) + ' ' + plural(nx[0] - sd, T('день'), T('дня'), T('дней')) + ': ' + nx[1] : '') + '.</p>';
+    h += T('<p style="margin-top:6px"><b>Задания дня</b></p><ul class="rq">') + B.q.map(q => '<li' + (q.done ? ' class="done"' : '') + '>' + esc(qText(q.k, q.n)) + ' <span class="mute">+' + q.c + '</span></li>').join('') + '</ul>';
+    h += '<p class="mute" style="margin:4px 0 0">+' + COIN_LOGIN + T(' жетонов за вход · всего ') + fmt(B.coins) + '</p>';
+    if (B.ch.c > 0) h += T('<button type="button" class="btn gold" data-bag="open" data-k="c">Вскрыть ящик дня</button>');
+    return h;
+  }
+  function showReport(awayInner) {
+    if (!reportDue()) return false;
+    B.rd = today(); bagTouch();
+    const el = $('#away');
+    el.innerHTML = reportHtml() + (awayInner ? '<hr class="awsep">' + awayInner : T('<button type="button" class="btn" data-x="awaygo">Показать мою страну</button>'));
+    el.hidden = false; clearTimeout(awayT); awayT = setTimeout(() => { el.hidden = true; }, 90000);
+    return true;
+  }
+  // каждые 2 с: новый день, донесение, отправка обоза в базу
+  function bagTick() {
+    if (!B || !bagReady) return;
+    bagDay();
+    if (reportDue() && (!LIVE || !liveLoading) && $('#away').hidden && $('#start').hidden && $('#over').hidden) setTimeout(() => { if (reportDue() && $('#away').hidden) showReport(''); }, 1500);
+    if (shields.size) { for (const [i, s] of shields) if (s[1] <= seasonT() && !LIVE) shields.delete(i); vecDirty = true; req(); }
+    bagFlush();
+  }
+  // щиты на карте: двойная светлая рамка внутри клеток
+  function closeChest() { if (CR) for (const t of CR.timers) clearTimeout(t); CR = null; const ov = $('#chestov'); ov.hidden = true; ov.classList.remove('open'); ov.innerHTML = ''; if (panel === 'bag') renderPanel(); }
+  function bagAct(b) {
+    const k = b.dataset.k;
+    switch (b.dataset.bag) {
+      case 'open': openChest(k); break;
+      case 'snd': crSound(); break;
+      case 'chskip': crSummary(); break;
+      case 'chclose': closeChest(); break;
+      case 'use': useItem(k); break;
+      case 'buy': buy(k); break;
+      case 'reroll': rerollQuest(+b.dataset.n); break;
+      case 'test': if (B && (amOwner || !LIVE)) { B.coins += 500; B.ch.c++; B.ch.r++; B.ch.g++; bagTouch(); toast(T('+500 жетонов и по ящику — для проверки')); } break;
+    }
+  }
+  function drawShields(g, kk, cp) {
+    if (!shields.size || cp < 4) return;
+    const Tv = seasonT(); g.lineWidth = Math.max(1.2 / kk, S * 0.09);
+    for (const [i, s] of shields) {
+      if (s[1] <= Tv || s[0] !== own[i] || !inView(i)) continue;
+      const [x, y] = xyOf(i), a = S * 0.14;
+      g.strokeStyle = 'rgba(246,247,243,.95)'; g.strokeRect(x + a, y + a, S - 2 * a, S - 2 * a);
+      g.strokeStyle = 'rgba(29,34,36,.55)'; g.strokeRect(x + a * 2, y + a * 2, S - 4 * a, S - 4 * a);
+    }
+  }
+  // отрезанные участки: красная штриховка мигает, пунктир по краю и обратный отсчёт до стирания
+  function drawCuts(g, kk, cp) {
+    if (!cuts.size || lapse) return;
+    const Tv = seasonT(), now = performance.now(), pulse = (Math.sin(now / 260) + 1) / 2; let any = false;
+    for (const z of cuts.values()) {
+      const left = z.dl - Tv; if (left <= 0) continue;
+      const cells = z.cells.filter(i => own[i] === z.c); if (!cells.length) continue;
+      const set = new Set(cells); let ax = 0, ay = 0, vis = false;
+      for (const i of cells) { const [x, y] = xyOf(i); ax += x; ay += y; if (inView(i)) vis = true; }
+      if (!vis) continue; any = true;
+      const cx = ax / cells.length + S / 2, cy = ay / cells.length + S / 2, mine = z.c === me;
+      g.save();
+      if (cp >= 3) {
+        g.fillStyle = 'rgba(184,50,42,' + (0.16 + 0.26 * pulse).toFixed(3) + ')';
+        for (const i of cells) { const [x, y] = xyOf(i); g.fillRect(x, y, S, S); }
+        if (cp >= 7) {
+          g.beginPath(); g.lineWidth = Math.max(1 / kk, S * 0.08); g.strokeStyle = 'rgba(184,50,42,' + (0.45 + 0.4 * pulse).toFixed(3) + ')';
+          for (const i of cells) { const [x, y] = xyOf(i); g.moveTo(x, y + S * 0.5); g.lineTo(x + S * 0.5, y); g.moveTo(x, y + S); g.lineTo(x + S, y); g.moveTo(x + S * 0.5, y + S); g.lineTo(x + S, y + S * 0.5); }
+          g.stroke();
+        }
+        // пунктир по краю участка
+        g.beginPath();
+        for (const i of cells) {
+          const [x, y] = xyOf(i), c = i % COLS;
+          if (!set.has(c > 0 ? i - 1 : i + COLS - 1)) { g.moveTo(x, y); g.lineTo(x, y + S); }
+          if (!set.has(c < COLS - 1 ? i + 1 : i - COLS + 1)) { g.moveTo(x + S, y); g.lineTo(x + S, y + S); }
+          if (!set.has(i - COLS)) { g.moveTo(x, y); g.lineTo(x + S, y); }
+          if (!set.has(i + COLS)) { g.moveTo(x, y + S); g.lineTo(x + S, y + S); }
+        }
+        g.setLineDash([4 / kk, 3 / kk]); g.lineDashOffset = -now / 60 / kk; g.lineWidth = 2 / kk; g.strokeStyle = '#B8322A'; g.stroke(); g.setLineDash([]);
+      } else {
+        g.beginPath(); g.arc(cx, cy, (10 + 4 * pulse) / kk, 0, 6.29); g.lineWidth = 2 / kk; g.strokeStyle = '#B8322A'; g.stroke();
+      }
+      // отсчёт — подпись в экранных пикселях над центром участка
+      if (cp >= 2 || mine) {
+        const sec = Math.ceil(left / 1000), txt = '✂ ' + Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0');
+        g.setTransform(dpr, 0, 0, dpr, 0, 0);
+        const px = sx(cx), py = sy(cy) - Math.max(16, S * k() * 1.2);
+        g.font = '700 12px "Golos Text", system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+        const w = g.measureText(txt).width + 14;
+        g.fillStyle = 'rgba(246,244,236,.96)'; g.strokeStyle = '#B8322A'; g.lineWidth = 1.5;
+        g.beginPath(); g.roundRect(px - w / 2, py - 10, w, 20, 10); g.fill(); g.stroke();
+        g.fillStyle = '#B8322A'; g.fillText(txt, px, py + 0.5);
+      }
+      g.restore();
+    }
+    if (any) req();
+  }
+  const MARK_TTL = 3600000, MARK_MIN = 200;
+  const marks = new Map(); let markArmed = '';
+  function allTimeOf(u) { let s2 = 0; for (const h of hall.values()) for (const r of h.pl) if (Array.isArray(r) && r[0] === u) s2 += Number(r[2]) || 0; return s2; }
+  function myAllTime() { const pl = players.get(myPid); return allTimeOf(uid || devId) + (pl ? statOf(myPid, pl).p : st ? st.stats.painted : 0); }
+  function leadersOf(cid) { return [...players.entries()].filter(([, pl]) => pl.c === cid).map(([pid, pl]) => [pid, statOf(pid, pl).p]).sort((a, b) => b[1] - a[1]).slice(0, 3).map(x => x[0]); }
+  function canMark(){return !!(LIVE&&me&&canWrite&&seasonActive()&&!liveLoading&&!lapse&&tierOfU(uid||devId)>=3)}
+  const markValid=(pid,m)=>players.get(pid)?.c===m.c&&players.get(pid)?.u===m.u&&Date.now()>=m.t&&Date.now()-m.t<MARK_TTL&&tierOfU(m.u)>=3;
+  function onMarksSnap(qs) {
+    for (const ch of qs.docChanges()) {
+      const id = ch.doc.id;
+      if (ch.type === 'removed') { marks.delete(id); continue; }
+      const d = ch.doc.data() || {};
+      if (d.start!==season.start||safeId(d.u)!==id||(d.k !== 'a' && d.k !== 'd') || !Number.isInteger(d.i) || d.i < 0 || d.i >= own.length || typeof d.c !== 'string') { marks.delete(id); continue; }
+      const m = { u: typeof d.u === 'string' ? d.u : '', c: d.c, k: d.k, i: d.i, t: Number(d.t) || 0 }, prev = marks.get(id);
+      marks.set(id, m);
+      if (markValid(id,m)&&!liveLoading && id !== myPid && me && m.c === C[me].id && (!prev || prev.t !== m.t) && Date.now() - m.t < 60000) {
+        const v = own[m.i]; toast((m.k === 'a' ? T('Союзник зовёт в атаку') : T('Союзник просит защиты')) + (land(v) && v !== me ? ': ' + C[v].n : ''), m.k === 'd', 3500);
+      }
+    }
+    req();
+  }
+  function placeMark(i) {
+    const kind = markArmed; markArmed = ''; cv.fx.style.cursor = '';
+    if (!canMark()) { toast(T('Метки ставят только Генералы'), true); return; }
+    if (!land(own[i])) { toast(T('Выбери клетку суши'), true); return; }
+    const body = { start:season.start,u: uid || devId, c: C[me].id, k: kind, i, t: Date.now() };
+    marks.set(myPid, body); req();
+    toast(T('Ставлю метку…'), false, 2000);
+    sendMark(body, 0);
+  }
+  // метка должна дойти до базы, иначе союзники её не увидят: при сбое (например, когда база просит писать реже) пробуем ещё
+  function sendMark(body, n) {
+    const same = () => { const cur = marks.get(myPid); return !!cur && cur.t === body.t; };
+    if(!canMark()||!same()||body.start!==season.start||body.c!==C[me].id)return;
+    db.collection(sPath() + '/marks').doc(myPid).set(body).then(() => {
+      wroteOk = true;
+      if (same()) toast(T('Метка «') + (body.k === 'a' ? T('Атака') : T('Защита')) + T('» передана союзникам'));
+    }, e => {
+      onWriteErr(null, e);
+      if (!same() || !canWrite) return;
+      if (n < 5) { setTimeout(() => sendMark(body, n + 1), 1500 * (n + 1) + Math.random() * 1000); return; }
+      marks.delete(myPid); req(); toast(T('Метку не удалось отправить союзникам — поставь её ещё раз'), true, 5000);
+    });
+  }
+  function removeMark() { marks.delete(myPid); req(); if (LIVE && season) db.collection(sPath() + '/marks').doc(myPid).delete().catch(() => {}); toast(T('Метка убрана')); }
+  function markWeight(u) { return 1 + Math.min(2, (allTimeOf(u) + ((statU.get(u) || {}).p || 0)) / 1000); }
+  // метки рядом сливаются: чем больше союзников и чем они опытнее, тем крупнее и ярче
+  function markClusters() {
+    if (!me) return [];
+    const now = Date.now(), cid = C[me].id, R = 10 * S, list = [], out = [];
+    for (const [pid, m] of marks) if (m.c === cid && markValid(pid,m)) list.push({ pid, m, w: markWeight(m.u) });
+    list.sort((a, b) => b.w - a.w);
+    for (const it of list) {
+      const [x, y] = xyOf(it.m.i);
+      let cl = out.find(o => o.k === it.m.k && Math.hypot(gapX(o.x,x), o.y - y) <= R);
+      if (!cl) { cl = { k: it.m.k, x, y, W: 0, n: 0, mine: false, sx: 0, sy: 0 }; out.push(cl); }
+      cl.sx += (cl.x+gapX(x,cl.x))*it.w; cl.sy += y * it.w; cl.W += it.w; cl.n++; cl.x = cl.sx / cl.W; cl.y = cl.sy / cl.W; if (it.pid === myPid) cl.mine = true;
+    }
+    for(const cl of out)cl.x=(cl.x+COLS*S)%(COLS*S);return out;
+  }
+  function drawMarks(g) {
+    if (!LIVE || !me || !marks.size) return;
+    const cls = markClusters(); if (!cls.length) return;
+    g.save(); g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    for (const c of cls) {
+      const px = sx(view.x+view.w/2+gapX(c.x+S/2,view.x+view.w/2)), py = sy(c.y + S / 2); if (px < -40 || py < -40 || px > CW + 40 || py > CH + 40) continue;
+      const r = 9 + 4 * Math.log2(1 + c.W), col = c.k === 'a' ? '184,50,42' : '36,87,166';
+      g.beginPath(); g.arc(px, py, r + 7, 0, 6.29); g.fillStyle = 'rgba(' + col + ',' + (0.12 + 0.06 * Math.min(3, c.W)).toFixed(2) + ')'; g.fill();
+      g.beginPath(); g.arc(px, py, r, 0, 6.29); g.fillStyle = 'rgba(' + col + ',' + Math.min(0.95, 0.5 + 0.12 * c.W).toFixed(2) + ')'; g.fill();
+      g.lineWidth = c.mine ? 2.5 : 1.5; g.strokeStyle = c.mine ? '#1D2224' : 'rgba(246,247,243,.95)'; g.stroke();
+      g.strokeStyle = '#ffffff'; g.lineWidth = 2; g.lineJoin = 'round'; g.beginPath();
+      if (c.k === 'a') { g.moveTo(px - r * 0.5, py); g.lineTo(px + r * 0.5, py); g.moveTo(px, py - r * 0.5); g.lineTo(px, py + r * 0.5); g.moveTo(px + r * 0.22, py - r * 0.22); g.arc(px, py, r * 0.32, -0.8, 5.5); }
+      else { g.moveTo(px, py - r * 0.55); g.lineTo(px + r * 0.45, py - r * 0.3); g.lineTo(px + r * 0.35, py + r * 0.2); g.lineTo(px, py + r * 0.55); g.lineTo(px - r * 0.35, py + r * 0.2); g.lineTo(px - r * 0.45, py - r * 0.3); g.closePath(); }
+      g.stroke();
+      if (c.n > 1) { const bx = px + r * 0.75, by = py - r * 0.75; g.beginPath(); g.arc(bx, by, 8, 0, 6.29); g.fillStyle = '#1D2224'; g.fill(); g.lineWidth = 1.5; g.strokeStyle = '#F6F7F3'; g.stroke(); g.fillStyle = '#F6F7F3'; g.font = '700 11px "Golos Text", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(String(c.n), bx, by + 0.5); }
+    }
+    g.restore();
+  }
+  function renderMarkBtn() { const b = $('#zmark'); if (!b) return; b.hidden = !(LIVE&&me&&canWrite&&seasonActive()); b.setAttribute('aria-pressed', String(!!markArmed)); }
+  function openMarkMenu() {
+    const m = $('#marks'), open = m.hidden;
+    closeMenus(); if (!open) return;
+    if (!canMark()) {
+      m.innerHTML = T('<p class="mute" style="margin:4px 8px;max-width:240px">Метки «Атака сюда» и «Защита сюда» ставят только Генералы: звание за 4 500 опыта за 30 дней или статус Генерала. Метка видна союзникам час.</p>');
+    } else {
+      const has = marks.has(myPid) && markValid(myPid,marks.get(myPid));
+      m.innerHTML = T('<button type="button" role="menuitem" data-mk="a"><i class="dot" style="background:#B8322A"></i> Атака сюда</button><button type="button" role="menuitem" data-mk="d"><i class="dot" style="background:#2457A6"></i> Защита сюда</button>') + (has ? T('<button type="button" role="menuitem" data-mk="x">Убрать мою метку</button>') : '') + T('<p class="mute" style="margin:4px 10px 6px;font-size:12px;max-width:220px">Метка одна и живёт час, её видят только союзники.</p>');
+    }
+    m.hidden = false; $('#zmark').setAttribute('aria-expanded', 'true');
+  }
+  // ---------- запуск ----------
+  async function start() {
+    const capP = connectCaps().catch(()=>null); // подключение к общей карте идёт, пока грузится сетка
+    try { W = await load(); } catch (e) { onDbErr(T('Не удалось загрузить карту. Проверь файлы игры.')); return; }
+    COLS = W.COLS; ROWS = W.ROWS; S = W.S;
+    W.countries.forEach((c, n) => C.push(Object.assign({}, c, { i: n + 1, ru: c.n }, LANG === 'en' && EN.c[c.id] ? { n: EN.c[c.id] } : {}))); N = C.length - 1;
+    const src0 = C.map(c => (c ? hexRgb(c.col) : [0, 0, 0]));
+    full = src0.map((c, v) => (v ? landFull(c) : c));
+    rgb = src0.map((c, v) => (v ? tint(c) : c));
+    C.forEach((c, v) => { if (c) { c.colFull = rgbHex(full[v]); c.col = rgbHex(rgb[v]); } });
+    orig = unrle(W.rle, COLS * ROWS); own = orig.slice(); resetCore();
+    for (const v of orig) if (land(v)) LAND++;
+    realOn = new Int32Array(N + 1);
+    buildRoutes();
+    cities = W.cities.map(([n, x, y, pop, cap, ci]) => ({ n: LANG === 'en' && EN.city[n] || n, ru: n, x, y, pop, cap, ci }));
+    buildCaps(); buildNbr();
+    paths = { coast: new Path2D(W.coast), border: new Path2D(W.border), lakes: new Path2D(W.lakes), rivers: new Path2D(W.rivers), grat: new Path2D(W.grat || '') };
+    grid = document.createElement('canvas'); grid.width = COLS; grid.height = ROWS; gctx = grid.getContext('2d'); gimg = gctx.createImageData(COLS, ROWS);
+    indexCells();
+    for (let i = 0; i < own.length; i++) pix(gimg, i, own[i]);
+    CW = stage.clientWidth || 1; CH = stage.clientHeight || 1;
+    view.w = W.W; resize(); fitWorld(0); computeLabels();
+    $('#load').textContent = T('Подключаюсь к общей карте…');
+    const live = await capP;
+    new ResizeObserver(() => resize()).observe(stage);
+    setInterval(simTick, 250);
+    setInterval(() => { renderEnergy(); }, 250);
+    setInterval(() => { if(!LIVE&&st&&!st.season.over)streakTick();dmgTick(); outTick(); markSeen(); capTick(false); capitTick(); focusTick(false); renderMarkBtn(); computeLabels(); renderMe(); renderSeason(); if(panel==='rank'&&!$('#sbody').contains(document.activeElement))renderPanel(); if (!$('#start').hidden && !pv && !$('#picks').contains(document.activeElement)) renderPicks(); }, 2000);
+    setInterval(() => { snap(); feedTick(); integrateTick(); }, 10000);
+    setInterval(feedTick, 3000);
+    setInterval(save, 15000);
+    try { document.fonts.ready.then(() => { vecDirty = true; req(); }); } catch (e) { /* */ }
+    const loop = () => { lapseFrame(); requestAnimationFrame(loop); };
+    requestAnimationFrame(loop);
+    if(live===null){onDbErr();return}
+    setInterval(bagTick, 2000);
+    if (live) { initLive(); bagInit(); return; }
+    bagInit();
+    // демо на одном устройстве: другие страны — боты
+    $('#load').hidden = true; setTimeout(newsAuto, 1300);
+    const r = restore();
+    if (r && r.s) { st = r.s; me = C.findIndex(c => c && c.id === st.me); if (me < 1) { me = 0; st = null; } }
+    if(r&&st) { indexCells(); loadOut(); integrateTick(true); for (let i = 0; i < own.length; i++) pix(gimg, i, own[i]); gridDirty = cellsDirty = myDirty = true; }
+    if(st){for(const [i,d,t,v] of st.injury||[])if(Date.now()-t<HP_REST){dmgSet.add(i);dmg[i]=d;dmgT[i]=t;dmgBy[i]=v}
+      for(const [c,t] of st.capTimers||[])capitSince.set(c,t);
+      for(const [i,u] of st.captures||[])capTaker.set(i,u);
+      capTick(true);
+    }
+    // пока тебя не было, мир не стоял на месте: догоняем до 20 минут жизни ботов
+    let away = null;
+    if (r&&st&&!st.season.over&&seasonT()<SEASON) {
+      const full = Date.now() - r.saved, gap = Math.min(20 * 6e4, full);
+      if (gap > 5000) {
+        const before = me && full >= AWAY_MIN ? own.slice() : null;
+        quietRun=true;
+        for(let t=0;t<gap;t+=1000){simClock=Math.max(0,r.saved+t-st.season.start);settle(simClock);simStep(1000,r.saved+t);reconcile(simClock);if(t%5000===0)capTick(true)}
+        simClock=null;quietRun=false;settle(seasonT());
+        if (before) away = { b: before, ms: full };
+      }
+    }
+    computeLabels(); snap();
+    if (st) { if(!st.season.over&&seasonT()<SEASON)streakTick(); showHUD(); capTick(true); focusTick(true); renderFocusBtn(); renderAll(); centerOn(me, 900); if (st.seen < boostLevel()) $('#bd-boost').hidden = false; if(st.season.over)endSeason();else if (away) setTimeout(() => { capTick(true); showAway(away.b, away.ms); }, 1000); }
+    else { renderSeason(); openStart(); }
+  }
+  // Общие правила. Родина привязана к стартовой сетке, укрепление зависит только от непрерывного владения.
+  const goal = c => Math.min(BACK_MIN, start0[c] || BACK_MIN);
+  const survived = c => cellsOf[c].length >= goal(c) && (homeN[c] > 0 || cellsOf[c].length > CAPIT_MAX);
+  const wrapX = x => (x % COLS + COLS) % COLS;
+  const cellIndex = (x,y) => y < 0 || y >= ROWS ? -1 : y * COLS + wrapX(x);
+  const worldNow = () => simClock!==null?(LIVE?season.start:st.season.start)+simClock:Date.now();
+  const fortified = i => own[i] !== orig[i] && land(own[i]) && seasonT() - since[i] >= HOLD;
+  let changed = new Set(), historyItems=[], quietRun=false, simClock=null;
+  function buildRoutes(){
+    routes=[]; portOf.clear();
+    const endpoint=cells=>{const [x,y]=xyOf(cells[0]);return {cells,x:x+S/2,y:y+S/2}};
+    for(const [n,left,right,small] of W.pathsV2){
+      const a=endpoint(left), b=endpoint(right), r={n,a,b,small}; routes.push(r);
+      for(const [from,to] of [[a,b],[b,a]])for(const i of from.cells){
+        if(!portOf.has(i))portOf.set(i,[]);
+        portOf.get(i).push({r,to});
+      }
+    }
+  }
+  function integrateTick(quiet){
+    if(!own||!me||LIVE||!st)return;
+    const t=seasonT(); let n=0;
+    for(const i of cellsOf[me])if(fortified(i)&&since[i]+HOLD>lastNotice)n++;
+    if(n&&!quiet)eventNote(T('Укреплено клеток: ')+n);
+    lastNotice=t;
+  }
+  let lastNotice=0;
+  function eventNote(text,i=-1,alert=false){
+    if(quietRun)return;
+    historyItems.unshift({text,i,at:worldNow()});historyItems.length=Math.min(60,historyItems.length);
+    if(alert&&!lapse)toast(text,false,4200);
+  }
+  function outOf(c,Tv=seasonT()) {
+    if(!c||!cellsOf[c]||cellsOf[c].length||fallAt[c]==null)return null;
+    const phase=Math.max(0,Tv-fallAt[c])%CYCLE, base=Tv-phase;
+    return phase<OUT_MS ? {out:true,until:base+OUT_MS} : {out:false,until:base+CYCLE};
+  }
+  // Передача одной клетки всегда обновляет обе страны, даже когда последний пиксель
+  // проигравшего является одновременно первым пикселем вернувшейся команды.
+  function setCell(i,v,who) {
+    const old=own[i]; if(old===v||!land(old)||!C[v])return false;
+    const t=seasonT(), a=cellsOf[old], at=posOf[i], last=a.pop();
+    if(last!==i){ a[at]=last; posOf[last]=at; }
+    posOf[i]=cellsOf[v].length;cellsOf[v].push(i);
+    if(orig[i]===old)homeN[old]--; if(orig[i]===v)homeN[v]++;
+    if(ocean(i)){coastN[old]--;coastN[v]++}
+    own[i]=v;since[i]=t;clearDmg(i);
+    for(const m of nbs(i))if(own[m]===old&&orig[m]!==old)cutChk.add(m);
+    // порт: участок на другом конце морского пути мог держаться только за эту клетку
+    if(portOf.has(i))for(const l of portOf.get(i))for(const j of l.to.cells)if(own[j]===old&&orig[j]!==old)cutChk.add(j);
+    // новая клетка могла снова соединить уже отрезанный участок (~i — только перепроверить отсчёты, новых не заводить)
+    if(cuts.size)cutChk.add(~i);
+    if(!cellsOf[old].length){
+      if(!(backBy[old]>t)){fallAt[old]=t;backBy[old]=0}
+      capitSince.delete(old);
+    }
+    if(cellsOf[v].length===1 && fallAt[v]!=null && !backBy[v]){
+      const phase=Math.max(0,t-fallAt[v])%CYCLE;
+      if(phase>=OUT_MS)backBy[v]=t-phase+CYCLE;
+      else fallAt[v]=null;
+    }
+    changed.add(old);changed.add(v);
+    if(LIVE){
+      const o=orig[i];activeDefense.add(o);if(lost[v].size)activeDefense.add(v);
+      if(capZone.has(i))controlDirty.add(capZone.get(i)); if(v===o)lost[o].delete(i);else lost[o].add(i);
+      pushRec(t,(i<<8|v)>>>0);
+    }else logPaint(i,v);
+    pix(gimg,i,v);markCell(i);cellsDirty=true;
+    paintsBy[v]=(paintsBy[v]||0)+1;
+    if(old===me||v===me)myDirty=true;
+    if(!quietRun){
+      if(!cellsOf[old].length&&!backBy[old])fallen(old,v);
+      if(cellsOf[v].length===1)risen(v);
+      if(old===me){
+        lostRecent.push([Date.now(),v]);lossLog.push([Date.now(),i]);
+        if(who!=='cut')eventNote(T('Потеря · ')+C[v].n,i);
+      }else if(v===me&&who!=='cut')eventNote(T('Занята клетка · ')+C[old].n,i);
+      if(!lapse&&flashes.length<75)flashes.push({i,t:performance.now(),m:v===me});
+    }
+    return true;
+  }
+  function reconcile(t){
+    if(cutChk.size)cutScan(t);
+    for(const c of changed){
+      const n=cellsOf[c].length;
+      if(backBy[c]||!n||homeN[c]||n>CAPIT_MAX)capitSince.delete(c);
+      else if(!capitSince.has(c)){
+        capitSince.set(c,t);
+        if(c===me)eventNote(T('До капитуляции ')+CAPIT_WAIT/1000+T(' с. Верни домашнюю клетку или набери 21.'),capOf[c]?.core,true);
+      }
+    }
+    changed.clear();
+  }
+  function surrender(c,t,windowFailed){
+    capitSince.delete(c);capitDone.set(c,Date.now());
+    const plan=new Map(giveBack(c));
+    const valid=v=>v!==c && v>0 && v<=N && cellsOf[v].length>0;
+    if(!windowFailed)for(const i of cellsOf[c])if(valid(orig[i]))plan.set(i,orig[i]);
+    let fallback=0;
+    for(let n=1;n<=N;n++)if(valid(n)&&(!fallback||cellsOf[n].length>cellsOf[fallback].length))fallback=n;
+    if(!fallback)return;
+    backBy[c]=0;
+    for(const i of cellsOf[c].slice().sort((a,b)=>a-b)){
+      const v=plan.get(i); setCell(i,valid(v)?v:fallback,'return');
+    }
+    fallAt[c]=t;backBy[c]=0;capitSince.delete(c);
+  }
+  // ---------- отрезанные участки ----------
+  // Захваченная (не родная) земля, которая потеряла связь с родной землёй страны и со своим портом на другом
+  // конце морского пути, мигает 60 с. Не восстановили связь — участок до 50 клеток возвращается хозяевам земли.
+  // Родная земля не стирается никогда (Аляска, Калининград). Всё считается по времени ходов — одинаково у всех.
+  const CUT_MAX = 50, CUT_MS = 60000;
+  let cutChk = new Set(), cuts = new Map(), cutErasedN = 0;
+  // участок страны c вокруг клеток seeds: {cells, safe} — safe, если есть родная клетка, свой порт за морем или участок больше 50
+  function cutPiece(c, seeds) {
+    const seen = new Set(), q = [];
+    for (const i of seeds) if (own[i] === c && !seen.has(i)) { seen.add(i); q.push(i); }
+    for (let k = 0; k < q.length; k++) {
+      const i = q[k];
+      if (orig[i] === c) return { cells: q, safe: true };
+      for (const l of portOf.get(i) || []) if (l.to.cells.some(j => own[j] === c && !seen.has(j))) return { cells: q, safe: true };
+      if (q.length > CUT_MAX) return { cells: q, safe: true };
+      for (const m of nbs(i)) if (own[m] === c && !seen.has(m)) { seen.add(m); q.push(m); }
+    }
+    return { cells: q, safe: !q.length };
+  }
+  function cutScan(t) {
+    const all = [...cutChk].sort((a, b) => a - b); cutChk.clear();
+    const list = all.filter(m => m >= 0);
+    // участки под отсчётом у затронутых стран: если связь вернулась — снимаем отсчёт
+    const hit = new Set(); for (const m of all) { const v = own[m < 0 ? ~m : m]; if (land(v)) hit.add(v); }
+    for (const [k, z] of [...cuts]) if (hit.has(z.c) && cutPiece(z.c, z.cells).safe) cuts.delete(k);
+    const prev = [...cuts], done = new Set(), drop = new Set(), add = [];
+    for (const m of list) {
+      const c = own[m];
+      if (done.has(m) || !land(c) || orig[m] === c) continue;
+      const p = cutPiece(c, [m]); for (const i of p.cells) done.add(i);
+      if (p.safe) continue;
+      // участок уже был под отсчётом (целиком или частью) — срок не сбрасываем
+      const set = new Set(p.cells); let dl = t + CUT_MS, fresh = true;
+      for (const [k, z] of prev) if (z.c === c && z.cells.some(i => set.has(i))) { dl = Math.min(dl, z.dl); fresh = false; drop.add(k); }
+      add.push([Math.min(...p.cells), { c, dl, cells: p.cells.slice().sort((a, b) => a - b) }]);
+      if (fresh && !quietRun && c === me) eventNote(T('Участок отрезан: ') + p.cells.length + ' ' + plural(p.cells.length, T('клетка'), T('клетки'), T('клеток')) + T(' сотрутся через 60 с — пробейся к ним'), p.cells[0], true);
+    }
+    for (const k of drop) cuts.delete(k);
+    for (const [k, z] of add) cuts.set(k, z);
+  }
+  function cutSettle(t) {
+    if (!cuts.size) return;
+    const due = [...cuts].filter(([, z]) => z.dl <= t).sort((a, b) => a[1].dl - b[1].dl || a[0] - b[0]);
+    for (const [k, z] of due) {
+      cuts.delete(k);
+      const p = cutPiece(z.c, z.cells);
+      if (p.safe) continue;
+      for (const i of p.cells.slice().sort((a, b) => a - b)) {
+        let to = orig[i];
+        // хозяин земли выбыл — участок забирает сосед, у которого вокруг больше всего клеток
+        if (!land(to) || !C[to] || !cellsOf[to].length) {
+          const cnt = new Map(); for (const j of p.cells) for (const m of nbs(j)) { const w = own[m]; if (land(w) && w !== z.c) cnt.set(w, (cnt.get(w) || 0) + 1); }
+          to = [...cnt].sort((a, b) => b[1] - a[1] || a[0] - b[0])[0]?.[0];
+        }
+        if (to) setCell(i, to, 'cut');
+      }
+      cutErasedN++;
+      if (!quietRun && z.c === me) eventNote(T('Отрезанный участок вернулся хозяевам: −') + p.cells.length + ' ' + plural(p.cells.length, T('клетка'), T('клетки'), T('клеток')), p.cells[0], true);
+      changed.add(z.c); reconcile(z.dl);
+    }
+  }
+  function dueTime(){
+    let next=Infinity;
+    for(const t of capitSince.values())next=Math.min(next,t+CAPIT_WAIT);
+    for(let c=1;c<=N;c++)if(backBy[c])next=Math.min(next,backBy[c]);
+    for(const z of cuts.values())next=Math.min(next,z.dl);
+    return next;
+  }
+  function settle(t){
+    reconcile(t);
+    cutSettle(t);
+    for(let c=1;c<=N;c++){
+      if(backBy[c]&&t>=backBy[c]){
+        const end=backBy[c];
+        if(survived(c)){
+          fallAt[c]=null;backBy[c]=0;
+          if(c===me||c===homeIdx())eventNote(C[c].n+T(' удержалась'),capOf[c].core,true);
+        }else surrender(c,end,true);
+        changed.add(c);reconcile(t);
+      }
+      if(capitSince.has(c)&&t>=capitSince.get(c)+CAPIT_WAIT){
+        const end=capitSince.get(c)+CAPIT_WAIT;
+        surrender(c,end,false);reconcile(t);
+      }
+    }
+  }
+  function outTick(){
+    if(!st||!cellsOf.length||liveLoading)return;
+    if(LIVE)syncClock();else if(!st.season.over)settle(seasonT());
+    if(!me||lapse||sealed||st.season.over)return;
+    const h=homeIdx()||me,o=outOf(h),mo=outOf(me);
+    const mk=mo?(mo.out?1:2):0;
+    if(mk!==outK){outK=mk;myDirty=true;req()}
+    if(o&&!o.out&&st.openSeen!==o.until){st.openSeen=o.until;showBackPopup(h,o)}
+    if(o?.out&&o.until-seasonT()<=900000&&st.warnAt!==o.until){
+      st.warnAt=o.until;eventNote(C[h].n+T(' · высадка ')+hhmm(o.until),capOf[h].core,true)
+    }
+    if(me!==h&&cellsOf[h].length&&st.openSeen!=='home'){st.openSeen='home';eventNote(T('Родная страна снова на карте. Нажми «Вернуться».'),capOf[h].core,true)}
+    tacticalStatus();
+  }
+  function capitTick(){if(!LIVE&&st&&!st.season.over)settle(seasonT())}
+  function switchTo(c){
+    if(!me||!c||c===me||!st||lapse||sealed||st.season.over||LIVE&&!seasonActive())return;
+    const h=homeIdx(),o=outOf(c);
+    if(o?.out||!(c===h||outOf(me)?.out))return toast(T('Сейчас перейти нельзя'),true);
+    if(LIVE)return submit('switch',{c});
+    if(c===h)st.home=null;else if(!h)st.home=C[me].id;
+    st.openSeen=0;setMe(c,true);clearTarget();$('#away').hidden=true;save();
+  }
+  function splash(j,c){
+    if(!land(own[j])||own[j]===c||!nbs(j).some(i=>own[i]===c))return [];
+    const x=j%COLS,y=Math.floor(j/COLS),pool=new Set();
+    for(let dx=-1;dx<=1;dx++)for(let dy=-1;dy<=1;dy++){
+      const i=cellIndex(x+dx,y+dy);
+      if(i>=0&&land(own[i]))pool.add(i);
+    }
+    const group=new Set([j]);
+    for(const i of group)for(const m of nbs(i))if(pool.has(m))group.add(m);
+    return [...group].filter(i=>own[i]!==c).sort((a,b)=>a-b);
+  }
+  const areaSignature=list=>list.map(i=>i+'-'+own[i]+'-'+(hpOf(i)-dmgOf(i))).join('.');
+  function strike(c,j,area,actor,source){
+    const list=area?splash(j,c):[j],taken=[],hits=[],from={};
+    for(const i of list)(hitCell(i,c)?taken:hits).push(i);
+    for(const i of taken){
+      if(capCoreSet.has(i))capTaker.set(i,{u:actor,t:seasonT(),v:c});
+      const o=own[i];if(land(o)&&o!==c)from[o]=(from[o]||0)+1;
+      setCell(i,c,source);
+    }
+    const pocket=source==='bot'?[]:pockets(c,taken);
+    for(const i of pocket){const o=own[i];if(land(o)&&o!==c)from[o]=(from[o]||0)+1;setCell(i,c,source)}
+    if(!quietRun&&me===c&&pocket.length)stamp(T('Котёл закрыт'),'+'+pocket.length+T(' клеток'));
+    reconcile(seasonT());
+    return {list,hits,taken:taken.concat(pocket),pocket,from};
+  }
+  function trackStats(s,res,c){
+    s.hits=(s.hits||0)+res.list.length;
+    for(const i of res.taken){
+      s.painted++;
+      if(orig[i]===c)s.retaken++;else s.captured++;
+    }
+  }
+  function battleResult(res,j,area){
+    if(area)toast(T('Взято: ')+res.taken.length+T(' · повреждено: ')+res.hits.length);
+    else if(res.hits.length)toast(T('Осталось ударов: ')+(hpOf(j)-dmgOf(j))+T(' · восстановление через 60 с'));
+    else if(!res.pocket.length)toast(T('Клетка перешла к тебе'));
+  }
+  function commitMove(j,area,signature){
+    if(!LIVE&&st&&!st.season.over)settle(seasonT());
+    if(!me||!st||lapse||st.season.over||seasonT()>=SEASON||LIVE&&(!canWrite||!seasonActive()||liveLoading))return toast(T('Ход сейчас недоступен'),true);
+    const why=canPaint(me,j);
+    if(why)return toast(T('Цель изменилась. Выбери клетку заново.'),true);
+    const list=area?splash(j,me):[j];
+    if(!list.length||areaSignature(list)!==signature){inspectCell(j);return toast(T('Обстановка изменилась. Проверь цель ещё раз.'),true)}
+    tickEnergy();
+    if(area?(!st.bombs&&!unl()):(!st.energy.n&&!unl()))return toast(area?T('Бомбы закончились'):T('Подожди восстановления энергии'),true);
+    if(LIVE){submit(area?'area':'hit',{c:me,i:j,owner:own[j],sig:area?signature:''});clearTarget();return}
+    if(area){if(!unl())st.bombs--;st.stats.bombs++}
+    else if(!unl()){if(st.energy.n===maxE())st.energy.t=Date.now();st.energy.n--}
+    const ob=own[j],res=strike(me,j,area,'me','me');
+    trackStats(st.stats,res,me);onMyMove(area?'area':'hit',me,res,ob);st.stats.byCountry[me]=(st.stats.byCountry[me]||0)+res.taken.length;battleResult(res,j,area);
+    clearTarget();capTick(false);renderEnergy();renderMe();saveSoon();req();
+  }
+  function tap(px,py,pt){
+    if(lapse){if(stage.classList.contains('clean'))cleanMode(false);return}
+    const j=cellAt(px,py);if(j<0||!W||liveLoading)return;
+    if(!me||swapMode){
+      if(LIVE&&(!seasonActive()||!canWrite))return;
+      if($('#start').hidden)openStart();
+      if(land(own[j]))previewCountry(own[j]);return
+    }
+    if(!$('#start').hidden||panel||st?.season.over||sealed)return;
+    if(markArmed){placeMark(j);return}
+    if(shieldArmed){placeShield(j);return}
+    if(k()*S<(pt==='mouse'?5:8)){gotoCell(j);return}
+    if((lookMode&&!bombArmed)||(LIVE&&!canWrite)){inspectCell(j);return}
+    if(targetCell)clearTarget(false);
+    const why=canPaint(me,j);
+    if(why==='out'){showOutPopup(me);return}
+    if(why){nope(j,px,py,NEAR[why]||WHY[why]||T('Своя клетка'));return}
+    const list=bombArmed?splash(j,me):[j];
+    if(!list.length){nope(j,px,py,T('Выбери чужую клетку у своей сухопутной границы'));return}
+    commitMove(j,bombArmed,areaSignature(list));
+  }
+
+  // Журнал V2. Каждый ход имеет неизменный ключ. Устройства воспроизводят одни и те же намерения,
+  // а не присланные клиентом результаты захвата. Записываем только подтверждённые операции.
+  const dayUTC = t => new Date(t).toISOString().slice(0,10);
+  const KDAY=86400000, JOURNAL='pw2', stepMs=10000;
+  let ledger=new Map(),seq=[],cursor=0,modelEdge=-1, nextDef=stepMs,defCredit,closedAt=SEASON,seasonSeed={},sessionKey=0;
+  let dirtyHistory=false,playingBack=false,netState=T('Соединение'),pending=null,pendingDay=false,dirtyFrom=Infinity,ckpts=[];
+  const results=new Map(),activeDefense=new Set(),controlDirty=new Set();
+  const turnOrder=(a,b)=>a.t-b.t||(a.id<b.id?-1:a.id>b.id?1:0);
+  const playerCountry=p=>p?.ci||0;
+  const timeNow=()=>Math.min(closedAt-1,Math.max(0,Date.now()-season.start));
+  const recentXp=(p,t)=>Object.entries(p.xpDays||{}).reduce((sum,[key,value])=>sum+(key>=dayUTC(t-29*KDAY)&&key<=dayUTC(t)?value:0),0);
+  const earned=(p,t)=>rankOf(recentXp(p,t));
+  const capacity=p=>Math.min(30,BASE_MAX+(p.streak.days>=2?5:0)+(p.streak.days>=7?5:0)+Math.min(10,p.invites*2)+(TIERS[p.rank]?.e||0));
+  const interval=(p,t=Date.now())=>LIVE_REGEN/Math.min(2,(p.streak.days>=3?1.5:1)*(TIERS[p.rank]?.r||1)*(1+Math.min(3,p.caps)*0.1)*((p.march||0)>t?1.5:1));
+  function charge(p,t){
+    const e=p.energy,dt=Math.max(0,t-e.t),top=capacity(p);
+    if(e.n>=top){e.n=top;e.f=0;e.t=t;return}
+    const q=e.f+dt/interval(p,t);e.n=Math.min(top,e.n+Math.floor(q));e.f=e.n>=top?0:q-Math.floor(q);e.t=t;
+  }
+  function credit(p,n,kind,t){
+    const key=dayUTC(t);
+    if(p.xpDay!==key){p.xpDay=key;p.xpG=0}
+    if(kind==='play'){n=Math.min(n,Math.max(0,XP_CAP-p.xpG));p.xpG+=n}
+    if(n){p.xpDays[key]=(p.xpDays[key]||0)+n}
+    p.rank=earned(p,t);
+    if(p.energy.n>capacity(p)){p.energy.n=capacity(p);p.energy.f=0}
+    if(p.rank===3&&p.supBombDay!==key){p.bombs=Math.min(10,p.bombs+1);p.supBombDay=key}
+    xps.set(p.u,p.xpDays);
+  }
+  function login(p,t){
+    charge(p,t);
+    const key=dayUTC(t);
+    if(p.lastLogin!==key){
+      p.streak.days=p.streak.last===dayUTC(t-KDAY)?p.streak.days+1:p.streak.last===key?p.streak.days:1;
+      p.streak.last=key;p.lastLogin=key;
+      if(p.streak.days>=5&&p.bombDay!==key){p.bombs=Math.min(10,p.bombs+1);p.bombDay=key}
+      credit(p,XP_LOGIN,'bonus',t);
+    }
+    p.rank=earned(p,t);
+  }
+  function createParticipant(e,c,t){
+    const s=Object.prototype.hasOwnProperty.call(seasonSeed,e.pid)?seasonSeed[e.pid]:null;
+    const p={ci:c,c:C[c].id,u:e.u,anon:e.anon===true,first:c,home:null,t,by:(e.by!==e.pid&&players.has(e.by))?e.by:null,
+      stats:{painted:0,captured:0,retaken:0,bombs:0,hits:0,points:0},energy:{n:BASE_MAX,t,f:0},
+      streak:{days:s?.days||0,last:s?.day||''},xpDays:{...s?.xp},rank:0,lastLogin:s?.login||'',xpG:s?.g||0,xpDay:s?.gd||'',
+      bombs:1,bombDay:s?.bombDay||'',supBombDay:s?.supDay||'',invites:0,caps:0,scored:new Map(),useful:new Set(),
+      activity:{},byCountry:{},vs:{},invited:false};
+    p.caps=capFall.reduce((n,v)=>n+(v===c),0);players.set(e.pid,p);login(p,t);credit(p,0,'bonus',t);return p;
+  }
+  function controlUpdate(){
+    if(!controlDirty.size)return;
+    for(const z of controlDirty){
+      const owner=own[z.core],prev=capFall[z.ci];
+      const by=owner!==z.ci && 2*z.zone.reduce((a,j)=>a+Number(own[j]===owner),0)>z.zone.length?owner:0;
+      if(prev!==by){
+        for(const p of players.values())if(p.ci===prev||p.ci===by){charge(p,worldNow());p.caps+=p.ci===by?1:-1}
+        capFall[z.ci]=by;if(!by&&lost[z.ci].size)activeDefense.add(z.ci);
+      }
+    }
+    controlDirty.clear();
+  }
+  // Номер такта и страна полностью определяют выбор бота. Боты не требуют открытой вкладки владельца.
+  // Безлимит игрокам и тестовая атака ботов — события владельца в журнале, у всех считаются одинаково.
+  const grantMap=new Map();let atkOrder=null,atkCredit=new Float64Array(1);
+  function attackStep(t){
+    const o=atkOrder;if(!o||!cellsOf[o.c]||!cellsOf[o.c].length)return;
+    const to=o.c,cand=[];
+    for(const j of cellsOf[to])for(const n of nbs(j)){const v=own[n];if(land(v)&&v!==to&&(!o.f||v===o.f)){cand.push(j*256+v);break}}
+    if(!cand.length)return;
+    cand.sort((a,b)=>a-b);
+    const att=[...new Set(cand.map(x=>x&255))].sort((a,b)=>a-b);
+    let budget=60;
+    for(const a of att){
+      const inc=(online(a,season.start+t)+1)*stepMs/(LIVE_REGEN*0.1);
+      atkCredit[a]=Math.min(20,atkCredit[a]+Math.round(inc*1e6)/1e6);
+      const mine=cand.filter(x=>(x&255)===a);if(!mine.length)continue;
+      const seed=((Math.imul(a,48271)^Math.imul(Math.floor(t/stepMs),1664525))>>>0)%mine.length;let q=0;
+      while(atkCredit[a]>=1&&budget>0){
+        atkCredit[a]--;budget--;
+        let j=-1;
+        for(const x of mine){const i=Math.floor(x/256);if(own[i]===to&&dmgOf(i)&&dmgBy[i]===a){j=i;break}}
+        for(let l=0;l<mine.length&&j<0;l++){const i=Math.floor(mine[(seed+q+l)%mine.length]/256);if(own[i]===to&&!canPaint(a,i))j=i}
+        q++;if(j<0)break;
+        strike(a,j,false,'','bot');controlUpdate();
+      }
+    }
+  }
+  function defenseStep(t){
+    for(const c of [...activeDefense].sort((a,b)=>a-b)){
+      const L=lost[c];if(!L.size){activeDefense.delete(c);defCredit[c]=0;continue}
+      if(!cellsOf[c].length||capFall[c]){defCredit[c]=0;activeDefense.delete(c);continue}
+      const inc=botPower(c,season.start+t)*stepMs/(LIVE_REGEN*BOT_DEF);
+      defCredit[c]=Math.min(6,defCredit[c]+Math.round(inc*1e6)/1e6);
+      if(defCredit[c]<1)continue;
+      const pool=[...L],seed=((Math.imul(c,48271)^Math.imul(Math.floor(t/stepMs),1664525))>>>0)%pool.length;
+      while(defCredit[c]>=1){
+        let best=-1,score=-1;
+        for(let l=0;l<pool.length;l++){
+          const i=pool[(l+seed)%pool.length];if(!L.has(i)||canPaint(c,i))continue;
+          const val=(capZone.has(i)?4:0)+(dmgOf(i)?2:0)+(capCoreSet.has(i)?8:0);
+          if(val>score){best=i;score=val}
+          if(l>128&&best>=0)break;
+        }
+        if(best<0){defCredit[c]=0;activeDefense.delete(c);break}
+        defCredit[c]--;strike(c,best,false,'','bot');controlUpdate();
+      }
+    }
+  }
+  function advanceTo(t){
+    for(;;){
+      let due=dueTime();
+      if(!activeDefense.size&&!atkOrder){
+        const n=Math.floor(Math.min(t,due)/stepMs)*stepMs;
+        if(n>=nextDef){nextDef=n+stepMs;modelEdge=Math.max(modelEdge,n)}
+      }
+      const time=Math.min(due,nextDef);
+      if(time>t)break;
+      simClock=time;
+      if(due===time){settle(time);controlUpdate()}
+      if(nextDef===time){nextDef+=stepMs;defenseStep(time);attackStep(time)}
+      modelEdge=time;
+    }
+    simClock=t;
+  }
+  function accept(e){
+    const t=season.start+e.t,p=players.get(e.pid),c=e.c;
+    if(e.op==='grant'||e.op==='atk'){
+      if(!season.owner||e.u!==season.owner)return T('Это может только владелец карты');
+      if(e.op==='grant'){if(e.on)grantMap.set(e.g,true);else grantMap.delete(e.g);return true}
+      atkOrder=e.on?{c,f:Number.isInteger(e.f)&&e.f>0&&e.f<=N&&e.f!==c?e.f:0}:null;atkCredit.fill(0);return true;
+    }
+    if(e.op==='join'){
+      if(p||!C[c]||outOf(c)?.out)return T('Страну уже выбрали или она выбыла');
+      createParticipant(e,c,t);return true;
+    }
+    if(!p||p.u!==e.u)return T('Не выбрана страна');
+    login(p,t);
+    if(e.op==='day')return true;
+    if(e.op==='item')return acceptItem(p,e,t);
+    if(e.op==='switch'){
+      if(!C[c]||c===p.ci||outOf(c)?.out||!(c===p.first||outOf(p.ci)?.out))return T('Смена команды сейчас недоступна');
+      p.ci=c;p.c=C[c].id;p.home=c===p.first?null:C[p.first].id;
+      p.caps=capFall.reduce((n,v)=>n+(v===c),0);return true;
+    }
+    const j=e.i,area=e.op==='area';
+    if(c!==p.ci||!Number.isInteger(j)||j<0||j>=own.length||canPaint(c,j)||own[j]!==e.owner)return T('Цель уже изменилась');
+    if(area&&(!splash(j,c).length||areaSignature(splash(j,c))!==e.sig))return T('Область изменилась. Выбери её снова');
+    const free=grantMap.get(e.pid)===true;
+    if(area){
+      if(!free){if(p.bombs<1)return T('Бомбы закончились');p.bombs--}
+      p.stats.bombs++;
+    }else if(!free){
+      if(p.energy.n<1)return T('Нет энергии');p.energy.n--;
+    }
+    const res=strike(c,j,area,p.u,'live');
+    trackStats(p.stats,res,c);
+    p.byCountry[c]=(p.byCountry[c]||0)+res.taken.length;
+    if(!p.vs)p.vs={};for(const k in res.from)p.vs[k]=(p.vs[k]||0)+res.from[k];
+    for(const i of res.taken)if(cityHP.has(i))p.stats.city=(p.stats.city||0)+1;
+    // сеанс: ходы без перерыва дольше SES_GAP; храним [начало, последний ход, лучший сеанс]
+    if(!p.ses||t-p.ses[1]>SES_GAP)p.ses=[t,t,p.ses?p.ses[2]:0];
+    p.ses[1]=t;if(t-p.ses[0]>p.ses[2])p.ses[2]=t-p.ses[0];
+    let xp=0;
+    for(const i of new Set([...res.list,...res.pocket])){
+      if(!p.scored.has(i)||t-p.scored.get(i)>=60000){
+        xp+=orig[i]===c?3:2;p.scored.set(i,t);
+      }
+    }
+    for(const i of res.taken){
+      const key='p'+i,prior=p.scored.get(key);
+      if(prior==null||t-prior>=300000){
+        p.stats.points++;p.useful.add(i);p.activity[c]=(p.activity[c]||0)+1;p.scored.set(key,t);
+      }
+    }
+    credit(p,xp,'play',t);
+    if(p.by&&!p.invited&&p.useful.size>=5){
+      p.invited=true;const inviter=players.get(p.by);
+      if(inviter&&inviter.invites<5){
+        charge(inviter,t);inviter.invites++;inviter.bombs=Math.min(10,inviter.bombs+1);credit(inviter,XP_INV,'bonus',t);
+      }
+    }
+    controlUpdate();return res;
+  }
+  // предмет из обоза: у всех считается одинаково, лимит в день на игрока
+  function acceptItem(p,e,t){
+    const k=e.k,key=dayUTC(t);if(!ITEMS[k])return T('Неизвестный предмет');
+    if(p.itemDay!==key){p.itemDay=key;p.itemN={}}
+    const n=p.itemN[k]||0;if(n>=ITEMS[k].day)return T('На сегодня лимит: ')+ITEMS[k].day;
+    charge(p,t);
+    if(k==='bomb'){if(p.bombs>=10)return T('Бомб уже 10');p.bombs++}
+    else if(k==='ration'){const top=capacity(p);if(p.energy.n>=top)return T('Запас энергии и так полный');p.energy.n=Math.min(top,p.energy.n+10)}
+    else if(k==='march')p.march=Math.max(p.march||0,t)+MARCH_MS;
+    else{const j=e.i;if(!Number.isInteger(j)||j<0||j>=own.length||own[j]!==p.ci)return T('Щит ставится на клетку своей страны');putShield(j,p.ci,e.t)}
+    p.itemN[k]=n+1;return true;
+  }
+  function rewind(){
+    quietRun=true;playingBack=true;ckpts=[];shields.clear();grantMap.clear();atkOrder=null;atkCredit=new Float64Array(N+1);
+    own=orig.slice();resetCore();indexCells();changed.clear();capitSince.clear();capitDone.clear();capTaker.clear();cuts.clear();cutChk.clear();
+    activeDefense.clear();controlDirty.clear();lost=Array.from({length:N+1},()=>new Set());
+    capFall.fill(0);cursor=recN=0;nextDef=stepMs;modelEdge=-1;defCredit=new Float64Array(N+1);
+    players.clear();results.clear();statU.clear();xps.clear();paintsBy=[];dmgSet.clear();
+    for(let i=0;i<own.length;i++)pix(gimg,i,own[i]);
+    for(const z of caps){z.by=0;z.hit=false;z.hold=0;z.atkT=0}
+    myDirty=cellsDirty=gridDirty=vecDirty=true;
+  }
+  function reflect(){
+    const p=players.get(myPid);
+    if(p){
+      const ci=p.ci,old=me;
+      Object.assign(st,{stats:{...p.stats},energy:{...p.energy},streak:{...p.streak},xpDays:{...p.xpDays},xpG:p.xpG,xpDay:p.xpDay,home:p.home,invites:p.invites,bombs:p.bombs});
+      if(old!==ci){
+        st.openSeen=0;clearTarget();$('#away').hidden=true;markArmed='';setMe(ci,true);
+        if(!old&&!liveLoading)eventNote(T('Выбери точку на границе. Сначала проверь прочность.'),capOf[ci].core,true);
+      }
+    }else if(me){me=0;hideHUD()}
+  }
+  function applyStream(target=timeNow()){
+    if(!season||liveLoading)return;
+    let from=dirtyHistory?-Infinity:dirtyFrom;
+    if(cursor<seq.length&&seq[cursor].t<=modelEdge)from=Math.min(from,seq[cursor].t);
+    const restart=from<Infinity;
+    const mine=restart&&!sealed&&me?[...seq].reverse().find(e=>e.pid===myPid&&e.t>=target-60000&&results.get(e.id)?.list):null;
+    if(restart){
+      // поздний ход: откатываемся к последнему снимку раньше него, а не пересчитываем весь сезон
+      ckpts=from>-Infinity?ckpts.filter(c=>c.t<from):[];
+      const k=ckpts.length?ckpts[ckpts.length-1]:null;
+      if(k){restoreCkpt(k);rollbacks++}else{rewind();rewinds++}
+      dirtyHistory=false;dirtyFrom=Infinity;
+    }
+    try{
+      // снимки на сетке каждые 20 с за последние полторы минуты: состояние ровно после всех ходов до этого момента
+      const ckUpTo=lim=>{
+        let Tv=Math.max(target-CK_SPAN,ckpts.length?ckpts[ckpts.length-1].t+1:0);Tv=Math.ceil(Tv/CK_GAP)*CK_GAP;
+        for(;Tv<=lim;Tv+=CK_GAP){advanceTo(Tv);pushCkpt(Tv)}
+      };
+      while(cursor<seq.length&&seq[cursor].t<=target){
+        ckUpTo(seq[cursor].t-1);
+        const e=seq[cursor++];advanceTo(e.t);
+        results.set(e.id,accept(e));modelEdge=e.t;
+      }
+      ckUpTo(target);
+      advanceTo(target);
+      for(const i of dmgSet)if(!dmgOf(i)){clearDmg(i);modelEdge=Math.max(modelEdge,target)}
+    }finally{simClock=null;quietRun=false;playingBack=false}
+    reflect();capTick(restart);myDirty=true;vecDirty=true;req();
+    if(mine&&typeof results.get(mine.id)==='string'){
+      historyItems=historyItems.filter(item=>item.at!==season.start+mine.t);
+      eventNote(T('Более ранний ход изменил цель. Ресурс возвращён.'),mine.i,true);renderEnergy();
+    }
+  }
+  // Снимки состояния модели раз в 20 с (последние три). Ход, пришедший с опозданием, откатывает модель
+  // к снимку до него — это доли секунды вместо пересчёта всего сезона с первого хода.
+  const CK_GAP=20000,CK_SPAN=90000,CK_KEEP=3;let rollbacks=0,rewinds=0;
+  function pushCkpt(t){ckpts.push(takeCkpt(t));if(ckpts.length>CK_KEEP)ckpts.shift()}
+  function takeCkpt(t){
+    const sp=[];for(let i=0;i<since.length;i++)if(since[i])sp.push(i);
+    const si=Int32Array.from(sp),sv=new Float64Array(sp.length);for(let q=0;q<sp.length;q++)sv[q]=since[sp[q]];
+    return {t,cursor,recN,nextDef,modelEdge,own:own.slice(),core:core.slice(),si,sv,
+      dm:[...dmgSet].map(i=>[i,dmg[i],dmgT[i],dmgBy[i]]),lost:lost.map(x=>[...x]),capFall:capFall.slice(),defCredit:defCredit.slice(),
+      fallAt:fallAt.slice(),backBy:backBy.slice(),changed:[...changed],capitSince:[...capitSince],capitDone:[...capitDone],
+      capTaker:[...capTaker].map(([a,b])=>[a,{...b}]),activeDefense:[...activeDefense],controlDirty:[...controlDirty],
+      players:structuredClone(players),paintsBy:paintsBy.slice(),caps:caps.map(z=>[z.by,z.hit,z.hold,z.atkT]),
+      grants:[...grantMap],atk:atkOrder&&{...atkOrder},atkCredit:atkCredit.slice(),shields:[...shields].map(([a,b])=>[a,b.slice()]),
+      cuts:[...cuts].map(([a,b])=>[a,{c:b.c,dl:b.dl,cells:b.cells.slice()}]),cutChk:[...cutChk]};
+  }
+  function restoreCkpt(k){
+    quietRun=true;playingBack=true;
+    for(let i=0;i<own.length;i++)if(own[i]!==k.own[i]){own[i]=k.own[i];pix(gimg,i,own[i]);markCell(i)}
+    core.set(k.core);since.fill(0);for(let q=0;q<k.si.length;q++)since[k.si[q]]=k.sv[q];
+    for(const i of dmgSet)dmg[i]=0;dmgSet.clear();for(const [i,a,b,c] of k.dm){dmg[i]=a;dmgT[i]=b;dmgBy[i]=c;dmgSet.add(i)}
+    lost=k.lost.map(a=>new Set(a));capFall.set(k.capFall);defCredit=k.defCredit.slice();fallAt=k.fallAt.slice();backBy=k.backBy.slice();
+    changed=new Set(k.changed);
+    capitSince.clear();for(const [a,b] of k.capitSince)capitSince.set(a,b);
+    capitDone.clear();for(const [a,b] of k.capitDone)capitDone.set(a,b);
+    capTaker.clear();for(const [a,b] of k.capTaker)capTaker.set(a,{...b});
+    activeDefense.clear();for(const c of k.activeDefense)activeDefense.add(c);
+    controlDirty.clear();for(const z of k.controlDirty)controlDirty.add(z);
+    players.clear();for(const [a,b] of structuredClone(k.players))players.set(a,b);
+    xps.clear();for(const q of players.values())xps.set(q.u,q.xpDays);
+    paintsBy=k.paintsBy.slice();caps.forEach((z,q)=>{[z.by,z.hit,z.hold,z.atkT]=k.caps[q]});
+    grantMap.clear();for(const [a,b] of k.grants)grantMap.set(a,b);shields.clear();for(const [a,b] of k.shields)shields.set(a,b.slice());atkOrder=k.atk&&{...k.atk};atkCredit=k.atkCredit.slice();
+    cursor=k.cursor;recN=k.recN;nextDef=k.nextDef;modelEdge=k.modelEdge;
+    cuts=new Map(k.cuts.map(([a,b])=>[a,{c:b.c,dl:b.dl,cells:b.cells.slice()}]));cutChk=new Set(k.cutChk);
+    reindex();
+    myDirty=cellsDirty=vecDirty=true;
+  }
+  // списки клеток стран по текущей карте — без сброса повреждений и выбывания
+  function reindex(){
+    cellsOf=[];for(let c=0;c<=N;c++)cellsOf.push([]);
+    posOf.fill(-1);homeN=new Int32Array(N+1);coastN=new Int32Array(N+1);
+    for(let i=0;i<own.length;i++){const v=own[i];if(land(v)){posOf[i]=cellsOf[v].length;cellsOf[v].push(i);if(core[i]===v)homeN[v]++;if(ocean(i))coastN[v]++}}
+  }
+  function syncClock(){
+    if(!season||liveLoading)return;
+    const t=timeNow();
+    if(nextDef<=t||dueTime()<=t||seq[cursor]?.t<=t)applyStream(t);
+    const p=players.get(myPid);
+    if(p&&canWrite&&seasonActive()&&!pendingDay&&p.lastLogin!==dayUTC(Date.now())&&!document.hidden){
+      pendingDay=true;submit('day',{}).finally(()=>{pendingDay=false})
+    }
+  }
+  function addEvent(e){
+    if(ledger.has(e.id)||!Number.isSafeInteger(e.t)||e.t<0||e.t>=closedAt||
+      !['hit','area','join','switch','day','grant','atk','item'].includes(e.op)||typeof e.u!=='string'||!e.u||e.pid!==safeId(e.u)||
+      (e.op==='grant'?typeof e.g!=='string'||!e.g:e.op!=='day'&&(!Number.isInteger(e.c)||e.c<1||e.c>N)))return;
+    ledger.set(e.id,e);
+    if(!seq.length||turnOrder(seq[seq.length-1],e)<0)seq.push(e);
+    else{
+      let lo=0,hi=seq.length;
+      while(lo<hi){const mid=(lo+hi)>>1;if(turnOrder(seq[mid],e)<0)lo=mid+1;else hi=mid}
+      seq.splice(lo,0,e);if(lo<cursor)dirtyFrom=Math.min(dirtyFrom,e.t);
+    }
+  }
+  // Журнал в базе: страница игрока — {start, v:3, u, ev: "[[t,op,...],...]"}. Ход занимает ~25 байт вместо ~110,
+  // а автор и его id хранятся один раз на страницу. Старый формат (events) тоже читается.
+  function packEv(e){
+    switch(e.op){
+      case 'hit':return [e.t,0,e.c,e.i,e.owner];
+      case 'area':return [e.t,1,e.c,e.i,e.owner,e.sig||''];
+      case 'join':return [e.t,2,e.c,e.anon?1:0,e.by||''];
+      case 'switch':return [e.t,3,e.c];
+      case 'day':return [e.t,4];
+      case 'grant':return [e.t,5,e.g,e.on?1:0];
+      case 'atk':return [e.t,6,e.c,e.f||0,e.on?1:0];
+      case 'item':return [e.t,7,e.c,ITEM_KEYS.indexOf(e.k),e.i|0];
+    }
+    const o={...e};delete o.pid;delete o.u;delete o.id;return o;
+  }
+  function unpackEv(a,u){
+    const pid=safeId(u);
+    if(!Array.isArray(a))return a&&typeof a==='object'&&typeof a.op==='string'?{...a,u,pid}:null;
+    const t=a[0];
+    switch(a[1]){
+      case 0:return {op:'hit',t,c:a[2],i:a[3],owner:a[4],sig:'',u,pid};
+      case 1:return {op:'area',t,c:a[2],i:a[3],owner:a[4],sig:String(a[5]||''),u,pid};
+      case 2:return {op:'join',t,c:a[2],anon:a[3]===1,by:typeof a[4]==='string'&&a[4]?a[4]:null,u,pid};
+      case 3:return {op:'switch',t,c:a[2],u,pid};
+      case 4:return {op:'day',t,u,pid};
+      case 5:return {op:'grant',t,g:String(a[2]||''),on:a[3]===1,u,pid};
+      case 6:return {op:'atk',t,c:a[2],f:a[3]|0,on:a[4]===1,u,pid};
+      case 7:return {op:'item',t,c:a[2],k:ITEM_KEYS[a[3]]||'',i:a[4]|0,u,pid};
+    }
+    return null;
+  }
+  // сколько ходов в странице журнала (для архива сезона)
+  function turnCount(d){
+    try{if(d&&d.v===3&&typeof d.ev==='string')return JSON.parse(d.ev).length;if(d&&typeof d.events==='string')return JSON.parse(d.events).length}catch{}
+    return 0;
+  }
+  function loadTurn(doc){
+    const d=doc.data();
+    if(!d||d.start!==season.start)return;
+    const id=k=>doc.id+'_'+String(k).padStart(3,'0');
+    if(d.v===3&&typeof d.ev==='string'&&typeof d.u==='string'&&d.u){
+      let list;try{list=JSON.parse(d.ev)}catch{return}
+      if(!Array.isArray(list))return;
+      list.forEach((v,k)=>{const e=unpackEv(v,d.u);if(e)addEvent({...e,id:id(k)})});
+      return;
+    }
+    if(typeof d.events!=='string')return;
+    let entries;try{entries=JSON.parse(d.events)}catch{return}
+    if(!Array.isArray(entries))return;
+    entries.forEach((v,k)=>{if(v&&typeof v==='object')addEvent({...v,id:id(k)})});
+  }
+  // Ход применяется сразу и рассылается через комнату, а в базу страницы журнала уходят пачками раз в секунду.
+  // Неотправленных ходов не больше 120: без связи игра просит подождать.
+  const PAGE_EV=300,UNSAVED_MAX=120;
+  let writer=null,writers=[],localLast=-1;
+  function resetWriter(){writer={name:'a'+rnd(18),list:[],saved:0,busy:false,wait:0,fails:0};writers.push(writer)}
+  const unsaved=()=>writers.reduce((n,w)=>n+w.list.length-w.saved,0);
+  function submit(op,fields){
+    if(!LIVE||!canWrite||!seasonActive()||finalizing||liveLoading||sealed){toast(T('Общая карта пока недоступна'),true);return Promise.resolve(null)}
+    if(unsaved()>=UNSAVED_MAX){toast(T('Нет связи с базой — подожди, ходы ещё отправляются'),true);return Promise.resolve(null)}
+    if(!writer||writer.list.length>=PAGE_EV)resetWriter();
+    const t=Math.max(localLast+1,Date.now()-season.start);
+    if(t<0||t>=closedAt){toast(T('Приём ходов закрыт'),true);return Promise.resolve(null)}
+    const w=writer,e={...fields,op,t,pid:myPid,u:uid||devId},k=w.list.length,id=w.name+'_'+String(k).padStart(3,'0');
+    w.list.push(e);localLast=t;
+    addEvent({...e,id});applyStream(Math.max(t,timeNow()));
+    emitTurn(w.name,k,e);
+    const ok=results.get(id);
+    if(typeof ok==='string'){if(op!=='item')toast(ok+T(' · ресурс сохранён'),true);else toast(ok,true)}
+    else if(ok&&ok!==true){battleResult(ok,e.i,op==='area');onMyMove(op,e.c,ok,e.owner)}
+    if(ok===true&&(op==='join'||op==='switch')){refreshNames();closeStart();showHUD();flushTurns()}
+    saveLive();renderAll();tacticalStatus();
+    if(w.list.length-w.saved>=25)flushTurns();
+    return Promise.resolve(ok);
+  }
+  function flushTurns(){
+    if(!LIVE||!season||!db||!writers.length)return;
+    const now=Date.now(),u=uid||devId;
+    for(const w of writers){
+      if(w.busy||w.saved>=w.list.length||now<w.wait)continue;
+      const n=w.list.length,epoch=sessionKey;w.busy=true;
+      let ref;try{ref=db.collection(sPath()+'/turns').doc(w.name)}catch{w.busy=false;continue}
+      ref.set({start:season.start,v:3,u,ev:JSON.stringify(w.list.slice(0,n).map(packEv))})
+        .then(()=>{if(epoch!==sessionKey)return;wroteOk=true;w.saved=Math.max(w.saved,n);w.fails=0},err=>{if(epoch===sessionKey)onTurnErr(w,err)})
+        .then(()=>{w.busy=false;if(epoch===sessionKey)tacticalStatus()});
+    }
+    writers=writers.filter(w=>w===writer||w.busy||w.saved<w.list.length);
+  }
+  function onTurnErr(w,err){
+    const c=err&&err.code;
+    if(c==='revoked'||c==='not_granted'||((c==='invalid_argument'||c==='transform_error')&&!wroteOk)){
+      canWrite=false;dropUnsaved();toast(T('Режим просмотра: ходы не сохраняются'),true,5000);showHUD();return;
+    }
+    if(c==='quota_exceeded')toast(T('База общей карты заполнена — новые ходы не сохраняются'),true,6000);
+    w.fails++;w.wait=Date.now()+Math.min(15000,1500*w.fails)+Math.random()*1500;
+    if(w.fails===3)toast(T('Связь с базой плохая — ходы отправятся, когда она вернётся'),true,5000);
+  }
+  // запись не удалась окончательно — неотправленные ходы убираем из модели у себя
+  function dropUnsaved(){
+    const gone=new Set();
+    for(const w of writers)for(let k=w.saved;k<w.list.length;k++)gone.add(w.name+'_'+String(k).padStart(3,'0'));
+    for(const w of writers)w.list.length=w.saved;
+    if(!gone.size)return;
+    for(const id of gone)ledger.delete(id);
+    seq=seq.filter(e=>!gone.has(e.id));dirtyHistory=true;applyStream();
+  }
+  // мгновенная доставка хода другим игрокам; страница в базе всё равно придёт следом
+  function emitTurn(name,k,e){
+    if(!room||!canEmit||!season)return;
+    try{Promise.resolve(room.emit('paint',{v:3,s:season.n,st:season.start,d:name,k,e:packEv(e)})).catch(err=>{const c=err&&err.code;if(c==='not_permitted'||c==='not_granted'||c==='revoked')canEmit=false})}catch{canEmit=false}
+  }
+  function onRoomTurn(msg){
+    const d=msg&&msg.data,u=msg&&msg.by;
+    if(!d||d.v!==3||!season||liveLoading||sealed||d.s!==season.n||d.st!==season.start)return;
+    if(typeof u!=='string'||!u||typeof d.d!=='string'||!/^a[a-z0-9]{18}$/.test(d.d)||!Number.isInteger(d.k)||d.k<0||d.k>=PAGE_EV)return;
+    if(writers.some(w=>w.name===d.d))return;
+    const e=unpackEv(d.e,u);if(!e)return;
+    addEvent({...e,id:d.d+'_'+String(d.k).padStart(3,'0')});applyStream();
+  }
+  function joinLive(c){submit('join',{c,anon:!!$('#anon')?.checked,by:$('#inv')?.value||null})}
+  function saveLive(){
+    if(!season||!st)return;
+    try{localStorage.setItem(LKEY+':'+myPid,JSON.stringify({away:st.away,seen:st.seen,openSeen:st.openSeen}))}catch{}
+  }
+  function loadLocal(){
+    let pref={};try{pref=JSON.parse(localStorage.getItem(LKEY+':'+myPid))||{}}catch{}
+    st=newState(null);Object.assign(st,pref);st.season={...season};
+  }
+  function pushRec(t,e){
+    if(recN>=recT.length){const a=new Uint32Array(recN*2),b=new Uint32Array(recN*2);a.set(recT);b.set(recE);recT=a;recE=b}
+    recT[recN]=t;recE[recN++]=e;
+  }
+  function initLive(){
+    LIVE=true;liveLoading=true;showLoad(T('Синхронизация общей карты…'));
+    seasonUnsub=db.doc('game/pixelV2').onSnapshot(onSeasonSnap,onDbErr);
+    setTimeout(async()=>{if(!seasonSeen)try{
+      const snap=await db.doc('game/pixelV2').get();if(!seasonSeen)onSeasonSnap(snap)
+    }catch{}},3500);
+    watchExtra();
+    if(room)try{room.onPeers(ch=>countPeers(ch.peers),()=>{})}catch{}
+    if(room)try{room.on('paint',onRoomTurn,()=>{canEmit=false})}catch{canEmit=false}
+    setInterval(flushTurns,1000);
+    addEventListener('pagehide',flushTurns);document.addEventListener('visibilitychange',()=>{if(document.hidden)flushTurns()});
+    setTimeout(()=>{if(!seasonSeen)onDbErr()},14000);
+  }
+  function onDbErr(msg){
+    netState=T('Нет связи');liveLoading=true;
+    const el=$('#load');el.hidden=false;el.innerHTML=T('<div class="retry">Не удалось синхронизировать карту.<br><button class="btn" type="button" id="again">Подключиться снова</button></div>');
+    if(typeof msg==='string')el.querySelector('.retry').firstChild.textContent=msg;
+    $('#again').onclick=()=>location.reload();
+  }
+  let seasonSeen=false,sealed=false,finalizing=false;
+  function onSeasonSnap(s){
+    if(s.metadata?.fromCache||s.metadata?.hasPendingWrites)return;
+    seasonSeen=true;const d=s.exists?s.data():null;
+    if(!d){liveLoading=false;noSeason();return}
+    if(!Number.isInteger(d.n)||!Number.isSafeInteger(d.start))return onDbErr();
+    if(season?.n===d.n&&season.start===d.start)return;
+    if(season&&d.n<season.n)return;
+    enterSeason(d);
+  }
+  function enterSeason(d){
+    for(const off of subs)try{off()}catch{}
+    subs=[];if(lapse)closeLapse();
+    const epoch=++sessionKey;
+    season={n:d.n,start:d.start,owner:typeof d.own==='string'?d.own:''};closedAt=SEASON;sealed=finalizing=false;
+    try{seasonSeed=JSON.parse(d.profiles||'{}')}catch{seasonSeed={}}
+    liveLoading=true;netState=T('Синхронизация');pending=null;localLast=-1;writer=null;writers=[];ckpts=[];dirtyFrom=Infinity;seq=[];ledger.clear();dirtyHistory=true;
+    resetUI();me=0;historyItems=[];marks.clear();flashes=[];snaps.length=0;lostRecent=[];lossLog=[];awayChecked=false;
+    clearTarget();closeStart();hideHUD();panel=null;renderPanel();$('#over').hidden=true;loadLocal();showLoad(T('Загружаю журнал сезона…'));
+    clearTimeout(loadTimer);loadTimer=setTimeout(()=>{if(epoch===sessionKey&&liveLoading)onDbErr()},20000);
+    const turns=db.collection(sPath()+'/turns');
+    const receive=qs=>{
+      if(epoch!==sessionKey||sealed||qs.metadata?.fromCache||qs.metadata?.hasPendingWrites)return;
+      if(liveLoading&&Array.isArray(qs.docs)){for(const doc of qs.docs)loadTurn(doc)}
+      else for(const ch of qs.docChanges())if(ch.type!=='removed'&&!ch.doc.metadata?.hasPendingWrites)loadTurn(ch.doc);
+      const first=liveLoading;liveLoading=false;netState=T('В сети');clearTimeout(loadTimer);
+      const n=players.size;applyStream();
+      if(first){
+        $('#load').hidden=true;computeLabels();snap();capTick(true);focusTick(true);renderAll();
+        setTimeout(()=>{cerCheck();chainCheck()},2600);
+        if(!me&&seedPending()){showLoad(T('Ставлю тебя в команду…'));setTimeout(()=>{if(!me&&season){$('#load').hidden=true;hideHUD();openStart()}},6000)}
+        else if(!me){hideHUD();openStart();setTimeout(newsAuto,1300)}else{
+          showHUD();centerOn(me,500);setTimeout(awayLive,700);setTimeout(newsAuto,1300);
+          if(outOf(me)?.out)showOutPopup(me);
+        }
+      }
+      if(hall.has('s'+season.n))useFinish(hall.get('s'+season.n));if(first||players.size!==n){refreshNames();if(!$('#start').hidden&&!pv)renderPicks()}
+      if(panel==='rank')renderPanel();
+    };
+    subs.push(turns.onSnapshot(receive,()=>{if(epoch===sessionKey)onDbErr()}));
+    setTimeout(async()=>{if(epoch===sessionKey&&liveLoading)try{
+      const snapshot=await turns.get();if(liveLoading&&epoch===sessionKey)receive(snapshot)
+    }catch{}},4500);
+    subs.push(db.collection(sPath()+'/marks').onSnapshot(q=>{if(epoch===sessionKey)onMarksSnap(q)},()=>{}));
+    rosterDoc=null;rosterBusy=false;
+    subs.push(db.doc('rosterV2/s'+d.n).onSnapshot(r=>{
+      if(epoch!==sessionKey||r.metadata?.fromCache||r.metadata?.hasPendingWrites)return;
+      if(r.exists)applyRoster(r.data());else setTimeout(ensureRoster,300+Math.random()*1500);
+    },()=>{}));
+  }
+  function profiles(end,early){
+    const object=JSON.parse(JSON.stringify(seasonSeed));
+    for(const [pid,p] of players){
+      const activity=Object.keys(p.activity).map(Number).sort((a,b)=>p.activity[b]-p.activity[a]||a-b);
+      const t=activity[0]||p.first,ct=finalTop.indexOf(t),i=finalOrder.indexOf(pid);
+      const bonus=(p.stats.points>0?([150,100,50][ct]||0):0)+(i>=0&&i<3&&p.stats.points>0?100:0);
+      const xp={...p.xpDays},k=dayUTC(end);
+      if(bonus&&!early)xp[k]=(xp[k]||0)+bonus;
+      object[pid]={xp,days:p.streak.days,day:p.streak.last,login:p.lastLogin,gd:p.xpDay,g:p.xpG,bombDay:p.bombDay,supDay:p.supBombDay};
+    }
+    for(const [pid,p] of Object.entries(object)){
+      for(const d in p.xp)if(d<dayUTC(end-29*KDAY))delete p.xp[d];
+      if(!Object.keys(p.xp).length)delete object[pid];
+    }
+    return JSON.stringify(object);
+  }
+  let finalTop=[],finalOrder=[];
+  const SES_GAP=600000;
+  // лучшие игроки страны за сезон: по очкам, набранным за неё, затем по взятым за неё клеткам
+  function topFor(c,n=3){
+    return [...players.values()].filter(p=>(p.activity[c]||0)>0||(p.byCountry[c]||0)>0)
+      .sort((x,y)=>(y.activity[c]||0)-(x.activity[c]||0)||(y.byCountry[c]||0)-(x.byCountry[c]||0)||(x.u<y.u?-1:1))
+      .slice(0,n).map(p=>[p.u,p.activity[c]||0,p.byCountry[c]||0]);
+  }
+  // «Достойны упоминания»: донат, самый долгий сеанс, больше всех закрашенных клеток, решающие удары по городам
+  function mentions(end){
+    const best=f=>{let b=null,bv=0;for(const p of players.values()){const v=f(p);if(v>bv){bv=v;b=p}}return b?[b.u,b.c,bv]:null};
+    let don=null;
+    for(const s of sups.values()){
+      if(!(s.tier>=1&&s.tier<=3)||s.since>end||s.until<season.start)continue;
+      if(!don||s.tier>don[2]||(s.tier===don[2]&&s.since<don[3]))don=[s.u,([...players.values()].find(p=>p.u===s.u)||{}).c||'',s.tier,s.since];
+    }
+    return {don:don?don.slice(0,3):null,ses:best(p=>p.ses?p.ses[2]:0),cells:best(p=>p.stats.painted||0),city:best(p=>p.stats.city||0)};
+  }
+  async function writeHall(early){
+    if(!canWrite||!season||liveLoading||unsaved())return null;
+    const id='s'+season.n,ref=db.doc('hallV2/'+id),epoch=sessionKey;
+    const lease=await ref.acquire({holder:hostKey,ttlMs:12000});
+    if(!lease?.acquired)return null;
+    const saved=await ref.get();if(saved.exists&&saved.data()?.n===season.n)return saved.data();
+    const cutoff=early?Math.max(1,Math.min(SEASON,Date.now()-season.start)):SEASON;
+    const docs=await db.collection(sPath()+'/turns').get();
+    if(epoch!==sessionKey||docs.metadata?.fromCache)return null;
+    const entries={};
+    for(const doc of docs.docs){
+      loadTurn(doc);entries[doc.id]=turnCount(doc.data());
+    }
+    const allow=ev=>ev.t<cutoff&&Number(ev.id.slice(-3))<(entries[ev.id.slice(0,-4)]||0);
+    const prior=closedAt;
+    try{
+    seq=seq.filter(allow);closedAt=cutoff;dirtyHistory=true;applyStream(cutoff-1);
+    const rk=ranking(),a=awardData(),end=season.start+cutoff;
+    finalTop=rk.slice(0,3);finalOrder=[...players.keys()].sort((x,y)=>players.get(y).stats.points-players.get(x).stats.points||(x<y?-1:1));
+    const pl=finalOrder.filter(pid=>(players.get(pid).stats.hits||0)>0).map(pid=>{const p=players.get(pid);return [p.u,p.c,p.stats.points,p.stats.captured,p.stats.retaken,p.invites,p.stats.painted||0,p.stats.city||0]});
+    const cr={};for(const r of pl){const c=C.findIndex(x=>x&&x.id===r[1]);if(c>0)cr[r[1]]=rk.indexOf(c)+1}
+    const aw={imp:[C[a.imp[0]].id,a.imp[1],topFor(a.imp[0])],exp:[a.exp[1]>0?C[a.exp[0]].id:'',a.exp[1],a.exp[1]>0?topFor(a.exp[0]):[]],pro:[a.pro[1]>0?C[a.pro[0]].id:'',a.pro[1],a.pro[1]>0?topFor(a.pro[0]):[]]};
+    const data={n:season.n,start:season.start,end,early:!!early,win:C[rk[0]].id,cells:cellsOf[rk[0]].length,top:rk.slice(0,5).map(c=>[C[c].id,cellsOf[c].length]),pl,aw,hm:mentions(end),cr,profiles:profiles(end,early),entries:JSON.stringify(entries)};
+    data.hidden=[...players.values()].filter(p=>p.anon).map(p=>p.u);
+    await ref.set(data);return data;
+    }catch(error){
+      if(epoch===sessionKey&&!sealed){closedAt=prior;seq=[...ledger.values()].sort(turnOrder);dirtyHistory=true;applyStream()}
+      throw error;
+    }
+  }
+  function useFinish(d){
+    if(!season||liveLoading||!d||d.n!==season.n||d.start!==season.start||sealed)return;
+    const entries=JSON.parse(d.entries||'{}');
+    if(Object.entries(entries).some(([k,n])=>!ledger.has(k+'_'+String(n-1).padStart(3,'0'))))return;
+    sealed=true;closedAt=d.end-season.start;
+    seq=seq.filter(e=>e.t<closedAt&&+e.id.slice(-3)<(entries[e.id.slice(0,-4)]||0));
+    dirtyHistory=true;applyStream(closedAt-1);
+    if(lapse)closeLapse();overFor=season.n;
+    if(Date.now()>=d.end+BREAK){setTimeout(()=>{if(!cerCheck(d))chainCheck()},300);return}
+    if(playedIn(d)&&cerWanted(d)&&B&&bagReady)setTimeout(()=>{if(!cerCheck(d))seasonOverLive()},700);
+    else seasonOverLive();
+  }
+  async function tryFinish(){
+    if(!season||sealed||finalizing||liveLoading)return;
+    const cached=hall.get('s'+season.n);
+    if(cached){useFinish(cached);return}
+    if(!canWrite||unsaved()||Date.now()<season.start+SEASON+3000)return;
+    finalizing=true;
+    try{const data=await writeHall(false);if(data)useFinish(data)}catch{toast(T('Итоги ещё не сохранены. Повторим автоматически.'),true)}
+    finally{finalizing=false}
+  }
+  // Переход со старой версии: первый сезон V2 продолжает нумерацию, зал славы и статусы копируются,
+  // опыт за 30 дней становится стартовым профилем игроков. Итог последнего старого сезона посчитан по его журналу (MIG_LAST).
+  // итог последнего сезона старой версии (сезон 3), посчитан tools/mig_last.py по журналу 17.12.2026
+  const MIG_LAST = {"n":3,"start":1797018573278,"end":1797472686678,"early":false,"win":"RUS","cells":53344,"top":[["RUS",53344],["CAN",31435],["USA",16952],["CHN",10897],["AUS",8958]],"pl":[["u_5VxnPmeHHOxdUIodkLXsyA","RUS",5169,1387,1682,0],["u_ivgX0YpkZMu0iOb6LXsKNQ","UKR",4430,2936,1178,0],["u_raa38rt88yPypcF1hgJMlA","UKR",4018,1962,929,0],["u_tSTC8xNbC9KQvhzzfcSf0g","POL",12,12,0,0]],"aw":{"imp":["RUS",53344,[["u_5VxnPmeHHOxdUIodkLXsyA",5169,3066]]],"exp":["UKR",1387,[["u_ivgX0YpkZMu0iOb6LXsKNQ",4430,6660],["u_raa38rt88yPypcF1hgJMlA",4018,2875]]],"pro":["KOR",401.0,[]]},"hm":{"don":null,"ses":["u_5VxnPmeHHOxdUIodkLXsyA","RUS",3688260],"cells":["u_ivgX0YpkZMu0iOb6LXsKNQ","UKR",4114],"city":["u_ivgX0YpkZMu0iOb6LXsKNQ","UKR",48]}};
+  async function migrateV1(){
+    const out={n:1,prof:{}};
+    let old=null;try{const s0=await db.doc('game/season').get();old=s0.exists?s0.data():null}catch(e){old=null}
+    if(!old||!(Number(old.n)>=1))return out;
+    const oldN=Math.floor(Number(old.n));out.n=oldN+1;
+    const copy=async(path,body)=>{const ref=db.doc(path);const ex=await ref.get();if(!ex.exists)await ref.set(body)};
+    try{const qs=await db.collection('hall').get();for(const d of qs.docs){const h=d.data();if(h&&Number(h.n)>=1)await copy('hallV2/'+d.id,{...h,aw:h.aw||null,hidden:[],entries:'{}',profiles:'{}',v1:true})}}catch(e){toast(T('Зал славы перенёсся не весь'),true)}
+    if(MIG_LAST&&MIG_LAST.n===oldN)try{await copy('hallV2/s'+oldN,{...MIG_LAST,hidden:[],entries:'{}',profiles:'{}',v1:true})}catch(e){toast(T('Итоги сезона ')+oldN+T(' не записались'),true)}
+    try{const qs=await db.collection('supporters').get();for(const d of qs.docs){const x=d.data();if(x&&typeof x.u==='string'&&x.tier>=1&&x.tier<=3)await copy('supportersV2/'+d.id,{u:x.u,tier:x.tier,since:Number(x.since)||0,until:Number(x.until)||0})}}catch(e){toast(T('Статусы перенеслись не все'),true)}
+    const from=dayUTC(Date.now()-29*KDAY),add=(u,n)=>{if(!n)return;const pid=safeId(u),p=out.prof[pid]||(out.prof[pid]={xp:{},days:0,day:'',login:'',gd:'',g:0,bombDay:'',supDay:''});const k=dayUTC(Date.now());p.xp[k]=(p.xp[k]||0)+n};
+    try{const qs=await db.collection('xp').get();for(const d of qs.docs){const x=d.data();if(!x||typeof x.u!=='string'||!x.d||typeof x.d!=='object')continue;
+      const xp={};for(const k in x.d)if(/^\d{4}-\d\d-\d\d$/.test(k)&&k>=from)xp[k]=Math.max(0,Math.min(5000,Number(x.d[k])||0));
+      if(Object.keys(xp).length)out.prof[safeId(x.u)]={xp,days:0,day:'',login:'',gd:'',g:0,bombDay:'',supDay:''}}}catch(e){toast(T('Опыт перенёсся не весь'),true)}
+    // призовой опыт за последний старый сезон: страна в тройке — 150/100/50, личная тройка — ещё 100
+    if(MIG_LAST&&MIG_LAST.n===oldN&&Array.isArray(MIG_LAST.pl)){
+      const top=(MIG_LAST.top||[]).map(r=>r[0]);
+      MIG_LAST.pl.forEach((r,k)=>{if(!Array.isArray(r)||!(r[2]>0))return;add(r[0],([150,100,50][top.indexOf(r[1])]||0)+(k<3?100:0))});
+    }
+    return out;
+  }
+  async function startNextSeason(force){
+    if(!canWrite||!amOwner||unsaved()||liveLoading||finalizing)return;
+    const ref=db.doc('game/pixelV2'),n=season?.n||0;
+    finalizing=true;
+    try{
+      const lock=await ref.acquire({holder:hostKey,ttlMs:15000});
+      if(!lock?.acquired)return toast(T('Сезон уже запускается'),true);
+      const q=await ref.get();
+      if((q.exists?q.data().n:0)!==n)return;
+      let saved=null,mig=null;
+      if(!n){toast(T('Переношу зал славы, статусы и опыт…'),false,6000);mig=await migrateV1()}
+      if(n){
+        if(!force&&seasonActive())return;
+        saved=await writeHall(!!force&&seasonActive());
+        if(!saved||saved.n!==n)return toast(T('Ждём подтверждения архива. Повтори через несколько секунд.'),true);
+        useFinish(saved);
+      }
+      await ref.set({n:mig?mig.n:n+1,start:Date.now(),profiles:mig?JSON.stringify(mig.prof):saved?.profiles||'{}',own:uid||''});
+    }catch{toast(T('Не удалось подтвердить переход. Сезон не перезапущен.'),true)}
+    finally{finalizing=false}
+  }
+  function statOf(pid,p){
+    const s=p.stats||{};return {p:s.points||0,cap:s.captured||0,ret:s.retaken||0};
+  }
+  function onWriteErr(w,e){if(['revoked','not_granted'].includes(e?.code))canWrite=false}
+
+
+  let lookMode=false,targetCell=null,camStack=[],compareId=0,saveFailed=false,frontPos=0;
+  let maskPref=false;
+  const gapX=(x,y)=>x-y-Math.round((x-y)/(COLS*S))*COLS*S;
+  function publicName(u,fallback){
+    if(players.get(safeId(u))?.anon||[...hall.values()].some(h=>h.hidden?.includes(u)))return T('Скрытый игрок');
+    return names.get(u)||fallback||T('Игрок');
+  }
+  function buildChapters(){
+    const L=lapse,sel=$('#chapters'),a=L.base.slice(),counts=new Int32Array(N+1);
+    for(const c of a)if(land(c))counts[c]++;
+    sel.replaceChildren(new Option(T('К событию…'),''));
+    let day=0;
+    for(let n=0;n<L.end;n++){
+      const e=L.snap[n],i=e>>>8,c=e&255,old=a[i];
+      if(old===c)continue;
+      counts[old]--;counts[c]++;a[i]=c;
+      let label='';
+      if(!counts[old])label=T('Выбыла · ')+C[old].n;
+      else if(counts[c]===1)label=T('Возвращение · ')+C[c].n;
+      else if(capCoreSet.has(i))label=capZone.get(i).n+' → '+C[c].n;
+      const d=L.times?1+Math.floor(L.times[n]/KDAY):0;
+      if(d!==day){day=d;sel.add(new Option(T('День ')+day,''+(n+1)))}
+      if(label&&sel.length<160){const opt=new Option('#'+(n+1)+' · '+label,''+(n+1));opt.dataset.cell=i;sel.add(opt)}
+    }
+    sel.hidden=sel.length<2;
+  }
+  $('#chapters').onchange=e=>{
+    if(!lapse||!e.target.value)return;
+    const opt=e.target.selectedOptions[0];lapse.play=false;lapse.hold=lapse.part=0;
+    $('#ltitle').hidden=true;lapseTo(+opt.value);lapseUI();req();
+    if(opt.dataset.cell!==undefined){const [x,y]=xyOf(+opt.dataset.cell),w=CW*S/14;flyTo(x+S/2-w/2,y+S/2-w*CH/CW*.42,w,340)}
+    e.target.selectedIndex=0;
+  };
+  let layers={names:true,caps:true,dots:true,ports:true,borders:true,damage:true,threat:false};
+  const layerText={names:T('Названия и города'),caps:T('Зоны столиц'),dots:T('Доступные ходы'),ports:T('Морские пути'),borders:T('Стартовая граница'),damage:T('Повреждения клеток'),threat:T('Участки крупных потерь')};
+  const holderAt=(p,a)=>a[p.core]!==p.ci&&p.zone.filter(i=>a[i]===a[p.core]).length*2>p.zone.length?a[p.core]:0;
+  try{const x=JSON.parse(localStorage.getItem('pw-options'));if(x){lookMode=x.inputMode==='inspect';for(const k in layers)layers[k]=x.layers?.[k]??layers[k]}}catch{}
+  function options(){try{localStorage.setItem('pw-options',JSON.stringify({inputMode:lookMode?'inspect':'quick',layers}))}catch{}}
+  function resetUI(){
+    clearTarget();historyItems=[];camStack=[];frontPos=compareId=0;changed.clear();capitSince.clear();capitDone.clear();capTaker.clear();
+    capFall.fill(0);for(const p of caps){p.by=p.foe=p.mine=p.hitT=p.atkT=0;p.hit=p.near=p.disputed=false}
+    hover=-1;hot=[];lossLog=[];lostRecent=[];flashes=[];lastNotice=0;myCaps=0;outK=0;seaFor=-1;origFor=-1;
+    markArmed='';$('#away').hidden=true;$('#over').hidden=true;$('#feed').textContent='';$('#q').value='';$('#legend').open=false;
+    $('#tip').hidden=$('#toast').hidden=$('#stamp').hidden=true;$('#bd-boost').hidden=true;rankTab='c';swapMode=false;invSel='';
+  }
+  function armButton(b,msg){
+    if(+b.dataset.until>Date.now())return true;
+    const old=b.innerHTML;b.dataset.until=Date.now()+6000;b.textContent=msg;b.classList.add('armed');
+    setTimeout(()=>{if(b.isConnected&&+b.dataset.until<=Date.now()){b.innerHTML=old;b.classList.remove('armed')}},6050);
+    return false;
+  }
+  // ---------- координаты клеток: X:Y от левого верхнего угла карты, как в NotPixel ----------
+  // На компьютере в строке — клетка под курсором, на телефоне — клетка в перекрестье по центру экрана.
+  const xyOfCell = i => (i % COLS) + ':' + Math.floor(i / COLS);
+  function parseXY(s) { const m = String(s).trim().match(/^(\d{1,4})\s*[:;,.\s]\s*(\d{1,4})$/); if (!m) return -1; const x = +m[1], y = +m[2]; return x < COLS && y < ROWS ? y * COLS + x : -1; }
+  const SVG_COPY = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/></svg>';
+  let ping = null, xyHold = null, xyCell = -1, xyMouse = matchMedia('(hover: hover) and (pointer: fine)').matches;
+  function xyTick() {
+    const box = $('#coord'); if (!box || !W) return;
+    const on = !lapse && $('#start').hidden && !!me && S * k() >= 2.5;
+    box.hidden = !on; stage.classList.toggle('xyon', on && !xyMouse);
+    if (!on || box.classList.contains('edit')) return;
+    if (xyHold && performance.now() > xyHold.t) xyHold = null;
+    const i = xyHold ? xyHold.i : xyMouse && hover >= 0 ? hover : cellAt(CW / 2, CH / 2);
+    if (i === xyCell) return;
+    xyCell = i; $('#xyv').textContent = i >= 0 ? xyOfCell(i) : '—';
+  }
+  function copyXY(xy) {
+    const done = () => toast(T('Скопировано: ') + xy);
+    try { navigator.clipboard.writeText(xy).then(done, () => toast(T('Координаты: ') + xy, false, 5000)); } catch (e) { toast(T('Координаты: ') + xy, false, 5000); }
+  }
+  function goXY(s) {
+    const j = parseXY(s);
+    if (j < 0) { toast(T('Не понял координаты. Пример: ') + Math.floor(COLS / 2) + ':' + Math.floor(ROWS / 3) + T(' — до ') + (COLS - 1) + ':' + (ROWS - 1), true, 4000); return false; }
+    clearTarget(); gotoCell(j); ping = { i: j, t: performance.now() }; xyHold = { i: j, t: performance.now() + 4000 }; hover = -1; req(); setTimeout(req, 4100); return true;
+  }
+  function xyEdit(on) {
+    const box = $('#coord'); box.classList.toggle('edit', on);
+    $('#xyform').hidden = !on; $('#xyshow').hidden = on;
+    if (on) { const inp = $('#xyin'); inp.value = ''; setTimeout(() => inp.focus(), 30); } else xyCell = -1;
+    req();
+  }
+  $('#xyv').addEventListener('click', () => { if (xyCell >= 0) copyXY(xyOfCell(xyCell)); });
+  $('#xycopy').addEventListener('click', () => { if (xyCell >= 0) copyXY(xyOfCell(xyCell)); });
+  $('#xygo').addEventListener('click', () => xyEdit(true));
+  $('#xyx').addEventListener('click', () => xyEdit(false));
+  $('#xyform').addEventListener('submit', e => { e.preventDefault(); if (goXY($('#xyin').value)) xyEdit(false); });
+  $('#xyin').addEventListener('keydown', e => { if (e.key === 'Escape') { e.stopPropagation(); xyEdit(false); } });
+  document.addEventListener('click', e => { const b = e.target.closest('.xycp'); if (b) copyXY(b.dataset.xy); });
+  // ---------- «Что нового»: записи появляются в news.js только при выкладке на основную страницу ----------
+  // Новичку окно не показываем (ему всё новое), тем, кто уже играл, — один раз на каждую новую запись.
+  const NEWS = (Array.isArray(window.PIXWAR_NEWS) ? window.PIXWAR_NEWS : []).filter(n => n && n.id && (n.ru || n.en));
+  const NEWS_KEY = 'pixwar-news';
+  const newsSeen = () => { try { return localStorage.getItem(NEWS_KEY) || ''; } catch (e) { return ''; } };
+  const newsMark = () => { try { if (NEWS.length) localStorage.setItem(NEWS_KEY, NEWS[0].id); } catch (e) { /* */ } };
+  function newsAuto() {
+    if (!NEWS.length || lapse || CR) return;
+    const seen = newsSeen(), at = NEWS.findIndex(n => n.id === seen), fresh = at < 0 ? NEWS.slice(0, 3) : NEWS.slice(0, at);
+    if (!fresh.length) return;
+    if (!seen && !WAS_HERE) { newsMark(); return; }
+    showNews(fresh);
+  }
+  function showNews(list) {
+    const ov = $('#news'); if (!ov || !list.length) return;
+    const tx = n => n[LANG] || n.ru || n.en;
+    ov.innerHTML = '<div class="nwcard" role="dialog" aria-modal="true" aria-labelledby="nwh"><p class="nwk">' + esc(T('Приказ по штабу')) + '</p><h2 id="nwh">' + esc(T('Что нового')) + '</h2>' +
+      list.map(n => { const t = tx(n); return '<section><p class="nwv">' + (n.v ? esc(T('Версия ')) + esc(n.v) + ' · ' : '') + (n.date ? dmy(Date.parse(n.date)) : '') + '</p>' + (t.title ? '<h3>' + esc(t.title) + '</h3>' : '') + '<ul>' + (t.items || []).map(x => '<li>' + esc(x) + '</li>').join('') + '</ul></section>'; }).join('') +
+      '<button type="button" class="btn gold" data-x="newsok">' + esc(T('Понятно')) + '</button></div>';
+    ov.hidden = false; newsMark();
+    setTimeout(() => { const b = ov.querySelector('.btn'); if (b) b.focus({ preventScroll: true }); }, 50);
+  }
+  function closeNews() { const ov = $('#news'); if (ov) { ov.hidden = true; ov.innerHTML = ''; } }
+  $('#news').addEventListener('click', e => { if (e.target.id === 'news' || e.target.closest('[data-x="newsok"]')) closeNews(); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#news').hidden) { e.stopImmediatePropagation(); closeNews(); } }, true);
+  function clearTarget(disarm=true){
+    targetCell=null;vecDirty=true;$('#target').hidden=true;stage.classList.remove('aiming');
+    if(disarm){
+      bombArmed=false;markArmed='';cv.fx.style.cursor='';$('#bomb').setAttribute('aria-pressed','false');
+      $('#zmark').setAttribute('aria-pressed','false');
+    }
+    if(W)req();
+  }
+  function gotoCell(i,remember=true){
+    if(!W||!(i>=0&&i<own.length))return;
+    if(remember){camStack.push({...view});if(camStack.length>12)camStack.shift()}
+    panel=null;renderPanel();closeMenus();$('#legend').open=false;$('#away').hidden=true;
+    const [x,y]=xyOf(i),w=Math.max(W.W/160,Math.min(W.W,CW*S/30));
+    flyTo(x+S/2-w/2,y+S/2-w*CH/CW*(CW<=760?.39:.44),w,310);
+    tacticalStatus();
+  }
+  function goFront(){
+    if(!me||lapse)return;
+    if(myDirty)buildMine();
+    const around=myFront.filter(i=>!canPaint(me,i)&&(!bombArmed||splash(i,me).length));
+    if(!around.length){if(outOf(me)?.out)showOutPopup(me);else toast(bombArmed?T('У границы нет доступных целей для бомбы'):T('Нет доступных клеток'),true);return}
+    const priority=j=>(orig[j]===me?100:0)+(capZone.has(j)?10:0)+(dmgOf(j)?5:0)-(hpOf(j)-dmgOf(j))+(nbs(j).some(i=>own[i]===me)?2:0);
+    around.sort((a,b)=>priority(b)-priority(a)||a-b);
+    const j=around[frontPos%around.length];frontPos+=Math.max(1,Math.floor(around.length/13));
+    gotoCell(j);inspectCell(j);
+  }
+  function drawSelection(g,kk){
+    if(!targetCell)return;
+    const a=targetCell;
+    g.save();
+    for(const i of a.list.length?a.list:[a.i]){
+      const [x,y]=xyOf(i);g.fillStyle='rgba(255,230,127,.32)';g.fillRect(x,y,S,S);
+      g.lineWidth=4/kk;g.strokeStyle='white';g.strokeRect(x,y,S,S);
+      g.strokeStyle=i===a.i?'#152b44':'#b7351c';g.lineWidth=2/kk;g.strokeRect(x,y,S,S);
+    }
+    g.restore();
+  }
+  function inspectCell(i){
+    if(!me||i<0||i>=own.length||lapse)return;
+    if(!$('#toast').classList.contains('bad'))$('#toast').hidden=true;
+    const v=own[i],area=bombArmed,why=canPaint(me,i),list=why?[]:area?splash(i,me):[i],z=capZone.get(i);
+    if(area||(!lookMode&&(!LIVE||canWrite))){
+      clearTarget(false);$('#tip').hidden=true;
+      targetCell={i,list,sig:areaSignature(list),area,quick:true};
+      return;
+    }
+    const info=land(v)?[C[v].n,capCoreSet.has(i)?T('столица'):cityHP.has(i)?T('город'):fortified(i)?T('укреплено'):orig[i]===v?T('родина'):T('занята'), (hpOf(i)-dmgOf(i))+' / '+hpOf(i)]:[v===WATER?T('Море'):T('Вне игры')];
+    const valid=list.length&&(!LIVE||canWrite&&seasonActive())&&!st.season.over;
+    const desc=[];
+    if(why)desc.push(why==='own'?T('Твоя клетка'):WHY[why]);
+    if(land(v)){
+      if(orig[i]!==v)desc.push(T('На старте — ')+C[orig[i]].n);
+      if(z)desc.push(z.n+T(' · твоих ')+z.zone.filter(j=>own[j]===me).length+T(' из ')+z.zone.length+T(' · нужно ')+(Math.floor(z.zone.length/2)+1)+T(' и город'));
+      if(dmgOf(i))desc.push(T('Ремонт в ')+new Date(dmgT[i]+HP_REST).toLocaleTimeString(LOC));
+      if(!why&&!z&&!dmgOf(i))desc.push(hpOf(i)>1?T('Один удар снимет 1 ед. прочности'):T('Хватит одного удара'));
+    }
+    const route=portOf.get(i);
+    targetCell={i,list,sig:areaSignature(list),area};$('#tip').hidden=true;
+    const txt=hpOf(i)-dmgOf(i)>1?T('Ударить · 1 заряд'):T('Занять · 1 заряд');
+    const el=$('#target');el.innerHTML='<div class="trow"><strong>'+esc(info.join(' · '))+'</strong><button type="button" class="xycp" data-xy="'+xyOfCell(i)+'" aria-label="'+T('Скопировать координаты')+' '+xyOfCell(i)+'">'+xyOfCell(i)+SVG_COPY+T('</strong><button class="xbtn" data-act="clear" aria-label="Отменить">×</button></div><div class="desc">').replace('</strong>','</button>')+esc(desc.filter(Boolean).join(' · '))+'</div>'+
+    (route?'<div class="route">'+route.map(l=>'<button data-jump="'+l.to.cells[0]+'">↗ '+esc(l.r.n||T('Переправа'))+'</button>').join('')+'</div>':'')+
+    (valid?'<button class="btn gold" data-act="confirm">'+txt+'</button>':'');
+    el.hidden=false;vecDirty=true;stage.classList.add('aiming');req();
+  }
+  function tacticalStatus(){
+    const node=$('#tactics');
+    node.hidden=!me||!!lapse||!st||!$('#start').hidden;
+    if(node.hidden)return;
+    $('#inspect').setAttribute('aria-pressed',String(lookMode));
+    $('#inspect').textContent=lookMode?T('Осмотр'):T('Быстрый ход');
+    $('#goPrev').disabled=!camStack.length;
+    const h=homeIdx()||me,o=outOf(h),m=outOf(me),t=seasonT();
+    const lines=[LIVE?(!navigator.onLine?T('Нет связи'):unsaved()?T('Сохраняем…'):!canWrite?T('Наблюдение'):netState):(st.practice?T('Тренировка · ∞'):T('Локально · боты'))];
+    if(sealed||st.season.over)lines.push(T('Сезон окончен'));
+    else if(capitSince.has(me))lines.push(T('Капитуляция через ')+Math.max(0,Math.ceil((capitSince.get(me)+CAPIT_WAIT-t)/1000))+T(' с'));
+    else if(backBy[me])lines.push(T('Удержи ')+cellsOf[me].length+'/'+goal(me)+' '+untilTxt(backBy[me]));
+    else if(m)lines.push((m.out?T('Пауза '):T('Высадка '))+untilTxt(m.until));
+    else if(capFall[me])lines.push(T('Столица пала'));
+    else if(capOf[me]?.foe)lines.push(T('У столицы враг'));
+    else if(!homeN[me])lines.push(T('Доступна высадка домой'));
+    $('#linkState').textContent=lines.join(' · ');
+    $('#linkState').classList.toggle('danger',lines.length>1||LIVE&&!navigator.onLine);
+    $('#orders').hidden=!(m?.out||h!==me);
+    const ord=h!==me&&!o?.out?T('<button data-x="goback">Вернуться · ')+esc(C[h].n)+'</button>':m?.out?T('<button data-x="swap">Сменить команду</button>'):o?T('Родина откроется ')+hhmm(o.until):'';
+    if(!$('#orders').hidden&&$('#orders').innerHTML!==ord)$('#orders').innerHTML=ord;
+  }
+  function compareView(c){
+    const p=compareId;
+    return (p&&p!==c?T('<div class="rw"><span>Для сравнения · ')+esc(C[p].n)+'</span><b>'+fmt(cellsOf[p].length)+' · '+(LIVE?teamOf(p)+T(' игр.'):nbr[p].size+T(' сосед.'))+'</b></div>':'')+
+      '<button class="textlink" data-act="compare">'+(p===c?T('Снять выбор'):T('Сравнить с другой страной'))+'</button>';
+  }
+  function toolsView(){
+    let h='';
+    const A=window.PIXWAR_SITE&&window.PIXWAR_AUTH;
+    if(A&&LIVE&&uid){
+      h+='<div class="box acct"><h3>'+esc(T('Аккаунт'))+'</h3><div class="rw"><span>'+esc(T('Ник'))+'</span><b>'+esc(A.name()||T('не выбран'))+'</b></div>'+
+        '<div class="rw"><span>'+esc(T('Вход'))+'</span><span>'+esc(A.isAnon()?T('без регистрации — прогресс в этом браузере'):'Google · '+A.email())+'</span></div>'+
+        '<div class="row"><button type="button" class="btn" data-x="acname">'+esc(T('Сменить ник'))+'</button>'+
+        (A.isAnon()?'<button type="button" class="btn gold" data-x="acgoogle">'+esc(T('Войти через Google'))+'</button>':'<button type="button" class="btn" data-x="acout">'+esc(T('Выйти'))+'</button>')+'</div>'+
+        (A.isAnon()?'<p class="mute" style="margin:6px 0 0;font-size:12.5px">'+esc(T('Войди через Google, чтобы играть с телефона и компьютера под одним именем и не потерять прогресс.'))+'</p>':'')+'</div>';
+    }
+    if(me){
+      const c=capOf[me],idx=ranking().indexOf(me),ahead=ranking()[idx-1];
+      h+='<div class="box"><h3>'+esc(C[me].n)+T('</h3><div>Дома ')+fmt(homeN[me])+T(' из ')+fmt(start0[me])+(ahead?T(' · для обгона «')+esc(C[ahead].n)+T('» ещё ')+fmt(cellsOf[ahead].length-cellsOf[me].length+1):T(' · первое место'))+'</div>'+
+      (c?'<button class="btn" data-jump="'+c.core+T('">Столица · ')+esc(c.n)+' · '+(c.zone.length-c.foe)+'/'+c.zone.length+'</button>':'')+
+      T('<button class="btn" data-act="front">К следующей цели</button></div>');
+      const choices=[...marks].filter(([pid,m])=>markValid(pid,m)&&m.c===C[me].id);
+      if(choices.length)h+=T('<div class="box"><h3>Метки команды</h3>')+choices.map(([,m])=>'<button class="btn" data-jump="'+m.i+'">'+(m.k==='a'?T('Атака'):T('Защита'))+' · '+esc(publicName(m.u))+' ↗</button>').join('')+'</div>';
+      const until=(LIVE?season.start:st.season.start)+(LIVE?closedAt:SEASON);
+      h+=T('<div class="box"><h3>Сезон ')+st.season.n+T('</h3><div>Конец · ')+new Date(until).toLocaleString(LOC)+'</div><div>'+(LIVE?T('В команде ')+teamOf(me)+T(' · сейчас на карте ')+playersNow(me)+' · ':'')+T('Боты · ')+online(me,Date.now())+'</div></div>';
+    }
+    h+='<div class="box"><h3>'+(LANG==='en'?'Language · Язык':'Язык · Language')+'</h3><div class="langseg" role="group" aria-label="Language"><button type="button" class="btn" data-lang="ru" lang="ru" aria-pressed="'+(LANG==='ru')+'">Русский</button><button type="button" class="btn" data-lang="en" lang="en" aria-pressed="'+(LANG==='en')+'">English</button></div></div>';
+    h+=T('<div class="box"><h3>Таймлапс</h3><p class="mute" style="margin:0 0 6px;font-size:13px">Вся война сезона за минуту — удобно записать для TikTok и Reels.</p><button class="btn gold" data-open="lapse">Открыть таймлапс</button></div>');
+    h+=T('<div class="box"><h3>Слои карты</h3>')+Object.keys(layers).map(k=>'<label class="layer"><input type="checkbox" data-layer="'+k+'" '+(layers[k]?'checked':'')+'>'+layerText[k]+'</label>').join('')+'</div>';
+    if(NEWS.length)h+='<button class="btn" data-x="news">'+esc(T('Что нового'))+'</button>';
+    h+=T('<button class="btn" data-open="rules">Как играть</button><button class="btn" data-open="legend">Условные знаки</button>');
+    if(!LIVE&&me)h+='<button class="btn" data-act="practice">'+(unl()?T('Выключить тренировку'):T('Тренировка · безлимит'))+T('</button><button class="btn" data-x="reset">Начать заново</button>');
+    if(LIVE)h+=(amOwner?T('<button class="btn" data-open="admin">Управление сезоном</button>'):'');
+    if(sealed||st?.season.over)h+=T('<button class="btn" data-act="results">Итоги сезона</button>');
+    return h;
+  }
+  function rulesView(){
+    const sections=[
+      [T('Первые три действия'),[T('Выбери страну и подтверди решение. Она останется твоей до конца семидневного сезона.'),T('Нажми «К фронту». Точка обозначает доступную цель рядом с твоей землёй или у связанного порта. На мелком масштабе касание сначала приближает карту.'),T('В режиме «Быстрый ход» нажми на клетку для удара. Обычный удар тратит один заряд. Для проверки цели включи «Осмотр» клавишей I. Выбранная бомба срабатывает сразу при нажатии на цель в обоих режимах. Для отмены нажми кнопку бомбы ещё раз или Esc.')]],
+      [T('Земля, города и порты'),[T('Обычная занятая клетка выдерживает один удар. На родине или после суток непрерывного владения нужно два. Для города нужно три, для столицы пять. Урон общий и исчезает спустя минуту без попаданий.'),T('Для переправы удерживай хотя бы одну клетку порта. Нажми на порт в режиме осмотра, чтобы перейти к другому берегу.'),T('Бомба бьёт по чужим клеткам в квадрате 3×3 в связанной части суши. Центр должен касаться твоей земли стороной. Свои клетки не страдают.'),T('Окружение до 15 клеток переходит к тебе после захвата. Столица или выход к своим через порт спасает участок. Море и серая земля замыкают контур.'),T('Захваченный участок, отрезанный от родной земли и от своего порта за морем, мигает красным, над ним идёт отсчёт. Не пробьёшься к нему за 60 секунд — участок до 50 клеток вернётся хозяевам земли. Родная земля не стирается никогда.')]],
+      [T('Столицы и защита'),[T('Возьми город и строго больше половины домашних клеток его зоны 7×7 одной командой. Пока столица под твоим контролем, её боты остановлены. Каждая из первых трёх столиц ускоряет зарядку на 10% от базовой скорости.'),T('Если захватчик потеряет контроль, защитники возобновят работу. Выход к океану даёт защитникам 10%. Каспий не считается.'),LIVE?T('В общей игре боты только отбивают свою землю. Они активнее вечером по местному времени.'):T('В локальной игре боты могут расширяться. После долгого отсутствия моделируется до 20 минут пропущенных ходов.')]],
+      [T('Падение и возвращение'),[T('Если дома не осталось земли, на стартовой территории можно высадиться без соседства. При 1–20 клетках за рубежом на спасение есть 32 секунды. Верни одну домашнюю клетку или набери 21.'),T('При потере всей земли команда выбывает на 12 часов. Затем у неё есть 2 часа на возвращение. Нужно удержать 20 клеток или исходный размер, если он меньше. При 20 и менее сохрани хотя бы одну дома.'),T('Повторная потеря всех клеток в этом окне не сбрасывает таймер. При неудаче пауза повторится. В паузу можно сменить команду и затем вернуться кнопкой под названием страны.')]],
+      [T('Итоги и ресурсы'),[T('Побеждает страна с наибольшей территорией. «Экспансия» учитывает чужую землю, «Прорыв» — относительный прирост от базы не меньше 200 клеток.'),T('Базовый заряд восстанавливается за ')+(LIVE?15:8)+T(' с. Лимиты — 30 зарядов, двойная скорость и 10 бомб. Новый день начинается в 00:00 UTC.'),LIVE?T('В личном зачёте каждый переход земли даёт очко, повторно за ту же клетку — через 5 минут. Бонус за команду требует очков. Метки «Атака» и «Защита» ставят только Генералы, метка видна союзникам час.'):T('Локальная тренировка включает бесконечные ресурсы до отключения. Её результаты не попадают в общий рейтинг.')]],
+      [T('Обоз: жетоны, ящики, задания'),[T('Жетоны дают за вход раз в день (+10), задания дня (+20…40), каждые 5 взятых клеток (+1, до 60 в день), последний удар по столице (+50), ордена и места в тройке сезона.'),T('Ящики: обычный — каждый день за вход, редкий — за все три задания дня, генеральский — за каждые 7 дней подряд и место в тройке игроков сезона. В ящиках жетоны и предметы.'),T('Предметы: бомба, сухпаёк (+10 энергии до полного запаса), марш-бросок (час заряды в 1,5 раза быстрее, вместе с бонусами не больше ×2) и щит (клетки 3×3 своей страны 10 минут крепче на 1 удар). Каждый можно применить не больше 2–3 раз в день.'),T('В лавке предметы продаются за жетоны — не больше 3 штук каждого в день. Ордена дают за достижения в три степени: бронза, серебро, золото.'),T('Каждый день при входе приходит «Донесение»: итоги вчерашнего дня, звание, серия и новые задания. «Послужной список» в обозе показывает, сколько ты брал клеток по дням.')]],
+      [T('Клавиши и повтор'),[T('J — к фронту, I — осмотр, H — домой, B — бомба, M — метка, F — фокус. Стрелки перемещают выбор. Enter подтверждает ход, Esc отменяет.'),T('В повторе стрелки влево и вправо идут по одной закраске, пробел включает паузу. Для выхода из режима без кнопок нажми на карту.'),T('Координаты клетки X:Y видны в строке у края экрана: на компьютере — клетка под курсором, на телефоне — в перекрестье по центру. Кнопка рядом копирует их для союзников, лупа переносит карту к присланным координатам.')]]
+    ];
+    return sections.map(([title,items],j)=>'<details class="rl" '+(!j?'open':'')+'><summary>'+title+'</summary><ul class="rules">'+items.map(t=>'<li>'+t+'</li>').join('')+'</ul></details>').join('');
+  }
+  function adminView(){
+    if(!amOwner||!canWrite)return T('<p>Требуется доступ владельца.</p>');
+    let h='';
+    if(LIVE&&season&&seasonActive()&&!liveLoading){
+      const rows=[[myPid,T('Ты')+(me?' — '+C[me].n:'')]];
+      for(const [pid,p] of players)if(pid!==myPid)rows.push([pid,publicName(p.u,T('Игрок'))+' — '+C[p.ci].n]);
+      h+=T('<div class="box"><h3>Безлимит</h3><p class="mute" style="margin:0 0 6px;font-size:13px">Удары и бомбы не тратятся. Это запись в журнале сезона: работает на всех устройствах игрока, пока не снимешь.</p>')+
+        rows.map(([pid,nm])=>{const on=grantMap.get(pid)===true;return '<div class="rw" style="align-items:center;gap:8px"><span>'+esc(nm)+'</span><button type="button" class="btn'+(on?' gold':'')+'" data-act="grant" data-g="'+esc(pid)+'" data-on="'+(on?0:1)+'" style="width:auto;margin:0;padding:6px 10px">'+(on?T('Снять'):T('Выдать'))+'</button></div>'}).join('')+'</div>';
+      const list=C.slice(1).filter(Boolean).sort((a,b)=>a.n.localeCompare(b.n,LANG)),o=atkOrder;
+      const opt=(v,sel)=>list.map(c=>'<option value="'+c.i+'"'+(c.i===sel?' selected':'')+'>'+esc(c.n)+'</option>').join('');
+      h+=T('<div class="box"><h3>Атака ботов</h3><p class="mute" style="margin:0 0 6px;font-size:13px">Для теста, как будто в игре много игроков: боты выбранной страны (или всех соседей) нападают на цель, а цель отбивается. Это запись в журнале — работает без открытой вкладки, пока не выключишь.</p>')+
+        (o?T('<p style="margin:0 0 8px"><b>Сейчас:</b> ')+esc(o.f?C[o.f].n:T('все соседи'))+' → '+esc(C[o.c].n)+'</p>':'')+
+        T('<label class="mute" style="font-size:13px" for="atkfrom">Кто нападает</label><select id="atkfrom" style="width:100%;margin:2px 0 8px"><option value="0">Все соседи</option>')+opt(0,o?o.f:0)+'</select>'+
+        T('<label class="mute" style="font-size:13px" for="atkto">На кого</label><select id="atkto" style="width:100%;margin:2px 0 8px">')+opt(0,o?o.c:me)+'</select>'+
+        '<button type="button" class="btn'+(o?' gold':'')+'" data-act="atk">'+(o?T('Выключить атаку ботов'):T('Включить атаку ботов'))+'</button></div>';
+    }
+    h+=T('<div class="box"><h3>Проверка обоза</h3><p class="mute" style="margin:0 0 6px;font-size:13px">Только тебе: +500 жетонов и по одному ящику каждого вида.</p><button type="button" class="btn" data-bag="test">Выдать себе</button></div>');
+    return h+T('<button class="btn" data-open="sup">Оформление профилей</button><button class="btn" data-x="nextseason">Завершить сезон и открыть следующий</button><p>Досрочное завершение сохраняет результаты без призового опыта и начинает новую карту для всех.</p>');
+  }
+  function stepLapse(dir){
+    if(!lapse)return;
+    lapse.play=false;lapse.hold=0;$('#ltitle').hidden=true;lapseTo(lapse.pos+dir);lapseUI();req();
+  }
+  function keyAction(e){
+    if(lapse){
+      if(e.code==='Space'&&!e.target.closest('button')){$('#lplay').click();e.preventDefault();return true}
+      if(['ArrowRight','ArrowLeft'].includes(e.code)){stepLapse(e.code==='ArrowRight'?1:-1);e.preventDefault();return true}
+      return false;
+    }
+    if(!me||panel||!$('#start').hidden)return false;
+    if(e.code==='KeyJ')goFront();
+    else if(e.code==='KeyI')$('#inspect').click();
+    else if(e.code==='Enter'&&targetCell&&!e.target.closest('button')){
+      if(targetCell.quick){if(targetCell.list.length)commitMove(targetCell.i,targetCell.area,targetCell.sig)}
+      else $('#target [data-act="confirm"]')?.click();
+    }
+    else if(e.code.startsWith('Arrow')){
+      let i=targetCell?.i??cellAt(CW/2,CH/2);if(i<0)return false;
+      const j=cellIndex(i%COLS+(e.code==='ArrowRight')-(e.code==='ArrowLeft'),Math.floor(i/COLS)+(e.code==='ArrowDown')-(e.code==='ArrowUp'));
+      if(j>=0){gotoCell(j,false);inspectCell(j)}
+    }else return false;
+    e.preventDefault();return true;
+  }
+  document.addEventListener('change',e=>{
+    const key=e.target.dataset.layer;if(!Object.hasOwn(layers,key))return;
+    layers[key]=e.target.checked;vecDirty=cellsDirty=myDirty=true;hotTick();options();req();
+  });
+  // ящик: нажатие по экрану ведёт анимацию дальше; клавиши игры, пока он открыт, не работают
+  document.getElementById('chestov').addEventListener('click', e => { if (!e.target.closest('button')) crTap(); });
+  document.addEventListener('keydown', e => {
+    if (!CR) return;
+    if (e.key === 'Tab') return;
+    e.stopImmediatePropagation();
+    if (e.key === 'Escape') { e.preventDefault(); CR.phase === 'sum' ? closeChest() : crSummary(); }
+    else if ((e.key === 'Enter' || e.key === ' ') && !e.target.closest('button')) { e.preventDefault(); crTap(); }
+  }, true);
+  document.addEventListener('click',e=>{
+    const b=e.target.closest('button');if(!b)return;
+    if(b.dataset.bagtab){bagTab=b.dataset.bagtab;renderPanel();return}
+    if(b.dataset.bag){bagAct(b);return}
+    if(b.dataset.jump!==undefined){const j=+b.dataset.jump;clearTarget();gotoCell(j);if(me)inspectCell(j);return}
+    switch(b.dataset.act){
+      case 'compare':compareId=compareId===pv?0:pv;pv=0;$('#q').value='';renderPreview();renderPicks();break;
+      case 'results':panel=null;renderPanel();$('#over').hidden=false;break;
+      case 'front':goFront();break;
+      case 'prev':{const v=camStack.pop();if(v){clearTarget();flyTo(v.x,v.y,v.w,320);tacticalStatus()}break}
+      case 'look':clearTarget();lookMode=!lookMode;options();tacticalStatus();toast(lookMode?T('Осмотр · обычный удар с подтверждением'):T('Быстрый ход · нажатие тратит заряд'));break;
+      case 'confirm':if(targetCell)commitMove(targetCell.i,targetCell.area,targetCell.sig);break;
+      case 'clear':clearTarget();break;
+      case 'practice':if(st&&!LIVE){st.practice=!st.practice;save();renderEnergy();tacticalStatus();renderPanel()}break;
+      case 'grant':if(LIVE&&amOwner){const on=b.dataset.on==='1';submit('grant',{g:b.dataset.g,on}).then(()=>{toast(on?T('Безлимит выдан'):T('Безлимит снят'));renderEnergy();renderPanel()})}break;
+      case 'atk':if(LIVE&&amOwner){
+        const on=!atkOrder,to=+($('#atkto')?.value||0),f=+($('#atkfrom')?.value||0);
+        if(on&&!(to>=1&&to<=N))break;
+        submit('atk',{c:on?to:atkOrder.c,f:on&&f!==to?f:0,on}).then(()=>{toast(on?(f&&f!==to?C[f].n:T('Соседи'))+T(' нападают на ')+C[to].n:T('Атака ботов выключена'));renderPanel()});
+      }break;
+      case 'lprev':stepLapse(-1);break;
+      case 'lnext':stepLapse(1);break;
+      case 'plus':$('#zin').click();break;
+      case 'minus':$('#zout').click();break;
+    }
+  });
+
+  if (/^(localhost|127\.0\.0\.1)(:|$)/.test(location.host)) window.__v2 = {
+    state: () => ({ me: me && C[me] && C[me].id, cells: me ? cellsOf[me].length : 0, season, loading: liveLoading, pending, players: players.size, energy: st && st.energy && st.energy.n, bombs: st && st.bombs, net: netState }),
+    front: n => { if (myDirty) buildMine(); const r = cv.fx.getBoundingClientRect(), out = []; for (const i of myFront) { if (!inView(i)) continue; const [x, y] = xyOf(i); out.push([r.left + sx(x + S / 2), r.top + sy(y + S / 2), i]); if (out.length >= n) break; } return out; },
+    owner: i => C[own[i]] ? C[own[i]].id : own[i],
+    replayMs: () => { const t0 = performance.now(); dirtyHistory = true; applyStream(); return Math.round(performance.now() - t0); },
+    synth: (plist, days) => {
+      const DAY = 86400000; let k = 0; const t0 = performance.now(); let ok = 0;
+      const ev = (e) => { e.id = 'syn' + (k++); addEvent(e); applyStream(e.t); const r = results.get(e.id); if (r && r.list) ok++; };
+      plist.forEach(([u, cid], pi) => ev({ op: 'join', c: C.findIndex(x => x && x.id === cid), anon: false, by: null, t: 1000 + pi * 10, pid: safeId(u), u }));
+      const sched = [];
+      plist.forEach(([u, cid], pi) => { for (let d = 0; d <= days; d++) for (let s2 = 0; s2 < 4; s2++) { const st0 = d * DAY + ((pi * 2 + s2 * 6) % 24) * 3600000 + 60000; for (let t = st0; t < st0 + 2 * 3600000 && t < days * DAY; t += 15000) sched.push([t, u, cid]); } });
+      sched.sort((a, b) => a[0] - b[0]);
+      let tgt = new Map();
+      for (const [t, u, cid] of sched) {
+        const c = C.findIndex(x => x && x.id === cid); if (!cellsOf[c].length) continue;
+        let j = tgt.get(u);
+        if (!(j >= 0) || own[j] === c || canPaint(c, j)) {
+          j = -1; const a = cellsOf[c];
+          for (let q = 0; q < 400 && j < 0; q++) { const i = a[(Math.random() * a.length) | 0]; for (const m of nbs(i)) if (land(own[m]) && own[m] !== c && !cityHP.has(m) && !canPaint(c, m)) { j = m; break; } }
+          tgt.set(u, j);
+        }
+        if (j < 0) continue;
+        ev({ op: 'hit', c, i: j, owner: own[j], sig: '', t, pid: safeId(u), u });
+      }
+      return { n: k, ok, ms: Math.round(performance.now() - t0) };
+    },
+    takenN: () => { let a = 0, h = 0; for (const v of results.values()) if (v && v.list) { a += (v.taken || []).length; h += (v.hits || v.damaged || []).length; } return { taken: a, hit: h, keys: Object.keys([...results.values()].find(v => v && v.list) || {}) }; },
+    defN: () => ({ active: activeDefense.size, lostUKR: lost[C.findIndex(x => x && x.id === 'UKR')].size, lostRUS: lost[C.findIndex(x => x && x.id === 'RUS')].size }),
+    audit: () => {
+      const n = own.length, par = new Int32Array(n).map((_, i) => i), f = i => { while (par[i] !== i) { par[i] = par[par[i]]; i = par[i]; } return i; }, un = (a, b) => { a = f(a); b = f(b); if (a !== b) par[a] = b; };
+      const L = i => land(orig[i]) || orig[i] === GRAY;
+      for (let i = 0; i < n; i++) { if (!land(orig[i])) continue; const c = i % COLS, r = (i - c) / COLS; const rt = r * COLS + (c + 1) % COLS, dn = i + COLS; if (land(orig[rt])) un(i, rt); if (r + 1 < ROWS && land(orig[dn])) un(i, dn); }
+      let shared = 0;
+      for (const r of routes) { const a = r.a.cells, b = r.b.cells; if (a.some(x => b.includes(x))) shared++; for (const x of a) for (const y of b) un(x, y); }
+      const cnt = new Map(); let tot = 0; for (let i = 0; i < n; i++) if (land(orig[i])) { tot++; const k = f(i); cnt.set(k, (cnt.get(k) || 0) + 1); }
+      const comps = [...cnt.values()].sort((a, b) => b - a);
+      const cityCells = new Set(cities.map(ct => Math.floor(ct.y / S) * COLS + Math.floor(ct.x / S)));
+      let capOff = 0; for (const p of caps) { const ct = cities.find(x => x.cap && x.ci === p.ci); if (!ct) continue; const ci = Math.floor(ct.y / S) * COLS + Math.floor(ct.x / S); if (ci !== p.core) capOff++; }
+      let small = 0; for (let c = 1; c <= N; c++) if (start0[c] && start0[c] < 20) small++;
+      return { routes: routes.length, cells: tot, main: comps[0], outComps: comps.length - 1, outCells: tot - comps[0], shared, cities: cities.length, cityCells: cityCells.size, caps: caps.length, capOff, small20: small };
+    },
+    adm: () => ({ grants: [...grantMap], atk: atkOrder, unl: unl(), owner: season && season.owner, canMark: canMark() }),
+    bag: () => B && JSON.parse(JSON.stringify(B)),
+    bagSet: f => { f(B); bagTouch(); return true; },
+    shields: () => [...shields].length,
+    ownXY: n => { const r = cv.fx.getBoundingClientRect(), out = []; if (myDirty) buildMine(); for (const f of myFront) { for (const m of nbs(f)) if (own[m] === me && inView(m)) { const [x, y] = xyOf(m); out.push([r.left + sx(x + S / 2), r.top + sy(y + S / 2), m]); break; } if (out.length >= n) break; } return out; },
+    hpOf: i => hpOf(i),
+    report: () => { if (B) B.rd = ''; return showReport(''); },
+    labStart: () => { labLog = []; flagN = []; for (const q in flagWhy) flagWhy[q] = 0; vecDirty = true; req(); return true; },
+    flagsDrawn: () => flagN.slice(),
+    flagWhy: () => Object.assign({}, flagWhy),
+    viewC: (id, w) => { const c = C.findIndex(o => o && o.id === id); let sx2 = 0, sy2 = 0; const a = cellsOf[c]; for (const i of a) { sx2 += i % COLS; sy2 += Math.floor(i / COLS); } setView((sx2 / a.length + 0.5) * S - w / 2, (sy2 / a.length + 0.5) * S - w * CH / CW / 2, w); vecDirty = true; req(); return +(k() * S).toFixed(2); },
+    labOf: id => (labLog || []).filter(r => C[r[0]].id === id).map(r => ({ f: +r[2].toFixed(1), b: r[1].map(v => Math.round(v)) })),
+    viewMe: w => { let sx2 = 0, sy2 = 0; const a = cellsOf[me]; for (const i of a) { sx2 += i % COLS; sy2 += Math.floor(i / COLS); } setView((sx2 / a.length + 0.5) * S - w / 2, (sy2 / a.length + 0.5) * S - w * CH / CW / 2, w); vecDirty = true; req(); return +(k() * S).toFixed(2); },
+    view: (x, y, w) => { setView(x, y, w); vecDirty = true; req(); return +(k() * S).toFixed(2); },
+    flagStudy: (ids, place) => {
+      const L0 = labLog || [], out = [], cp = k() * S;
+      const border = i => { const v = own[i]; if (!land(v)) return false; const c = i % COLS; for (const n of [i - COLS, i + COLS, c > 0 ? i - 1 : i + COLS - 1, c < COLS - 1 ? i + 1 : i - COLS + 1]) if (n >= 0 && n < own.length && land(own[n]) && own[n] !== v) return true; return false; };
+      const cellsIn = R => { const set = new Set(), st2 = Math.max(0.5, Math.min(2, cp / 2)); for (let yy = R[1]; yy <= R[3]; yy += st2) for (let xx = R[0]; xx <= R[2]; xx += st2) { const j = cellAt(xx, yy); if (j >= 0 && land(own[j])) set.add(j); } return set; };
+      for (const [c, b, f, x, y] of L0) {
+        if (!ids.includes(C[c].id)) continue;
+        const fh = f * 0.78, fw = fh * 1.5, gap = f * 0.25;
+        const R = place === 'top' ? [x - fw / 2, b[1] - gap - fh, x + fw / 2, b[1] - gap] : [b[0] - gap - fw, y - fh / 2, b[0] - gap, y + fh / 2];
+        const fc = cellsIn(R), tc = cellsIn(b);
+        let fb = 0, foreign = 0; for (const j of fc) { if (border(j)) fb++; if (own[j] !== c) foreign++; }
+        let tb = 0; for (const j of tc) if (border(j)) tb++;
+        out.push({ id: C[c].id, f: +f.toFixed(1), flagCells: fc.size, flagBorder: fb, flagForeign: foreign, textCells: tc.size, textBorder: tb });
+      }
+      return { cp: +cp.toFixed(2), n: L0.length, rows: out };
+    },
+    flagSheet: (hh, cols) => { const ids = Object.keys(FLAGS), W2 = hh * 1.5, pad = 10, lab = 14, cw2 = W2 + pad * 2 + 40, ch2 = hh + lab + pad * 2, rows = Math.ceil(ids.length / cols); const cv3 = document.createElement('canvas'); cv3.width = cols * cw2; cv3.height = rows * ch2; const g = cv3.getContext('2d'); g.fillStyle = '#EEF1EC'; g.fillRect(0, 0, cv3.width, cv3.height); g.font = '11px "Golos Text", sans-serif'; g.fillStyle = '#1D2224'; ids.forEach((id, q) => { const x = (q % cols) * cw2 + pad, y = Math.floor(q / cols) * ch2 + pad; const bm = flagBitmap(id, hh); g.drawImage(bm, x, y, W2, hh); const c = C.findIndex(o => o && o.id === id); g.fillText((C[c] ? C[c].n : id) + ' · ' + id, x, y + hh + 12); }); return cv3.toDataURL('image/png'); },
+    cam: (cx, cy, w) => { setView(cx - w / 2, cy - w * CH / CW / 2, w); zoomT = 0; clearTimeout(zoomSettle); vecDirty = cellsDirty = true; req(); return +(k() * S).toFixed(2); },
+    centroid: id => { const c = C.findIndex(o => o && o.id === id); let a = 0, b = 0; for (const i of cellsOf[c]) { a += i % COLS; b += Math.floor(i / COLS); } return [(a / cellsOf[c].length + 0.5) * S, (b / cellsOf[c].length + 0.5) * S]; },
+    cellMap: i => [(i % COLS + 0.5) * S, (Math.floor(i / COLS) + 0.5) * S],
+    cellXY: i => { const [x, y] = xyOf(i); const r = cv.fx.getBoundingClientRect(); return [r.left + sx(x + S / 2), r.top + sy(y + S / 2)]; },
+    practice: on => { st.practice = !!on; renderEnergy(); return true; },
+    cellsList: id => { const c = C.findIndex(o => o && o.id === id); return c > 0 ? cellsOf[c].slice() : []; }, cols: () => COLS, cellS: () => S,
+    capZone: id => { const c = C.findIndex(o => o && o.id === id), p = capOf[c]; return p ? { core: p.core, zone: p.zone.slice(), n: p.n } : null; },
+    strikeAs: (id, j) => { const c = C.findIndex(o => o && o.id === id); const r = strike(c, j, false, c === me ? 'me' : 'bot', c === me ? 'me' : 'bot'); capTick(); myDirty = vecDirty = true; req(); return r.taken.length; },
+    flagURL: (id, h) => flagBitmap(id, h).toDataURL('image/png'),
+    hideUI: on => { document.body.classList.toggle('tclean', !!on); return true; },
+    frame: () => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))),
+    cellPx: () => +(k() * S).toFixed(1),
+    pcOpen: u => { openProfile(u); return !$('#pcard').hidden; }, vsOf: u => { const p = players.get(safeId(u)); return p && p.vs; },
+    cerOpen: n => { startCeremony(hall.get('s' + n), { replay: true }); return !!CER; },
+    cerStep: () => CER ? CER.steps[CER.i] : null, cerSteps: () => CER ? CER.steps.join(',') : null, cerGo: () => cerNext(),
+    bagInfo: () => B && { cer: B.cer, sord: B.sord, rw: B.rw, ch: B.ch, coins: B.coins, szn: B.szn },
+    hallKeys: () => [...hall.keys()], nextAt: () => nextSeasonAt(), seasonN: () => season && season.n, sealedNow: () => sealed,
+    fakePeers: m => { const l = []; let k = 0; for (const [id, n] of Object.entries(m)) { const c = C.findIndex(x => x && x.id === id); for (let j = 0; j < n; j++) l.push({ kind: 'viewer', by: 'fake' + (k++), presence: { c } }); } countPeers(l); return viewers; },
+    cellsOrig: id => { const c = C.findIndex(x => x && x.id === id), r = []; for (let i = 0; i < orig.length; i++) if (orig[i] === c) r.push(i); return r; },
+    cutInfo: () => ({ n: cuts.size, erased: cutErasedN, list: [...cuts].map(([k, z]) => ({ k, c: C[z.c].id, dl: z.dl, n: z.cells.length, held: z.cells.filter(i => own[i] === z.c).length })) }),
+    ev: e => { e.id = e.id || ('t' + Math.random().toString(36).slice(2)); addEvent(e); applyStream(Math.max(e.t, modelEdge)); const r = results.get(e.id); return typeof r === 'string' ? r : r && r.list ? 'ok' : String(r); },
+    at: t => { applyStream(t); return seasonT(); },
+    cidx: id => C.findIndex(x => x && x.id === id),
+    ownId: i => C[own[i]] ? C[own[i]].id : own[i], origId: i => C[orig[i]] ? C[orig[i]].id : orig[i],
+    nb: i => nbs(i), cols: () => COLS, portPair: i => portOf.has(i) ? portOf.get(i).flatMap(l => l.to.cells) : null, city: i => cityHP.has(i), portCells: () => [...portOf.keys()],
+    cutDbg: (cid, i) => { const r = cutPiece(C.findIndex(x => x && x.id === cid), [i]); return { safe: r.safe, n: r.cells.length, chk: cutChk.size, ports: r.cells.filter(j => portOf.has(j)).length, home: r.cells.filter(j => orig[j] === own[j]).length }; },
+    rawSet: (i, cid) => { setCell(i, C.findIndex(x => x && x.id === cid), 'test'); reconcile(seasonT()); return cuts.size; },
+    stateHash: () => {
+      const h = a => { let x = 2166136261; for (let q = 0; q < a.length; q++) { x ^= a[q]; x = Math.imul(x, 16777619); } return (x >>> 0).toString(16); };
+      const sp = []; for (let i = 0; i < since.length; i++) if (since[i]) sp.push(i + ':' + since[i]);
+      const dm = [...dmgSet].filter(i => dmgOf(i)).sort((a, b) => a - b).map(i => i + ':' + dmg[i] + ':' + dmgT[i] + ':' + dmgBy[i]);
+      const pl = JSON.stringify([...players].sort().map(([k, v]) => [k, JSON.stringify(v, (kk, vv) => vv instanceof Map ? [...vv].sort() : vv instanceof Set ? [...vv].sort() : vv)]));
+      return { cuts: JSON.stringify([...cuts].sort((a, b) => a[0] - b[0])), own: h(own), core: h(core), since: h(new TextEncoder().encode(sp.join(','))), dmg: dm.length + ':' + h(new TextEncoder().encode(dm.join(','))), capFall: [...capFall].join(','), fall: JSON.stringify([fallAt, backBy]), pl: h(new TextEncoder().encode(pl)), lost: lost.map(x => x.size).join(','), cursor, nextDef, def: [...defCredit].map(x => x.toFixed(4)).join(','), act: [...activeDefense].sort().join(','), capit: JSON.stringify([...capitSince].sort()), sh: JSON.stringify([...shields].filter(([i, v]) => v[1] > seasonT()).sort((a, b) => a[0] - b[0])), adm: JSON.stringify([[...grantMap].sort(), atkOrder, [...atkCredit].map(x => x.toFixed(4)).join(',')]) };
+    },
+    rb: () => ({ rollbacks, rewinds, ckpts: ckpts.map(c => c.t), unsaved: unsaved(), writers: writers.length }),
+    late: (u, cid, dt) => { const c = C.findIndex(x => x && x.id === cid), p = players.get(safeId(u)); if (!p) return 'no player'; let j = -1; for (const i of cellsOf[c]) { for (const m of nbs(i)) if (land(own[m]) && own[m] !== c && !canPaint(c, m)) { j = m; break; } if (j >= 0) break; } const t = timeNow() - dt; const e = { op: 'hit', c, i: j, owner: own[j], sig: '', t, pid: safeId(u), u, id: 'late' + rnd(8) }; addEvent(e); const t0 = performance.now(); applyStream(); return { ms: Math.round(performance.now() - t0), res: typeof results.get(e.id) === 'string' ? results.get(e.id) : 'ok' }; },
+    fullReplay: () => { const t0 = performance.now(); dirtyHistory = true; applyStream(); return Math.round(performance.now() - t0); },
+    seqN: () => seq.length,
+    why: () => { const m = {}; for (const v of results.values()) { const k = typeof v === 'string' ? v : v === true ? 'true' : v && v.list ? 'ok' : String(v); m[k] = (m[k] || 0) + 1; } return m; },
+    cellsOf: id => { const c = C.findIndex(x => x && x.id === id); return c > 0 ? cellsOf[c].length : -1; },
+  };
+  start();
+}
