@@ -2002,6 +2002,7 @@
     else if(x==='sign')doSign(pv);
     else if(x==='acname'&&window.PIXWAR_AUTH)window.PIXWAR_AUTH.askName(()=>{if(panel==='tools')renderPanel()},{edit:true});
     else if(x==='acgoogle'&&window.PIXWAR_AUTH)window.PIXWAR_AUTH.linkGoogle().catch(err=>toast(err.message,true,7000));
+    else if(x==='acdiscord'&&window.PIXWAR_AUTH){b.disabled=true;window.PIXWAR_AUTH.linkDiscord().catch(err=>toast(err.message,true,7000)).finally(()=>{b.disabled=false});}
     else if(x==='acout'&&window.PIXWAR_AUTH)window.PIXWAR_AUTH.signOut();
     else if(x==='modname'&&window.PIXWAR_AUTH&&amOwner){const u=b.dataset.u;window.PIXWAR_AUTH.modName(u).then(n=>{names.set(u,n);toast(T('Ник сброшен: ')+n);closeProfile();if(panel)renderPanel()}).catch(()=>toast(T('Не получилось сбросить ник'),true))}
     else if(x==='signopen'){$('#over').hidden=true;openStart()}
@@ -2745,6 +2746,7 @@
   const dmy = t => { const d = new Date(t); return LANG === 'en' ? d.getDate() + ' ' + d.toLocaleDateString('en-GB', { month: 'short' }) : d.getDate() + '.' + String(d.getMonth() + 1).padStart(2, '0'); };
   const isHiddenU = u => !!(players.get(safeId(u))?.anon || [...hall.values()].some(h => h.hidden?.includes(u)));
   if (window.PIXWAR_AUTH) window.PIXWAR_AUTH.onName = (u, n) => { names.set(u, n); if (panel === 'rank' || panel === 'tools') renderPanel(); };
+  if (window.PIXWAR_AUTH && window.PIXWAR_AUTH.takeNotice) window.PIXWAR_AUTH.ready.then(() => { const n = window.PIXWAR_AUTH.takeNotice(); if (n) setTimeout(() => toast(n, false, 5000), 1500); });
   function nameHtml(u, fallback, plain) {
     const p = supOfU(u), e = earnedOfU(u), t = Math.max(p, e), nm = esc(publicName(u,fallback));
     const paid = p >= e;
@@ -4803,10 +4805,12 @@
     const A=window.PIXWAR_SITE&&window.PIXWAR_AUTH;
     if(A&&LIVE&&uid){
       h+='<div class="box acct"><h3>'+esc(T('Аккаунт'))+'</h3><div class="rw"><span>'+esc(T('Ник'))+'</span><b>'+esc(A.name()||T('не выбран'))+'</b></div>'+
-        '<div class="rw"><span>'+esc(T('Вход'))+'</span><span>'+esc(A.isAnon()?T('без регистрации — прогресс в этом браузере'):'Google · '+A.email())+'</span></div>'+
+        '<div class="rw"><span>'+esc(T('Вход'))+'</span><span>'+esc(A.isAnon()?T('без регистрации — прогресс в этом браузере'):[A.hasGoogle&&A.hasGoogle()?'Google · '+A.email():'',A.hasDiscord&&A.hasDiscord()?'Discord · '+A.discordName():''].filter(Boolean).join(' · '))+'</span></div>'+
         '<div class="row"><button type="button" class="btn" data-x="acname">'+esc(T('Сменить ник'))+'</button>'+
-        (A.isAnon()?'<button type="button" class="btn gold" data-x="acgoogle">'+esc(T('Войти через Google'))+'</button>':'<button type="button" class="btn" data-x="acout">'+esc(T('Выйти'))+'</button>')+'</div>'+
-        (A.isAnon()?'<p class="mute" style="margin:6px 0 0;font-size:12.5px">'+esc(T('Войди через Google, чтобы играть с телефона и компьютера под одним именем и не потерять прогресс.'))+'</p>':'')+'</div>';
+        (A.hasGoogle&&!A.hasGoogle()?'<button type="button" class="btn'+(A.isAnon()?' gold':'')+'" data-x="acgoogle">'+esc(T('Войти через Google'))+'</button>':'')+
+        (A.discordOn&&A.discordOn()&&!A.hasDiscord()?'<button type="button" class="btn'+(A.isAnon()?' gold':'')+'" data-x="acdiscord">'+esc(T('Войти через Discord'))+'</button>':'')+
+        (!A.isAnon()?'<button type="button" class="btn" data-x="acout">'+esc(T('Выйти'))+'</button>':'')+'</div>'+
+        (A.isAnon()?'<p class="mute" style="margin:6px 0 0;font-size:12.5px">'+esc(A.discordOn&&A.discordOn()?T('Войди через Google или Discord, чтобы играть с телефона и компьютера под одним именем и не потерять прогресс.'):T('Войди через Google, чтобы играть с телефона и компьютера под одним именем и не потерять прогресс.'))+'</p>':'')+'</div>';
     }
     if(me){
       const c=capOf[me],idx=ranking().indexOf(me),ahead=ranking()[idx-1];
