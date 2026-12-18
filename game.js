@@ -10,7 +10,7 @@
     const l = String((navigator.languages && navigator.languages[0]) || navigator.language || 'ru').toLowerCase();
     return /^(ru|be|kk|ky|uz|tg|hy|az)\b/.test(l) ? 'ru' : 'en';
   })();
-  const EN = (LANG === 'en' && window.PIXWAR_EN) || { s: {}, c: {}, city: {} };
+  const EN = (LANG === 'en' && window.PIXWAR_EN) || { s: {}, c: {}, city: {}, strait: {} };
   const WAS_HERE = (() => { try { for (let q = 0; q < localStorage.length; q++) { const k = localStorage.key(q); if (k && k.startsWith('pixwar') && k !== 'pixwar-news' && k !== 'pixwar-lang') return true; } } catch (e) { /* */ } return false; })();
   // перевод строки интерфейса: ключ — русский текст; чего нет в словаре, остаётся как есть
   const T = LANG === 'en' ? s => { const v = EN.s[s]; return v === undefined ? s : v; } : s => s;
@@ -2010,7 +2010,8 @@
     if (x === 'close') { panel = null; renderPanel(); }
     else if(x==='play'){if(!armButton(b,T('Подтвердить выбор · ')+C[pv].n))return;play(pv)}
     else if(x==='sign')doSign(pv);
-    else if(x==='acname'&&window.PIXWAR_AUTH)window.PIXWAR_AUTH.askName(()=>{if(panel==='tools')renderPanel()},{edit:true});
+    else if(x==='acname'&&window.PIXWAR_AUTH)window.PIXWAR_AUTH.askName(()=>{if(panel==='tools')renderPanel();renderMeBtn();if(!$('#pcard').hidden){names.set(uid,window.PIXWAR_AUTH.name());openProfile(uid)}},{edit:true});
+    else if(x==='me')openMe();
     else if(x==='acgoogle'&&window.PIXWAR_AUTH)window.PIXWAR_AUTH.linkGoogle().catch(err=>toast(err.message,true,7000));
     else if(x==='acdiscord'&&window.PIXWAR_AUTH){b.disabled=true;window.PIXWAR_AUTH.linkDiscord().catch(err=>toast(err.message,true,7000)).finally(()=>{b.disabled=false});}
     else if(x==='acout'&&window.PIXWAR_AUTH)window.PIXWAR_AUTH.signOut();
@@ -2619,6 +2620,16 @@
       '<div class="pch">' + (c > 0 ? flagBig(c, 34) : '') + '<div><b class="pcn">' + nameHtml(u, '', true) + '</b><span class="pcs">' + status + (c > 0 ? ' · ' + esc((live ? T('играет за ') : T('играл за ')) + accName(C[c].n)) : '') + '</span></div></div>' +
       '<div class="pcr"><span class="pchip" style="--tc:' + (er ? TIERS[er].col : 'var(--muted)') + '">' + esc(T('Звание: ') + (er ? TIERS[er].n : T('Новобранец'))) + ' · ' + esc(fmt(xp) + T(' опыта за 30 дней')) + '</span>' +
       (sp ? '<span class="pchip" style="--tc:' + TIERS[sp].col + '">' + STAR + ' ' + esc(T('Поддержал игру · ') + TIERS[sp].n) + '</span>' : '') + '</div>';
+    const A = window.PIXWAR_SITE && window.PIXWAR_AUTH;
+    if (A && u === uid && A.member && A.member()) {
+      const g = A.hasGoogle && A.hasGoogle(), d = A.hasDiscord && A.hasDiscord();
+      h += '<h4>' + esc(T('Аккаунт')) + '</h4><div class="pcl">' + row(T('Ник'), esc(A.name() || T('не выбран'))) +
+        row(T('Вход'), esc([g ? 'Google · ' + A.email() : '', d ? 'Discord · ' + A.discordName() : ''].filter(Boolean).join(' · '))) + '</div>' +
+        '<div class="row pcacc"><button type="button" class="btn" data-x="acname">' + esc(T('Сменить ник')) + '</button>' +
+        (!g ? '<button type="button" class="btn" data-x="acgoogle">' + esc(T('Привязать Google')) + '</button>' : '') +
+        (!d && A.discordOn && A.discordOn() ? '<button type="button" class="btn" data-x="acdiscord">' + esc(T('Привязать Discord')) + '</button>' : '') +
+        '<button type="button" class="btn" data-x="acout">' + esc(T('Выйти')) + '</button></div>';
+    }
     // сезон
     if (live || hrow) {
       const n = live ? season.n : hrow.n;
@@ -2710,7 +2721,23 @@
   }
   addEventListener('resize', () => { if (CER) fxSize(); });
   // экран входа в общую карту
+  // кнопка профиля в шапке панели выбора страны: ник игрока или «Войти» для гостя
+  function renderMeBtn() {
+    const A = window.PIXWAR_SITE && window.PIXWAR_AUTH, br = $('#sthd .brand'); if (!A || !br) return;
+    let b = $('#mebtn');
+    if (!b) { b = document.createElement('button'); b.type = 'button'; b.id = 'mebtn'; b.className = 'mebtn'; b.dataset.x = 'me'; br.appendChild(b); }
+    const mem = A.member && A.member(), nm = A.name();
+    b.innerHTML = '<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><circle cx="8" cy="5" r="3" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M2.5 14.5c.6-3 2.8-4.6 5.5-4.6s4.9 1.6 5.5 4.6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg><span>' + esc(mem ? (nm || T('Профиль')) : T('Войти')) + '</span>';
+    b.setAttribute('aria-label', mem ? T('Мой профиль') : T('Войти в игру'));
+  }
+  function openMe() {
+    const A = window.PIXWAR_SITE && window.PIXWAR_AUTH; if (!A) return;
+    if (!(A.member && A.member())) { A.gate({ reason: 'play' }); return; }
+    if (!A.hasName()) { A.askName(() => { renderMeBtn(); openMe(); }); return; }
+    names.set(uid, A.name()); openProfile(uid);
+  }
   function renderStartX() {
+    renderMeBtn();
     const x = $('#startx');
     if (signOpen() && canWrite) {
       const n = signNext(), at = nextSeasonAt(), my = mySign(), c = my ? cidOf(my.c) : 0;
@@ -2760,8 +2787,8 @@
   const tierR = () => { const t = myTier(); return t ? TIERS[t].r : 1; };
   const dmy = t => { const d = new Date(t); return LANG === 'en' ? d.getDate() + ' ' + d.toLocaleDateString('en-GB', { month: 'short' }) : d.getDate() + '.' + String(d.getMonth() + 1).padStart(2, '0'); };
   const isHiddenU = u => !!(players.get(safeId(u))?.anon || [...hall.values()].some(h => h.hidden?.includes(u)));
-  if (window.PIXWAR_AUTH) window.PIXWAR_AUTH.onName = (u, n) => { names.set(u, n); if (panel === 'rank' || panel === 'tools') renderPanel(); };
-  if (window.PIXWAR_AUTH && window.PIXWAR_AUTH.takeNotice) window.PIXWAR_AUTH.ready.then(() => { const n = window.PIXWAR_AUTH.takeNotice(); if (n) setTimeout(() => toast(n, false, 5000), 1500); authResume(); });
+  if (window.PIXWAR_AUTH) window.PIXWAR_AUTH.onName = (u, n) => { names.set(u, n); if (panel === 'rank' || panel === 'tools') renderPanel(); renderMeBtn(); };
+  if (window.PIXWAR_AUTH && window.PIXWAR_AUTH.takeNotice) window.PIXWAR_AUTH.ready.then(() => { const n = window.PIXWAR_AUTH.takeNotice(); if (n) setTimeout(() => toast(n, false, 5000), 1500); authResume(); renderMeBtn(); });
   function nameHtml(u, fallback, plain) {
     const p = supOfU(u), e = earnedOfU(u), t = Math.max(p, e), nm = esc(publicName(u,fallback));
     const paid = p >= e;
@@ -3680,7 +3707,7 @@
     routes=[]; portOf.clear();
     const endpoint=cells=>{const [x,y]=xyOf(cells[0]);return {cells,x:x+S/2,y:y+S/2}};
     for(const [n,left,right,small] of W.pathsV2){
-      const a=endpoint(left), b=endpoint(right), r={n,a,b,small}; routes.push(r);
+      const a=endpoint(left), b=endpoint(right), r={n:LANG==='en'&&EN.strait&&EN.strait[n]||n,a,b,small}; routes.push(r);
       for(const [from,to] of [[a,b],[b,a]])for(const i of from.cells){
         if(!portOf.has(i))portOf.set(i,[]);
         portOf.get(i).push({r,to});
@@ -3942,7 +3969,8 @@
     if(lapse){if(stage.classList.contains('clean'))cleanMode(false);return}
     const j=cellAt(px,py);if(j<0||!W||liveLoading)return;
     if(!me||swapMode){
-      if(LIVE&&(!seasonActive()||!canWrite))return;
+      // до старта сезона (идёт запись) нажатие на страну тоже открывает её карточку
+      if(LIVE&&(!(seasonActive()||signOpen())||!canWrite))return;
       if($('#start').hidden)openStart();
       if(land(own[j]))previewCountry(own[j]);return
     }
