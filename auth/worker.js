@@ -5,7 +5,8 @@
 //   3) /cb     — Discord возвращает код; сервер узнаёт игрока Discord, находит или создаёт связку discord → uid
 //                и выпускает custom token Firebase на этот uid. Ник, ходы и обоз остаются те же.
 // Переменные: DISCORD_ID, FB_KEY, SITE (адрес сайта со слешем в конце).
-// Секреты: DISCORD_SECRET (Client Secret приложения Discord), SA_JSON (ключ сервисного аккаунта Firebase целиком).
+// Секреты: DISCORD_SECRET (Client Secret приложения Discord), SA_JSON (ключ сервисного аккаунта Firebase целиком),
+//          HOOK (вебхук форума «Штабы стран» на Discord-сервере игры).
 // Хранилище KV: LINKS.
 
 const enc = new TextEncoder();
@@ -90,6 +91,45 @@ function finish(env, mode, data) {
   return new Response(html, { headers: { 'content-type': 'text/html; charset=utf-8', 'referrer-policy': 'no-referrer', 'cache-control': 'no-store' } });
 }
 
+
+// ---- оповещения в ветки стран форума «Штабы стран» (через вебхук, секрет HOOK) ----
+// Сайт присылает событие и пропуск игрока; текст собирается здесь из кода страны, поэтому подделать его нельзя.
+// Одна и та же тревога для страны — не чаще раза в 30 минут (ключи в KV с временем жизни).
+const COUNTRIES = {"ARG":["Аргентина","🇦🇷"],"URY":["Уругвай","🇺🇾"],"IDN":["Индонезия","🇮🇩"],"MYS":["Малайзия","🇲🇾"],"CHL":["Чили","🇨🇱"],"BOL":["Боливия","🇧🇴"],"PER":["Перу","🇵🇪"],"CYP":["Кипр","🇨🇾"],"IND":["Индия","🇮🇳"],"CHN":["Китай","🇨🇳"],"ISR":["Израиль","🇮🇱"],"PSE":["Палестина","🇵🇸"],"LBN":["Ливан","🇱🇧"],"ETH":["Эфиопия","🇪🇹"],"SSD":["Южный Судан","🇸🇸"],"SOM":["Сомали","🇸🇴"],"KEN":["Кения","🇰🇪"],"MWI":["Малави","🇲🇼"],"TZA":["Танзания","🇹🇿"],"SYR":["Сирия","🇸🇾"],"SOL":["Сомалиленд",""],"SUR":["Суринам","🇸🇷"],"GUY":["Гайана","🇬🇾"],"KOR":["Южная Корея","🇰🇷"],"PRK":["КНДР","🇰🇵"],"MAR":["Марокко","🇲🇦"],"ESH":["Западная Сахара","🇪🇭"],"CRI":["Коста-Рика","🇨🇷"],"NIC":["Никарагуа","🇳🇮"],"COG":["Конго","🇨🇬"],"COD":["ДР Конго","🇨🇩"],"BTN":["Бутан","🇧🇹"],"UKR":["Украина","🇺🇦"],"BLR":["Беларусь","🇧🇾"],"NAM":["Намибия","🇳🇦"],"ZAF":["ЮАР","🇿🇦"],"ARE":["ОАЭ","🇦🇪"],"OMN":["Оман","🇴🇲"],"UZB":["Узбекистан","🇺🇿"],"KAZ":["Казахстан","🇰🇿"],"TJK":["Таджикистан","🇹🇯"],"LTU":["Литва","🇱🇹"],"BRA":["Бразилия","🇧🇷"],"MNG":["Монголия","🇲🇳"],"RUS":["Россия","🇷🇺"],"CZE":["Чехия","🇨🇿"],"DEU":["Германия","🇩🇪"],"EST":["Эстония","🇪🇪"],"LVA":["Латвия","🇱🇻"],"NOR":["Норвегия","🇳🇴"],"SWE":["Швеция","🇸🇪"],"FIN":["Финляндия","🇫🇮"],"VNM":["Вьетнам","🇻🇳"],"KHM":["Камбоджа","🇰🇭"],"LUX":["Люксембург","🇱🇺"],"FRA":["Франция","🇫🇷"],"BEL":["Бельгия","🇧🇪"],"GEO":["Грузия","🇬🇪"],"MKD":["Сев. Македония","🇲🇰"],"ALB":["Албания","🇦🇱"],"AZE":["Азербайджан","🇦🇿"],"UNK":["Косово",""],"TUR":["Турция","🇹🇷"],"ESP":["Испания","🇪🇸"],"LAO":["Лаос","🇱🇦"],"KGZ":["Киргизия","🇰🇬"],"ARM":["Армения","🇦🇲"],"DNK":["Дания","🇩🇰"],"LBY":["Ливия","🇱🇾"],"TUN":["Тунис","🇹🇳"],"ROU":["Румыния","🇷🇴"],"HUN":["Венгрия","🇭🇺"],"SVK":["Словакия","🇸🇰"],"POL":["Польша","🇵🇱"],"IRL":["Ирландия","🇮🇪"],"GBR":["Великобритания","🇬🇧"],"GRC":["Греция","🇬🇷"],"ZMB":["Замбия","🇿🇲"],"SLE":["Сьерра-Леоне","🇸🇱"],"GIN":["Гвинея","🇬🇳"],"LBR":["Либерия","🇱🇷"],"CAF":["ЦАР","🇨🇫"],"SDN":["Судан","🇸🇩"],"DJI":["Джибути","🇩🇯"],"ERI":["Эритрея","🇪🇷"],"AUT":["Австрия","🇦🇹"],"IRQ":["Ирак","🇮🇶"],"ITA":["Италия","🇮🇹"],"CHE":["Швейцария","🇨🇭"],"IRN":["Иран","🇮🇷"],"NLD":["Нидерланды","🇳🇱"],"CIV":["Кот-д’Ивуар","🇨🇮"],"SRB":["Сербия","🇷🇸"],"MLI":["Мали","🇲🇱"],"SEN":["Сенегал","🇸🇳"],"NGA":["Нигерия","🇳🇬"],"BEN":["Бенин","🇧🇯"],"AGO":["Ангола","🇦🇴"],"HRV":["Хорватия","🇭🇷"],"SVN":["Словения","🇸🇮"],"QAT":["Катар","🇶🇦"],"SAU":["Саудовская Аравия","🇸🇦"],"BWA":["Ботсвана","🇧🇼"],"ZWE":["Зимбабве","🇿🇼"],"PAK":["Пакистан","🇵🇰"],"BGR":["Болгария","🇧🇬"],"THA":["Таиланд","🇹🇭"],"HTI":["Гаити","🇭🇹"],"DOM":["Доминикана","🇩🇴"],"TCD":["Чад","🇹🇩"],"KWT":["Кувейт","🇰🇼"],"SLV":["Сальвадор","🇸🇻"],"GTM":["Гватемала","🇬🇹"],"TLS":["Восточный Тимор","🇹🇱"],"BRN":["Бруней","🇧🇳"],"DZA":["Алжир","🇩🇿"],"MOZ":["Мозамбик","🇲🇿"],"SWZ":["Свазиленд","🇸🇿"],"BDI":["Бурунди","🇧🇮"],"RWA":["Руанда","🇷🇼"],"MMR":["Мьянма","🇲🇲"],"BGD":["Бангладеш","🇧🇩"],"AFG":["Афганистан","🇦🇫"],"MNE":["Черногория","🇲🇪"],"BIH":["Босния и Герц.","🇧🇦"],"UGA":["Уганда","🇺🇬"],"CUB":["Куба","🇨🇺"],"HND":["Гондурас","🇭🇳"],"ECU":["Эквадор","🇪🇨"],"COL":["Колумбия","🇨🇴"],"PRY":["Парагвай","🇵🇾"],"PRT":["Португалия","🇵🇹"],"MDA":["Молдавия","🇲🇩"],"TKM":["Туркмения","🇹🇲"],"JOR":["Иордания","🇯🇴"],"NPL":["Непал","🇳🇵"],"LSO":["Лесото","🇱🇸"],"CMR":["Камерун","🇨🇲"],"GAB":["Габон","🇬🇦"],"NER":["Нигер","🇳🇪"],"BFA":["Буркина-Фасо","🇧🇫"],"TGO":["Того","🇹🇬"],"GHA":["Гана","🇬🇭"],"GNB":["Гвинея-Бисау","🇬🇼"],"USA":["США","🇺🇸"],"CAN":["Канада","🇨🇦"],"MEX":["Мексика","🇲🇽"],"BLZ":["Белиз","🇧🇿"],"PAN":["Панама","🇵🇦"],"VEN":["Венесуэла","🇻🇪"],"PNG":["Папуа — Н. Гвинея","🇵🇬"],"EGY":["Египет","🇪🇬"],"YEM":["Йемен","🇾🇪"],"MRT":["Мавритания","🇲🇷"],"GNQ":["Экв. Гвинея","🇬🇶"],"GMB":["Гамбия","🇬🇲"],"CYN":["Северный Кипр",""],"AUS":["Австралия","🇦🇺"],"MDG":["Мадагаскар","🇲🇬"],"PHL":["Филиппины","🇵🇭"],"LKA":["Шри-Ланка","🇱🇰"],"TWN":["Тайвань","🇹🇼"],"JPN":["Япония","🇯🇵"],"ISL":["Исландия","🇮🇸"],"TTO":["Тринидад и Тобаго","🇹🇹"],"JAM":["Ямайка","🇯🇲"],"BHS":["Багамы","🇧🇸"],"SLB":["Соломоновы о-ва","🇸🇧"],"FJI":["Фиджи","🇫🇯"],"VUT":["Вануату","🇻🇺"],"NZL":["Новая Зеландия","🇳🇿"]};
+const cn = id => COUNTRIES[id] ? COUNTRIES[id][0] : '';
+const thName = id => ((COUNTRIES[id][1] ? COUNTRIES[id][1] + ' ' : '') + COUNTRIES[id][0]).slice(0, 90);
+async function alertRoute(env, req, h) {
+  if (!env.HOOK) return json({ error: 'off' }, 503, h);
+  const b = await req.json().catch(() => ({}));
+  const k = String(b.k || ''), a = String(b.a || ''), o = String(b.b || ''), n = Math.max(0, Math.min(9999, Math.floor(Number(b.n) || 0)));
+  const i = Number.isInteger(b.i) && b.i >= 0 && b.i < 5e6 ? b.i : -1;
+  if (!['brk', 'cap', 'capatk', 'fall'].includes(k) || !COUNTRIES[a] || (o && !COUNTRIES[o])) return json({ error: 'bad' }, 400, h);
+  const uid = typeof b.t === 'string' ? await uidFromIdToken(env, b.t) : null;
+  if (!uid) return json({ error: 'bad_token' }, 401, h);
+  // не больше 20 тревог в час с одного аккаунта
+  const uk = 'au:' + uid + ':' + Math.floor(Date.now() / 36e5), used = Number(await env.LINKS.get(uk)) || 0;
+  if (used >= 20) return json({ skip: 'user' }, 200, h);
+  const rk = 'al:' + a + ':' + k;
+  if (await env.LINKS.get(rk)) return json({ skip: 'recent' }, 200, h);
+  await env.LINKS.put(rk, '1', { expirationTtl: 1800 });
+  await env.LINKS.put(uk, String(used + 1), { expirationTtl: 3700 });
+  const link = env.SITE + '?from=discord' + (i >= 0 ? '&go=' + i : '');
+  const A = cn(a), O = o ? cn(o) : '';
+  const text = k === 'brk' ? '⚔️ **Прорыв фронта!** Противник: ' + (O || '—') + '. Мы потеряли ' + (n || 30) + ' клеток за 10 минут — нужна оборона!'
+    : k === 'capatk' ? '🚨 **Атакуют столицу!** Противник: ' + (O || '—') + ', в зоне столицы уже ' + n + ' кл. Отбивайте, пока не пала!'
+    : k === 'cap' ? '🏛️ **Столица пала.** Её держит: ' + (O || '—') + '. Отбейте зону столицы — боты страны вернутся в строй.'
+    : '✖️ **Страна исчезла с карты.** Последняя клетка ушла к: ' + (O || '—') + '. Высаживайтесь на родной земле, чтобы вернуться.';
+  const body = { content: text + '\n<' + link + '>', username: 'Штаб · Пиксельная война', allowed_mentions: { parse: [] } };
+  const thKey = 'th:' + a; let th = await env.LINKS.get(thKey);
+  let r;
+  if (th) r = await fetch(env.HOOK + '?wait=true&thread_id=' + th, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  if (!th || r.status === 404) {
+    r = await fetch(env.HOOK + '?wait=true', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...body, thread_name: thName(a) }) });
+    if (r.ok) { const m = await r.json(); if (m.channel_id) await env.LINKS.put(thKey, m.channel_id); }
+  }
+  return json({ ok: r.ok }, r.ok ? 200 : 502, h);
+}
+
 export default {
   async fetch(req, env) {
     const url = new URL(req.url);
@@ -132,6 +172,12 @@ export default {
         const name = String(me.global_name || me.username || '').slice(0, 40);
         const token = await customToken(env, uid, { dc: me.id, dn: name });
         return finish(env, st.m, { token, fresh, name });
+      }
+      if (url.pathname === '/alert') {
+        const h = cors(env, req);
+        if (req.method === 'OPTIONS') return new Response(null, { status: h ? 204 : 403, headers: h || {} });
+        if (req.method !== 'POST' || !h) return json({ error: 'forbidden' }, 403);
+        return await alertRoute(env, req, h);
       }
       if (url.pathname === '/') return new Response('Пиксельная война — вход через Discord работает.', { headers: { 'content-type': 'text/plain; charset=utf-8' } });
       return new Response('not found', { status: 404 });

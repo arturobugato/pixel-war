@@ -51,7 +51,23 @@ button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visi
 #season .sb i{display:block;height:100%;background:var(--ink)}
 #feed{position:absolute;z-index:3;top:66px;left:50%;transform:translateX(-50%);font-size:12.5px;color:var(--ink2);background:rgba(246,247,243,.94);border:1px solid var(--line);border-radius:3px;padding:3px 10px;white-space:nowrap;max-width:calc(100% - 200px);overflow:hidden;text-overflow:ellipsis;pointer-events:none}
 #feed:empty{display:none}
-@media(max-width:760px){#season{display:none}#feed{top:80px;left:10px;transform:none;max-width:calc(100% - 20px)}#me{top:10px;left:10px;min-height:0;padding:7px 12px 7px 9px;max-width:calc(100% - 20px)}#me .on{display:none}#me .sd{display:inline}}
+#storm{position:absolute;z-index:3;top:74px;left:50%;transform:translateX(-50%);font-size:12.5px;color:var(--ink);background:rgba(246,247,243,.96);border:1px solid var(--gold,#b8862b);border-radius:3px;padding:3px 10px;white-space:nowrap;font-variant-numeric:tabular-nums}
+#storm.on{background:#8f2a20;color:#fff;border-color:#8f2a20;animation:stormp 2.4s ease-in-out infinite}
+#storm.on b{letter-spacing:.06em}
+@keyframes stormp{50%{box-shadow:0 0 0 4px rgba(143,42,32,.18)}}
+@media(prefers-reduced-motion:reduce){#storm.on{animation:none}}
+#stage.stormy #feed{top:104px}
+#onb{position:absolute;z-index:4;bottom:112px;left:50%;transform:translateX(-50%);background:#1D2224;color:#fff;font-size:14px;font-weight:600;border-radius:4px;padding:9px 14px;max-width:calc(100% - 24px);text-align:center;box-shadow:0 6px 18px rgba(0,0,0,.18);pointer-events:none}
+@media(max-width:760px){#onb{bottom:calc(env(safe-area-inset-bottom,0px) + 168px)}}
+#stage.picking #onb{display:none}
+.wfeed{list-style:none;margin:0;padding:0}
+.wfeed li{display:flex;align-items:flex-start;gap:8px;padding:8px 0;border-bottom:1px solid var(--line);font-size:13.5px;line-height:1.35}
+.wfeed li.mine{background:rgba(255,214,90,.16)}
+.wfeed .wi{width:18px;text-align:center;flex:none}
+.wfeed .wx{flex:1}
+.wfeed .wt{display:block;font-size:11.5px;color:var(--muted)}
+.wfeed .textlink{flex:none;font-size:12.5px}
+@media(max-width:760px){#season{display:none}#feed{top:80px;left:10px;transform:none;max-width:calc(100% - 20px)}#storm{top:198px;left:10px;transform:none;max-width:calc(100% - 84px);white-space:normal;font-size:12px}#me{top:10px;left:10px;min-height:0;padding:7px 12px 7px 9px;max-width:calc(100% - 20px)}#me .on{display:none}#me .sd{display:inline}}
 #stage.picking #season{left:calc(404px + (100% - 404px) / 2)}
 @media(max-width:1100px){#stage.picking #season{display:none}}
 </style>
@@ -69,6 +85,8 @@ button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visi
 <section class="hud" id="target" aria-label="Выбранная клетка" aria-live="polite" hidden></section>
 
 <div id="season" class="hud"><div id="stxt">Сезон</div><div class="sb"><i id="sbar" style="width:0"></i></div></div>
+<div id="storm" hidden></div>
+<div id="onb" hidden aria-live="polite"></div>
 <div id="feed" aria-live="polite"></div>
 
 <style>
@@ -238,6 +256,7 @@ tr.mine td{color:var(--me);font-weight:800}
 .tabs.seg button{flex:1 1 auto;border:0;border-radius:0;min-height:38px;padding:2px 6px;font-size:13px;white-space:nowrap;background:none;color:var(--muted)}
 .tabs.seg button+button{border-left:1px solid var(--line)}
 .tabs.seg button[aria-pressed=true]{background:rgba(36,87,166,.12);color:var(--gold)}
+@media(max-width:760px){.tabs.seg{flex-wrap:wrap}.tabs.seg button{flex:1 1 30%;border-bottom:1px solid var(--line)}.tabs.seg button+button{border-left:0}.tabs.seg button:not(:nth-child(3n+1)){border-left:1px solid var(--line)}}
 .sorts{flex:none;display:flex;flex-wrap:wrap;align-items:center;gap:2px 4px;font-size:12.5px;color:var(--muted)}
 .sorts button{border:0;background:none;min-height:32px;padding:2px 8px;border-radius:6px;font-size:12.5px;color:var(--muted)}
 .sorts button:hover{color:var(--ink)}
@@ -859,7 +878,7 @@ img.flag{display:inline-block;vertical-align:-1px;margin-right:5px;border-radius
 @media(max-width:760px){.touchzoom{display:flex}}
 #stage #sbody .layer input{flex:none;padding:0;width:19px;height:19px}
 @media(max-width:900px){#stage #lapsebar{flex-wrap:wrap;justify-content:center}#stage #chapters{order:10;width:100%;min-height:32px;padding:4px 8px}}
-#stage.picking #tactics,#stage.picking #dock,#stage.picking #legend,#stage.picking #energy,#stage.picking #me,#stage.picking #feed{display:none}
+#stage.picking #tactics,#stage.picking #dock,#stage.picking #legend,#stage.picking #energy,#stage.picking #me,#stage.picking #feed,#stage.picking #storm{display:none}
 #stage:has(#sheet:not([hidden])) #tip{display:none}
 #stage:has(#sheet:not([hidden])) #toast{z-index:10}
 #stage .startp,#stage .sheet,.btn,#stpv .btn{border-radius:9px}
@@ -956,9 +975,11 @@ img.flag{display:inline-block;vertical-align:-1px;margin-right:5px;border-radius
 }
 </style>
 <script src="config.js?v=19c6f79e"></script>
-<script src="fb.js?v=e824ab1a"></script>
-<script src="en.js?v=d5bd932a"></script>
+<script src="fb.js?v=c7cc98a0"></script>
+<script src="en.js?v=e748a1db"></script>
 <script src="news.js?v=fedb48b4"></script>
-<script src="game.js?v=8e7da83e"></script>
+<script src="qr.js?v=d894840b"></script>
+<script src="game.js?v=0295e4ad"></script>
+<script defer src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{"token": "6522be9a87e2496f9dbbe8e3305462b7"}'></script>
 </body>
 </html>

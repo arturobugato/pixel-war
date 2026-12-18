@@ -40,5 +40,17 @@ service cloud.firestore {
     match /xp/{id} { allow read: if true; }
     // короткие блокировки, чтобы два игрока не записали одно и то же одновременно
     match /locks/{id} { allow read, write: if signed(); }
+    // воронка: только +1 к одному счётчику за раз; читать — владелец
+    function statKey(k) { return k.matches('^(open|login|pick|paint10|ret|share|src_[a-z0-9]{1,12})$'); }
+    match /statsV1/{day} {
+      allow read: if owner();
+      allow create: if signed() && day.matches('^20[0-9]{2}-[0-9]{2}-[0-9]{2}$') && request.resource.data.keys().size() == 1
+        && statKey(request.resource.data.keys()[0]) && request.resource.data[request.resource.data.keys()[0]] == 1;
+      allow update: if signed() && request.resource.data.diff(resource.data).affectedKeys().size() == 1
+        && statKey(request.resource.data.diff(resource.data).affectedKeys().toList()[0])
+        && request.resource.data[request.resource.data.diff(resource.data).affectedKeys().toList()[0]]
+           == resource.data.get(request.resource.data.diff(resource.data).affectedKeys().toList()[0], 0) + 1
+        && request.resource.data.size() <= 60;
+    }
   }
 }
