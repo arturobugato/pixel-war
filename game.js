@@ -4626,7 +4626,9 @@
   }
   let goDone = false;
   function funnelTick() {
-    if (!LIVE || !season) return;
+    if (!LIVE) return;
+    // до сезона: запись за страну считается как «выбрал страну»
+    if (!season) { track('open'); try { const f = (new URLSearchParams(location.search).get('from') || '').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 12); if (f) track('src_' + f); } catch (e) { /* */ } const A = window.PIXWAR_AUTH; if (A && A.member && A.member()) track('login'); try { if (signOpen() && mySign()) track('pick'); } catch (e) { /* */ } return; }
     if (!goDone && !liveLoading) { goDone = true; try { const g = Number(new URLSearchParams(location.search).get('go')); if (Number.isInteger(g) && g >= 0 && g < own.length) setTimeout(() => gotoCell(g), 600); } catch (e) { /* */ } }
     track('open');
     try { const f = (new URLSearchParams(location.search).get('from') || '').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 12); if (f) track('src_' + f); } catch (e) { /* */ }
