@@ -28,7 +28,9 @@ service cloud.firestore {
     // ники: свой меняет сам игрок, пока владелец его не сбросил
     match /names/{uid} {
       allow read: if true;
-      allow write: if owner() || (member() && request.auth.uid == uid && !(resource != null && resource.data.mod == true) && request.resource.data.n is string && request.resource.data.n.size() <= 20 && !('mod' in request.resource.data));
+      allow write: if owner() || (member() && request.auth.uid == uid && !(resource != null && resource.data.mod == true) && request.resource.data.n is string && request.resource.data.n.size() <= 20 && !('mod' in request.resource.data)
+        && (!('m' in request.resource.data) || (request.resource.data.m is string && request.resource.data.m.size() <= 40))
+        && (!('fx' in request.resource.data) || (request.resource.data.fx is int && request.resource.data.fx >= 0 && request.resource.data.fx <= 5)));
     }
     // запись за страну до сезона: у каждого один документ
     match /signV2/{uid} { allow read: if true; allow write: if member() && request.auth.uid == uid && request.resource.data.u == uid; }

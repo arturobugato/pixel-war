@@ -1330,10 +1330,15 @@
     if (ping && now - ping.t < 3200) { const [x, y] = xyOf(ping.i), u = (now - ping.t) / 3200, p2 = (Math.sin(u * Math.PI * 6) + 1) / 2, pad = S * (0.6 + 1.4 * p2); g.lineWidth = 3 / kk; g.strokeStyle = 'rgba(184,50,42,' + (0.9 * (1 - u)).toFixed(3) + ')'; g.strokeRect(x - pad, y - pad, S + 2 * pad, S + 2 * pad); g.lineWidth = 2 / kk; g.strokeStyle = 'rgba(21,43,68,' + (1 - u * 0.7).toFixed(3) + ')'; g.strokeRect(x, y, S, S); req(); } else ping = null;
     if (rej && now - rej.t < 900) { const [x, y] = xyOf(rej.i), a = 1 - (now - rej.t) / 900; g.lineWidth = 2.4 / kk; g.strokeStyle = 'rgba(184,50,42,' + a.toFixed(3) + ')'; g.strokeRect(x, y, S, S); req(); } else rej = null;
     // вспышки закрасок
-    flashes = flashes.filter(f => now - f.t < (f.m ? 800 : 520));
+    flashes = flashes.filter(f => now - f.t < (f.s ? 900 : f.c ? 700 : f.m ? 800 : 520));
     for (const f of flashes) {
-      const [x, y] = xyOf(f.i), a = 1 - (now - f.t) / (f.m ? 800 : 520);
-      g.fillStyle = 'rgba(255,255,255,' + (a * (f.m ? 0.8 : 0.55)).toFixed(3) + ')'; g.fillRect(x, y, S, S);
+      const [x, y] = xyOf(f.i), life = f.s ? 900 : f.c ? 700 : f.m ? 800 : 520, u = (now - f.t) / life, a = 1 - u;
+      if (f.c) {
+        // цвет вспышки донатного звания; у Мецената и Основателя — ещё и салют
+        g.globalAlpha = Math.max(0, a * 0.85); g.fillStyle = f.c; g.fillRect(x, y, S, S);
+        if (f.s && !calmMotion) for (let q = 0; q < 8; q++) { const ang = q * Math.PI / 4 + f.i % 7, d = S * (0.6 + 2.2 * u), r = S * 0.22 * (1 - u * 0.6); g.fillRect(x + S / 2 + Math.cos(ang) * d - r / 2, y + S / 2 + Math.sin(ang) * d - r / 2, r, r); }
+        g.globalAlpha = 1;
+      } else { g.fillStyle = 'rgba(255,255,255,' + (a * (f.m ? 0.8 : 0.55)).toFixed(3) + ')'; g.fillRect(x, y, S, S); }
     }
   }
   function drawRoutes(g, kk) {
@@ -1884,7 +1889,7 @@
       T('<button type="button" class="btn" data-x="copy">Скопировать ссылку на карту</button>') +
       T('<p class="mute" style="font-size:12.5px;margin:8px 0 0">Красить смогут только те, кого владелец карты пригласил через «Поделиться» по почте с правом редактирования. Остальные по ссылке только смотрят.</p></div>');
     else h+=T('<div class="box">В локальной игре нет приглашений и общего рейтинга. Включить тренировку можно в разделе «Штаб».</div>');
-    h += T('<div class="box"><h3>Сейчас</h3><div class="rw"><span>Запас энергии</span><b>') + maxE() + T('</b></div><div class="rw"><span>Один заряд</span><b>') + (regenMs() / 1000).toFixed(1).replace('.0', '').replace('.', DC) + T(' с</b></div><div class="rw"><span>Бомбы</span><b>') + st.bombs + '</b></div>' + (myTier() ? T('<div class="rw"><span>Звание за игру</span><b style="color:') + TIERS[myTier()].col + '">' + (paidTier() >= rankOf(myXp()) ? STAR : STAR_O) + ' ' + TIERS[myTier()].n + '</b></div>' : '') + T('<p class="mute" style="font-size:12.5px;margin:6px 0 0">Бомба наносит по одному удару в области 3×3. Пределы — 30 зарядов, двойная скорость, 10 бомб.') + (LIVE ? '' : T(' В демо заряды идут в разы быстрее, чем в настоящей игре.')) + '</p></div>';
+    h += T('<div class="box"><h3>Сейчас</h3><div class="rw"><span>Запас энергии</span><b>') + maxE() + T('</b></div><div class="rw"><span>Один заряд</span><b>') + (regenMs() / 1000).toFixed(1).replace('.0', '').replace('.', DC) + T(' с</b></div><div class="rw"><span>Бомбы</span><b>') + st.bombs + '</b></div>' + (myTier() ? T('<div class="rw"><span>Звание за игру</span><b style="color:') + RANKS[myTier()].col + '">' + STAR_O + ' ' + RANKS[myTier()].n + '</b></div>' : '') + (paidTier() ? T('<div class="rw"><span>Донатное звание</span><b style="color:') + DONS[paidTier()].col + '">' + STAR + ' ' + DONS[paidTier()].n + '</b></div>' : '') + T('<p class="mute" style="font-size:12.5px;margin:6px 0 0">Бомба наносит по одному удару в области 3×3. Пределы — 30 зарядов, двойная скорость, 10 бомб.') + (LIVE ? '' : T(' В демо заряды идут в разы быстрее, чем в настоящей игре.')) + '</p></div>';
     return h;
   }
   // условные знаки: каждый значок нарисован так же, как на карте
@@ -1958,7 +1963,7 @@
   // итоги в конце: три награды и кто поддержал сезон
   function lapseEnd() {
     const cr=$('#credits'),over=lapse.finished,sup=lapse.credits;
-    const html = '<h3>' + (over ? T('Итоги сезона ') + lapseN() : T('Лидеры на сейчас')) + '</h3>' + awardsHtml(lapse.awards) + (sup ? T('<p class="sup"><span class="mute">Сезон поддержали:</span> ') + sup + '</p>' : '');
+    const html = '<h3>' + (over ? T('Итоги сезона ') + lapseN() : T('Лидеры на сейчас')) + '</h3>' + awardsHtml(lapse.awards) + (sup || '');
     if (cr.dataset.t !== html) { cr.innerHTML = html; cr.dataset.t = html; }
     cr.hidden = false;
   }
@@ -2063,6 +2068,9 @@
     else if(x==='play'){if(!armButton(b,T('Подтвердить выбор · ')+C[pv].n))return;play(pv)}
     else if(x==='sign')doSign(pv);
     else if(x==='sharecard')shareCard();
+    else if(x==='rally')sendRally();
+    else if(x==='fxset'){const A=window.PIXWAR_AUTH;if(A&&A.setExtra)A.setExtra({fx:Number(b.dataset.fx)||0}).then(()=>{toast(T('Цвет вспышки сохранён'));openProfile(uid)}).catch(e=>toast(e.message||T('Не получилось'),true))}
+    else if(x==='motto'){const A=window.PIXWAR_AUTH;if(A&&A.setExtra){const m=prompt(T('Девиз под ником (до 40 знаков)'),mottoOf(uid));if(m!=null)A.setExtra({m}).then(()=>{toast(T('Девиз сохранён'));openProfile(uid)}).catch(e=>toast(e.message||T('Не получилось'),true))}}
     else if(x==='acname'&&window.PIXWAR_AUTH)window.PIXWAR_AUTH.askName(()=>{if(panel==='tools')renderPanel();renderMeBtn();if(!$('#pcard').hidden){names.set(uid,window.PIXWAR_AUTH.name());openProfile(uid)}},{edit:true});
     else if(x==='me')openMe();
     else if(x==='acgoogle'&&window.PIXWAR_AUTH)window.PIXWAR_AUTH.linkGoogle().catch(err=>toast(err.message,true,7000));
@@ -2259,7 +2267,7 @@
     }
     if (!aw.length && h.win && cidOf(h.win) > 0) aw.push({ k: 'imp', t: NOMS[0][1], d: NOMS[0][2], col: NOMS[0][3], c: cidOf(h.win), v: NOMS[0][4](Number(h.cells) || 0), tops: [] });
     const hm = [], ok = r => Array.isArray(r) && typeof r[0] === 'string' && Number(r[2]) > 0, M = h.hm || {};
-    if (ok(M.don) && TIERS[M.don[2]]) hm.push([T('Самый большой донат'), M.don, TIERS[M.don[2]].n]);
+    if (ok(M.don) && DONS[M.don[2]]) hm.push([T('Самый большой донат'), M.don, DONS[M.don[2]].n]);
     if (ok(M.ses)) hm.push([T('Самый долгий сеанс'), M.ses, hdur(Number(M.ses[2]))]);
     if (ok(M.cells)) hm.push([T('Больше всех закрасил'), M.cells, fmt(Number(M.cells[2]))]);
     if (ok(M.city)) hm.push([T('Решающие удары по городам'), M.city, fmt(Number(M.city[2]))]);
@@ -2516,6 +2524,7 @@
     g.fillStyle = '#E8E2CF'; g.fillRect(0, 0, W, H);
     g.fillStyle = '#FBF8EE'; g.fillRect(54, 70, W - 108, H - 140);
     g.strokeStyle = INK; g.lineWidth = 5; g.strokeRect(72, 88, W - 144, H - 176); g.lineWidth = 2; g.strokeRect(86, 102, W - 172, H - 204);
+    if (LIVE && supOfU(uid) >= 4) { g.strokeStyle = '#C9971E'; g.lineWidth = 14; g.strokeRect(40, 56, W - 80, H - 112); g.lineWidth = 3; g.strokeRect(62, 78, W - 124, H - 156); }
     g.textAlign = 'center'; g.textBaseline = 'alphabetic'; g.fillStyle = INK;
     g.font = disp(44); sp((T('Пиксельная война') + T(' · сезон ') + (LIVE && season ? season.n : st.season.n)).toUpperCase(), W / 2, 196, 8);
     g.fillStyle = INK; g.fillRect(150, 236, W - 300, 3);
@@ -2559,7 +2568,7 @@
     // строка: место страны, звание
     const place = ranking().indexOf(c) + 1, r = LIVE ? rankOf(myXp()) : 0;
     g.font = golos(600, 40); g.fillStyle = INK;
-    g.fillText(T('Страна — ') + ord(place) + T(' место') + (r ? ' · ' + TIERS[r].n : '') + ' · ' + fmt(cellsOf[c].length) + ' ' + plural(cellsOf[c].length, T('клетка'), T('клетки'), T('клеток')), W / 2, 1600);
+    g.fillText(T('Страна — ') + ord(place) + T(' место') + (r ? ' · ' + RANKS[r].n : '') + ' · ' + fmt(cellsOf[c].length) + ' ' + plural(cellsOf[c].length, T('клетка'), T('клетки'), T('клеток')), W / 2, 1600);
     // QR и ссылка
     const url = inviteUrl(), qs = 220, qx2 = 150, qy2 = 1648;
     const hasQr = qrDraw(g, url, qx2, qy2, qs);
@@ -2761,13 +2770,16 @@
     const er = earnedOfU(u), sp = supOfU(u), xp = u === uid ? myXp() : xp30(xps.get(u));
     let h = '<div class="pc" role="document"><button type="button" class="pcx" data-pcx aria-label="' + esc(T('Закрыть')) + '">×</button>' +
       '<div class="pch">' + (c > 0 ? flagBig(c, 34) : '') + '<div><b class="pcn">' + nameHtml(u, '', true) + '</b><span class="pcs">' + status + (c > 0 ? ' · ' + esc((live ? T('играет за ') : T('играл за ')) + accName(C[c].n)) : '') + '</span></div></div>' +
-      '<div class="pcr"><span class="pchip" style="--tc:' + (er ? TIERS[er].col : 'var(--muted)') + '">' + esc(T('Звание: ') + (er ? TIERS[er].n : T('Новобранец'))) + ' · ' + esc(fmt(xp) + T(' опыта за 30 дней')) + '</span>' +
-      (sp ? '<span class="pchip" style="--tc:' + TIERS[sp].col + '">' + STAR + ' ' + esc(T('Поддержал игру · ') + TIERS[sp].n) + '</span>' : '') + '</div>';
+      '<div class="pcr"><span class="pchip" style="--tc:' + (er ? RANKS[er].col : 'var(--muted)') + '">' + esc(T('Звание: ') + (er ? RANKS[er].n : T('Новобранец'))) + ' · ' + esc(fmt(xp) + T(' опыта за 30 дней')) + '</span>' +
+      (sp ? '<span class="pchip" style="--tc:' + DONS[sp].col + '">' + STAR + ' ' + esc(T('Поддержал игру · ') + DONS[sp].n) + '</span>' : '') + (founderU(u) ? '<span class="pchip" style="--tc:#A06A00">' + esc(T('Основатель игры')) + '</span>' : '') + '</div>' +
+      (sp >= 3 && mottoOf(u) ? '<p class="motto">«' + esc(mottoOf(u)) + '»</p>' : '');
     const A = window.PIXWAR_SITE && window.PIXWAR_AUTH;
     if (A && u === uid && A.member && A.member()) {
       const g = A.hasGoogle && A.hasGoogle(), d = A.hasDiscord && A.hasDiscord();
       h += '<h4>' + esc(T('Аккаунт')) + '</h4><div class="pcl">' + row(T('Ник'), esc(A.name() || T('не выбран'))) +
         row(T('Вход'), esc([g ? 'Google · ' + A.email() : '', d ? 'Discord · ' + A.discordName() : ''].filter(Boolean).join(' · '))) + '</div>' +
+        (sp >= 2 && A.setExtra ? '<h4>' + esc(T('Оформление')) + '</h4><div class="fxrow" role="group" aria-label="' + esc(T('Цвет вспышки')) + '">' + FX_COLORS.map((c2, k) => '<button type="button" data-x="fxset" data-fx="' + k + '" aria-pressed="' + ((Number(extraOf(uid).fx) || 0) === k) + '" style="background:' + c2 + '" aria-label="' + esc(T('Цвет вспышки ') + (k + 1)) + '"></button>').join('') + '</div>' +
+          (sp >= 3 ? '<button type="button" class="btn" data-x="motto" style="margin-top:6px">' + esc(mottoOf(uid) ? T('Сменить девиз') : T('Добавить девиз')) + '</button>' : '') : '') +
         '<div class="row pcacc"><button type="button" class="btn" data-x="acname">' + esc(T('Сменить ник')) + '</button>' +
         (!g ? '<button type="button" class="btn" data-x="acgoogle">' + esc(T('Привязать Google')) + '</button>' : '') +
         (!d && A.discordOn && A.discordOn() ? '<button type="button" class="btn" data-x="acdiscord">' + esc(T('Привязать Discord')) + '</button>' : '') +
@@ -2916,37 +2928,81 @@
   const teamOf = c => { let n = 0; for (const p of players.values()) if (p.c === C[c].id) n++; return n; };
   // ---------- поддержка игры: уровни и плюшки ----------
   // Оплата появится, когда игра переедет на свой сайт; пока это витрина, а статус может выдать владелец карты.
-  const TIERS = [null,
-    { n: T('Сторонник'), price: '3 €', col: '#2457A6', e: 0, r: 1, b: 0, perks: [T('Значок ★ и цветное имя в рейтинге'), T('Золотая вспышка у твоих закрасок — её видят все'), T('Имя в титрах таймлапса')] },
-    { n: T('Знаменосец'), price: '7 €', col: '#2E7D4F', e: 5, r: 1.25, b: 0, perks: [T('Всё, что у Сторонника'), T('+5 к запасу энергии'), T('Заряд в 1,25 раза быстрее')] },
-    { n: T('Генерал'), price: '15 €', col: '#8A5A00', e: 10, r: 1.5, b: 1, perks: [T('Всё, что у Знаменосца'), T('+10 к запасу энергии вместо +5'), T('Заряд в 1,5 раза быстрее'), T('+1 бомба каждый день'), T('Метки союзникам: «Атака сюда» и «Защита сюда»')] }];
+  // ---------- звания: две лестницы ----------
+  // RANKS — за игру (опыт за последние 30 дней), DONS — донатные (на 30 дней).
+  // Игровые бонусы двух лестниц не складываются: действует больший. Оформление складывается.
+  const RANKS = [null,
+    { n: T('Ефрейтор'), col: '#5E7A6B', e: 2, r: 1 },
+    { n: T('Сержант'), col: '#2457A6', e: 4, r: 1.1 },
+    { n: T('Лейтенант'), col: '#2E7D4F', e: 6, r: 1.2 },
+    { n: T('Полковник'), col: '#7A3E9D', e: 8, r: 1.35 },
+    { n: T('Генерал'), col: '#A06A00', e: 10, r: 1.5 }];
+  const DONS = [null,
+    { n: T('Сторонник'), price: '$2', col: '#2457A6', e: 0, r: 1 },
+    { n: T('Знаменосец'), price: '$5', col: '#2E7D4F', e: 3, r: 1 },
+    { n: T('Покровитель'), price: '$10', col: '#B5541C', e: 5, r: 1.1 },
+    { n: T('Меценат'), price: '$20', col: '#7A3E9D', e: 7, r: 1.2 },
+    { n: T('Основатель'), price: '$50', col: '#A06A00', e: 10, r: 1.25 }];
+  const DON_PERKS = [null,
+    [T('Звезда ★ и синее имя в рейтинге'), T('Имя в титрах таймлапса: «Сезон поддержали»')],
+    [T('Всё, что у Сторонника'), T('Свой цвет вспышки, когда ты закрашиваешь клетку, — её видят все'), T('Рамка флага в списке игроков'), T('+3 к запасу энергии')],
+    [T('Всё, что у Знаменосца'), T('Девиз под ником в карточке и списке игроков'), T('Сияющая звезда у имени'), T('+5 к запасу энергии, заряд в 1,1 раза быстрее')],
+    [T('Всё, что у Покровителя'), T('Салют на карте, когда ты берёшь клетку'), T('Золотая рамка на карточке 9:16'), T('+7 к запасу энергии, заряд в 1,2 раза быстрее'), T('+1 бомба каждый день')],
+    [T('Всё, что у Мецената'), T('Вечное место в «Зале основателей»'), T('Первая строка титров таймлапса'), T('+10 к запасу энергии, заряд в 1,25 раза быстрее'), T('+1 бомба каждый день')]];
   const sups = new Map(), hall = new Map();
   const unl=()=>LIVE?grantMap.get(myPid)===true:!!st?.practice;
   let supUnsub = null, hallUnsub = null, plSort = 'p';
-  const supOfU = u => { if (!u) return 0; for (const s of sups.values()) if (s.u === u && s.until > Date.now()) return s.tier; return 0; };
-  const paidTier = () => (LIVE && sups.has(myPid) && sups.get(myPid).until > Date.now() ? sups.get(myPid).tier : 0);
+  // донатное звание в момент t: по периодам из supportersV2 (их никогда не укорачивают задним числом,
+  // поэтому пересчёт карты с любого места даёт у всех один и тот же результат)
+  // оформление из names/<uid>: девиз (m) и цвет вспышки (fx); показываем, только если звание это разрешает
+  const FX_COLORS = ['#F2B630', '#E8463C', '#3BA55C', '#3C7BE8', '#B64FD6', '#FFFFFF'];
+  const extraOf = u => { try { const A = window.PIXWAR_AUTH; return (A && A.extra && A.extra(u)) || {}; } catch (e) { return {}; } };
+  const mottoOf = u => { const m = extraOf(u).m; return typeof m === 'string' ? m.slice(0, 40) : ''; };
+  const fxOf = u => { const t = supOfU(u); if (t < 2) return null; const k = Number(extraOf(u).fx); return { c: FX_COLORS[k >= 0 && k < 6 ? k : 0], s: t >= 4 }; };
+  const supsByU = new Map();
+  const donAt = (u, t) => { const a = u && supsByU.get(u); if (!a) return 0; let m = 0; for (const q of a) if (q.s <= t && t < q.e && q.t > m) m = q.t; return m; };
+  const supOfU = u => donAt(u, Date.now());
+  const founderU = u => { for (const s of sups.values()) if (s.u === u && s.f) return true; return false; };
+  const paidTier = () => (LIVE ? supOfU(uid) : 0);
   const myTier = () => (LIVE ? rankOf(myXp()) : 0);
-  const tierE = () => { const t = myTier(); return t ? TIERS[t].e : 0; };
-  const tierR = () => { const t = myTier(); return t ? TIERS[t].r : 1; };
+  const tierE = () => { const t = myTier(); return t ? RANKS[t].e : 0; };
+  const tierR = () => { const t = myTier(); return t ? RANKS[t].r : 1; };
   const dmy = t => { const d = new Date(t); return LANG === 'en' ? d.getDate() + ' ' + d.toLocaleDateString('en-GB', { month: 'short' }) : d.getDate() + '.' + String(d.getMonth() + 1).padStart(2, '0'); };
   const isHiddenU = u => !!(players.get(safeId(u))?.anon || [...hall.values()].some(h => h.hidden?.includes(u)));
   if (window.PIXWAR_AUTH) window.PIXWAR_AUTH.onName = (u, n) => { names.set(u, n); if (panel === 'rank' || panel === 'tools') renderPanel(); renderMeBtn(); };
   if (window.PIXWAR_AUTH && window.PIXWAR_AUTH.takeNotice) window.PIXWAR_AUTH.ready.then(() => { const n = window.PIXWAR_AUTH.takeNotice(); if (n) setTimeout(() => toast(n, false, 5000), 1500); authResume(); renderMeBtn(); });
   function nameHtml(u, fallback, plain) {
-    const p = supOfU(u), e = earnedOfU(u), t = Math.max(p, e), nm = esc(publicName(u,fallback));
-    const paid = p >= e;
-    const inner = !t ? nm : '<span style="color:' + TIERS[t].col + ';font-weight:700" title="' + TIERS[t].n + (paid ? T(' — поддержал игру') : T(' — звание за игру')) + '">' + (paid ? STAR : STAR_O) + ' ' + nm + '</span>';
+    const p = supOfU(u), e = earnedOfU(u), nm = esc(publicName(u,fallback));
+    const tip = [e ? RANKS[e].n + T(' — звание за игру') : '', p ? DONS[p].n + T(' — поддержал игру') : ''].filter(Boolean).join(' · ');
+    const inner = p ? '<span style="color:' + DONS[p].col + ';font-weight:700" title="' + esc(tip) + '"><span class="' + (p >= 3 ? 'stk' : '') + '">' + STAR + '</span> ' + nm + '</span>'
+      : e ? '<span style="color:' + RANKS[e].col + ';font-weight:700" title="' + esc(tip) + '">' + STAR_O + ' ' + nm + '</span>' : nm;
     if (plain || !u || typeof u !== 'string' || isHiddenU(u)) return inner;
     return '<span class="pn" data-pu="' + esc(u) + '" role="button" tabindex="0" aria-label="' + esc(T('Карточка игрока ') + publicName(u, fallback)) + '">' + inner + '</span>';
   }
+  let supReady = false, supTimer = 0; const supWait = [];
   function watchExtra() {
+    supTimer = setTimeout(() => { supReady = true; while (supWait.length) { try { supWait.shift()(); } catch (e) { /* */ } } }, 8000);
     supUnsub = db.collection('supportersV2').onSnapshot(qs => {
+      if (qs.metadata?.fromCache && !supReady) return;
+      let from = Infinity;
+      const perOf = d => {
+        const a = Array.isArray(d.p) ? d.p : [{ t: d.tier, s: d.since, e: d.until }];
+        return a.map(q => ({ t: Math.floor(Number(q && q.t)), s: Number(q && q.s) || 0, e: Number(q && q.e) || 0 })).filter(q => q.t >= 1 && q.t <= 5 && q.e > q.s);
+      };
+      const touch = (a, b) => { const key = q => q.t + ':' + q.s + ':' + q.e, A = new Set((a || []).map(key)), B = new Set((b || []).map(key)); for (const q of a || []) if (!B.has(key(q))) from = Math.min(from, q.s); for (const q of b || []) if (!A.has(key(q))) from = Math.min(from, q.s); };
       for (const ch of qs.docChanges()) {
-        if (ch.type === 'removed') { sups.delete(ch.doc.id); continue; }
-        const d = ch.doc.data() || {}, tier = Math.floor(Number(d.tier));
-        if (!(tier >= 1 && tier <= 3) || typeof d.u !== 'string') { sups.delete(ch.doc.id); continue; }
-        sups.set(ch.doc.id, { u: d.u, tier, since: Number(d.since) || 0, until: Number(d.until) || 0 });
+        const old = sups.get(ch.doc.id);
+        if (ch.type === 'removed') { if (old) touch(old.p, []); sups.delete(ch.doc.id); continue; }
+        const d = ch.doc.data() || {};
+        if (typeof d.u !== 'string' || ch.doc.id !== safeId(d.u)) { if (old) touch(old.p, []); sups.delete(ch.doc.id); continue; }
+        const per = perOf(d); touch(old && old.p, per);
+        sups.set(ch.doc.id, { u: d.u, p: per, f: d.f === true });
       }
+      supsByU.clear(); for (const x of sups.values()) supsByU.set(x.u, x.p);
+      const first = !supReady; supReady = true; clearTimeout(supTimer);
+      while (supWait.length) { try { supWait.shift()(); } catch (e) { /* */ } }
+      // изменились донатные звания: пересчитать карту с первого затронутого момента
+      if (!first && from < Infinity && LIVE && season && !liveLoading && !sealed) { if (from <= season.start) dirtyHistory = true; else dirtyFrom = Math.min(dirtyFrom, from - season.start); applyStream(timeNow()); }
       refreshNames();  renderEnergy();
       if (panel === 'rank' || panel === 'sup' || panel === 'boost') renderPanel();
     }, () => {});
@@ -2974,7 +3030,7 @@
     if (!list.length) return h + T('<p class="mute">В этом сезоне пока никто не выбрал страну.</p>');
     h += T('<table><thead><tr><th class="n">#</th><th>Игрок</th><th>Страна</th><th class="n">') + key[plSort] + '</th></tr></thead><tbody>' + list.map(([pid, p, v], n) => {
       const on = onlineU.has(p.u) || pid === myPid;
-      return '<tr' + (pid === myPid ? ' class="mine"' : '') + '><td class="n">' + (n + 1) + '</td><td>' + (on ? T('<i class="dot" style="background:var(--good)" title="на карте сейчас"></i> ') : '<i class="dot" style="border:1.5px solid var(--dim)"></i> ') + nameHtml(p.u) + (pid === myPid ? T(' <span class="mute">(ты)</span>') : '') + '</td><td>' + cChip(p.c) + '</td><td class="n">' + fmt(v) + '</td></tr>';
+      return '<tr' + (pid === myPid ? ' class="mine"' : '') + '><td class="n">' + (n + 1) + '</td><td>' + (on ? T('<i class="dot" style="background:var(--good)" title="на карте сейчас"></i> ') : '<i class="dot" style="border:1.5px solid var(--dim)"></i> ') + nameHtml(p.u) + (pid === myPid ? T(' <span class="mute">(ты)</span>') : '') + (supOfU(p.u) >= 3 && mottoOf(p.u) ? '<span class="motto sm">«' + esc(mottoOf(p.u)) + '»</span>' : '') + '</td><td' + (supOfU(p.u) >= 2 ? ' class="ff"' : '') + '>' + cChip(p.c) + '</td><td class="n">' + fmt(v) + '</td></tr>';
     }).join('') + '</tbody></table>';
     return h + T('<p class="mute" style="font-size:12.5px">«Захватили» — чужие клетки, «Отбили» — клетки своей страны, которые вернули. В столбце «Позвали» — друзья, за которых начислена награда. Очки даются за взятие клетки, повторно раз в пять минут.</p>');
   }
@@ -3002,7 +3058,7 @@
       if (hm && ['don', 'ses', 'cells', 'city'].some(k => ok(hm[k]))) {
         const who = r => nameHtml(r[0]) + (r[1] ? ' · ' + esc(cName(r[1])) : '');
         h += T('<div class="hm"><h4>Достойны упоминания</h4>') +
-          (ok(hm.don) && TIERS[hm.don[2]] ? T('<div class="rw"><span>Самый большой донат</span><span>') + who(hm.don) + ' · <b style="color:' + TIERS[hm.don[2]].col + '">' + TIERS[hm.don[2]].n + '</b></span></div>' : '') +
+          (ok(hm.don) && DONS[hm.don[2]] ? T('<div class="rw"><span>Самый большой донат</span><span>') + who(hm.don) + ' · <b style="color:' + DONS[hm.don[2]].col + '">' + DONS[hm.don[2]].n + '</b></span></div>' : '') +
           (ok(hm.ses) ? T('<div class="rw"><span>Самый долгий сеанс</span><span>') + who(hm.ses) + ' · <b>' + hdur(Number(hm.ses[2])) + '</b></span></div>' : '') +
           (ok(hm.cells) ? T('<div class="rw"><span>Больше всех закрасил</span><span>') + who(hm.cells) + ' · <b>' + fmt(Number(hm.cells[2])) + '</b></span></div>' : '') +
           (ok(hm.city) ? T('<div class="rw"><span>Решающие удары по городам</span><span>') + who(hm.city) + ' · <b>' + fmt(Number(hm.city[2])) + '</b></span></div>' : '') + '</div>';
@@ -3014,9 +3070,11 @@
   // длительность для зала славы: «2 ч 15 мин»
   const hdur = ms => { const m = Math.max(1, Math.round(ms / 60000)); return m >= 60 ? Math.floor(m / 60) + T(' ч') + (m % 60 ? ' ' + (m % 60) + T(' мин') : '') : m + T(' мин'); };
   function supTab() {
-    const now = Date.now(), act = [...sups.entries()].filter(([, s]) => s.until > now).sort((a, b) => b[1].tier - a[1].tier || a[1].since - b[1].since);
-    let h = act.length ? T('<table><thead><tr><th>Игрок</th><th>Уровень</th><th class="n">До</th></tr></thead><tbody>') + act.map(([pid, s]) => '<tr' + (pid === myPid ? ' class="mine"' : '') + '><td>' + nameHtml(s.u) + '</td><td>' + TIERS[s.tier].n + '</td><td class="n">' + dmy(s.until) + '</td></tr>').join('') + '</tbody></table>'
+    const now = Date.now(), act = [...sups.values()].map(x => ({ u: x.u, t: supOfU(x.u), e: Math.max(0, ...x.p.filter(q => q.s <= now && now < q.e).map(q => q.e)) })).filter(x => x.t).sort((a, b) => b.t - a.t);
+    let h = act.length ? T('<table><thead><tr><th>Игрок</th><th>Звание</th><th class="n">До</th></tr></thead><tbody>') + act.map(x => '<tr' + (x.u === uid ? ' class="mine"' : '') + '><td>' + nameHtml(x.u) + '</td><td>' + DONS[x.t].n + '</td><td class="n">' + dmy(x.e) + '</td></tr>').join('') + '</tbody></table>'
       : T('<p class="mute" style="margin:0">Пока никто не поддержал игру. Первые поддержавшие попадут сюда и в титры таймлапса.</p>');
+    const fo = [...sups.values()].filter(x => x.f);
+    if (fo.length) h += '<div class="box" style="margin-top:10px;border-color:#A06A00"><h3 style="color:#A06A00">' + esc(T('Зал основателей')) + '</h3><p class="mute" style="margin:0 0 6px;font-size:13px">' + esc(T('Все, кто был Основателем игры, — навсегда.')) + '</p>' + fo.map(x => nameHtml(x.u)).join(' · ') + '</div>';
     return h + T('<button type="button" class="btn gold" data-open="sup">Как поддержать игру</button>');
   }
   // ---------- донат: витрина с ценами (оплата появится на своём сайте) ----------
@@ -3031,60 +3089,73 @@
       COIN_PACKS.map(([n, pr, note]) => '<div class="item">' + ICON.coins + '<div><b>' + fmt(n) + T(' жетонов</b>') + (note ? '<span class="mute">' + note + '</span>' : '') + '</div><button type="button" class="btn money" disabled>' + eur(pr) + SOON + '</button></div>').join('') + '</div>';
     h += T('<div class="box"><h3>Предметы</h3><p class="mute" style="margin:0 0 4px;font-size:13px">Попадают сразу в ранец. Применять можно с тем же дневным лимитом.</p>') +
       ITEM_KEYS.map(k => '<div class="item">' + ICON[k] + '<div><b>' + esc(ITEMS[k].n) + ' × ' + MONEY_ITEMS[k][0] + '</b><span>' + esc(ITEMS[k].d) + '</span></div><button type="button" class="btn money" disabled>' + eur(MONEY_ITEMS[k][1]) + SOON + '</button></div>').join('') + '</div>';
-    h += T('<div class="box"><h3>Статус поддержки</h3><p class="mute" style="margin:0 0 4px;font-size:13px">На 30 дней. Это оформление: на энергию и силу команды статус не влияет.</p>');
-    for (let k = 1; k <= 3; k++) {
-      const Tv = TIERS[k];
-      h += '<div class="tiercard" style="--rc:' + Tv.col + '"><b class="tn">' + STAR + ' ' + Tv.n + '</b><button type="button" class="btn money" disabled>' + eur(Tv.price) + SOON + T('</button><ul><li>Звезда и ') + [T('синее'), T('зелёное'), T('золотое')][k - 1] + T(' имя в рейтинге</li><li>Золотая вспышка у твоих закрасок</li><li>Имя в титрах таймлапса</li></ul></div>');
-    }
-    h += '</div>';
-    if (pt) h += '<div class="box" style="border-color:' + TIERS[pt].col + '"><h3 style="color:' + TIERS[pt].col + '">' + STAR + T(' Ты — ') + TIERS[pt].n + T('</h3><p class="mute" style="margin:0">Статус действует до ') + dmy(s.until) + T('. Спасибо!</p></div>');
+    h += donBox(true);
     if (LIVE && amOwner) {
       const list = [...players.entries()];
       h += T('<div class="box"><h3>Выдать статус вручную</h3><p class="mute" style="margin:0 0 8px;font-size:13px">Видно только тебе как владельцу. Оформление на 30 дней.</p>') +
         (list.length ? T('<label class="mute" style="font-size:13px;display:flex;flex-direction:column;gap:4px">Игрок<select id="gpl">') + list.map(([pid, p]) => '<option value="' + esc(pid) + '">' + esc(publicName(p.u)) + ' — ' + esc(cName(p.c)) + (pid === myPid ? T(' (ты)') : '') + '</option>').join('') + '</select></label>' +
-        T('<label class="mute" style="font-size:13px;display:flex;flex-direction:column;gap:4px;margin-top:8px">Уровень<select id="gtier"><option value="1">Сторонник</option><option value="2">Знаменосец</option><option value="3">Генерал</option></select></label>') +
+        T('<label class="mute" style="font-size:13px;display:flex;flex-direction:column;gap:4px;margin-top:8px">Уровень<select id="gtier">') + DONS.slice(1).map((d, k) => '<option value="' + (k + 1) + '">' + esc(d.n) + '</option>').join('') + T('</select></label>') +
         T('<div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap"><button type="button" class="btn gold" data-x="grant">Выдать на 30 дней</button><button type="button" class="btn" data-x="revoke">Снять статус</button></div>')
         : T('<p class="mute" style="margin:0">В этом сезоне ещё нет игроков.</p>')) + '</div>';
     }
     return h;
   }
+  // статус хранится как список периодов {t: звание, s: с, e: до}. Прошлое не переписывается:
+  // снять — значит закончить текущий период сейчас, выдать — начать новый с этой минуты.
   async function grantSup(remove) {
     if(!LIVE||!amOwner||!canWrite)return;
     const pid = $('#gpl') && $('#gpl').value, p = pid && players.get(pid); if (!p) return;
-    const ref = db.collection('supportersV2').doc(pid);
+    const ref = db.collection('supportersV2').doc(pid), now = Date.now(), old = sups.get(pid);
+    const per = (old ? old.p : []).map(q => ({ t: q.t, s: q.s, e: q.e > now ? now : q.e })).filter(q => q.e > q.s).slice(-40);
     try {
-      if (remove) { await ref.delete(); toast(T('Статус снят')); }
-      else { const tier = Number($('#gtier').value) || 1; await ref.set({ u: p.u, tier, since: Date.now(), until: Date.now() + 30 * 864e5 }); toast(T('Статус «') + TIERS[tier].n + T('» выдан на 30 дней')); }
+      if (remove) { await ref.set({ u: p.u, tier: 0, since: now, until: now, p: per, f: !!(old && old.f) }); toast(T('Статус снят')); }
+      else {
+        const tier = Math.min(5, Math.max(1, Number($('#gtier').value) || 1));
+        per.push({ t: tier, s: now, e: now + 30 * 864e5 });
+        await ref.set({ u: p.u, tier, since: now, until: now + 30 * 864e5, p: per, f: !!(old && old.f) || tier === 5 });
+        toast(T('Звание «') + DONS[tier].n + T('» выдано на 30 дней'));
+      }
     } catch (e) { toast(T('Не удалось: менять статусы может только владелец карты'), true); }
   }
+  // титры таймлапса: «Генералы сезона» (звание за игру на конец сезона) и «Сезон поддержали» (донат, основатели первыми)
   function credits() {
-    const act = [...sups.values()].filter(s => season && s.until > season.start).sort((a, b) => b.tier - a.tier);
-    return act.map(s => nameHtml(s.u)).join(' · ');
+    if (!season) return '';
+    const end = sealed && season ? Math.min(Date.now(), season.start + SEASON) : Date.now();
+    const sup = [...sups.values()].map(x => ({ u: x.u, f: x.f, t: Math.max(0, ...x.p.filter(q => q.s < end && q.e > season.start).map(q => q.t)) })).filter(x => x.t)
+      .sort((a, b) => (b.t === 5) - (a.t === 5) || b.t - a.t);
+    const gen = [...players.values()].filter(p => p.rank >= 5 && !p.anon).slice(0, 80);
+    let h = '';
+    if (gen.length) h += '<p class="sup"><span class="mute">' + esc(T('Генералы сезона:')) + '</span> ' + gen.map(p => nameHtml(p.u)).join(' · ') + '</p>';
+    if (sup.length) h += '<p class="sup"><span class="mute">' + esc(T('Сезон поддержали:')) + '</span> ' + sup.map(x => nameHtml(x.u)).join(' · ') + '</p>';
+    return h;
   }
   // ---------- звания за игру: опыт вместо доната ----------
   // Опыт даётся за полезные действия, а не за клики; за закраски есть дневной лимит.
   // Звание считается по опыту за последние 30 дней: бросил играть — звание постепенно уходит, как и платный статус через 30 дней.
-  const XP_CAP = 200, XP_LOGIN = 20, XP_INV = 100, RANK = [0, 600, 2000, 4500];
+  const XP_CAP = 200, XP_LOGIN = 20, XP_INV = 100, RANK = [0, 300, 1000, 2200, 3800, 5500];
   const xps = new Map(); // id игрока → { день: опыт }
   const xp30=days=>recentXp({xpDays:days},Date.now());
-  const rankOf = x => (x >= RANK[3] ? 3 : x >= RANK[2] ? 2 : x >= RANK[1] ? 1 : 0);
+  const rankOf = x => { let r = 0; while (r < 5 && x >= RANK[r + 1]) r++; return r; };
   const myXp = () => xp30(st && st.xpDays);
   const earnedOfU = u => (u && u === uid ? rankOf(myXp()) : rankOf(xp30(xps.get(u))));
-  const tierOfU = u => Math.max(supOfU(u), earnedOfU(u));
+  // метки «Атака/Защита сюда» — с Лейтенанта
+  const tierOfU = u => earnedOfU(u);
   // звания за игру: что даёт каждое — отдельной карточкой своего цвета
   const RANK_PERKS = [null,
-    [T('Звезда и синее имя в рейтинге — тебя замечают союзники')],
-    [T('+5 к запасу энергии'), T('Заряд восстанавливается в 1,25 раза быстрее'), T('Зелёное имя в рейтинге')],
-    [T('+10 к запасу энергии'), T('Заряд восстанавливается в 1,5 раза быстрее'), T('+1 бомба каждый день'), T('Метки союзникам: «Атака сюда» и «Защита сюда»'), T('Золотое имя в рейтинге')]];
+    [T('Значок ☆ у имени'), T('+2 к запасу энергии')],
+    [T('+4 к запасу энергии'), T('Заряд в 1,1 раза быстрее'), T('Синее имя в рейтинге')],
+    [T('+6 к запасу энергии'), T('Заряд в 1,2 раза быстрее'), T('Метки союзникам: «Атака сюда» и «Защита сюда»'), T('+5 жетонов в день')],
+    [T('+8 к запасу энергии'), T('Заряд в 1,35 раза быстрее'), T('+1 бомба раз в 2 дня'), T('Кнопка «Сбор!»: раз в день зовёт твою страну в бой через Discord'), T('+5 жетонов в день')],
+    [T('+10 к запасу энергии'), T('Заряд в 1,5 раза быстрее'), T('+1 бомба каждый день'), T('Золотое имя и место в титрах «Генералы сезона»'), T('Всё остальное, что у Полковника')]];
   function rankBox() {
-    const x = myXp(), r = rankOf(x), next = r < 3 ? RANK[r + 1] : 0, pct = next ? Math.min(100, Math.round((x - RANK[r]) / (next - RANK[r]) * 100)) : 100, g = st.xpDay === today() ? st.xpG || 0 : 0;
-    let h = '<div class="box rkhead"' + (r ? ' style="--rc:' + TIERS[r].col + '"' : '') + T('><h3>Твоё звание</h3><p class="rknow">') + (r ? STAR + ' ' + TIERS[r].n : T('Новобранец')) + '</p>' +
+    const x = myXp(), r = rankOf(x), next = r < 5 ? RANK[r + 1] : 0, pct = next ? Math.min(100, Math.round((x - RANK[r]) / (next - RANK[r]) * 100)) : 100, g = st.xpDay === today() ? st.xpG || 0 : 0;
+    let h = '<div class="box rkhead"' + (r ? ' style="--rc:' + RANKS[r].col + '"' : '') + T('><h3>Твоё звание</h3><p class="rknow">') + (r ? STAR_O + ' ' + RANKS[r].n : T('Новобранец')) + '</p>' +
       T('<div class="xpbar" role="img" aria-label="Прогресс звания"><i style="width:') + pct + '%"></i></div>' +
-      '<p style="margin:6px 0 0">' + fmt(x) + T(' опыта за 30 дней') + (next ? T(' · до «') + TIERS[r + 1].n + T('» ещё ') + fmt(next - x) : T(' · высшее звание')) + '</p></div>';
-    h += T('<div class="box"><h3>Звания</h3><p class="mute" style="margin:0 0 4px;font-size:13px">Звание считается по опыту за последние 30 дней. Перестал играть — опыт уходит, и звание вместе с ним.</p>');
-    for (let k = 1; k <= 3; k++) {
-      const Tv = TIERS[k], got = r >= k, cur = r === k;
-      h += '<div class="rk' + (got ? ' got' : '') + (cur ? ' cur' : '') + '" style="--rc:' + Tv.col + '"><div class="rh"><b>' + STAR + ' ' + Tv.n + '</b><span class="need">' + (cur ? T('твоё звание') : got ? TICK + T(' получено') : T('от ') + fmt(RANK[k]) + T(' опыта')) + '</span></div>' +
+      '<p style="margin:6px 0 0">' + fmt(x) + T(' опыта за 30 дней') + (next ? T(' · до «') + RANKS[r + 1].n + T('» ещё ') + fmt(next - x) : T(' · высшее звание')) + '</p></div>';
+    h += T('<div class="box"><h3>Звания за игру</h3><p class="mute" style="margin:0 0 4px;font-size:13px">Звание считается по опыту за последние 30 дней. Перестал играть — опыт уходит, и звание вместе с ним.</p>');
+    for (let k = 1; k <= 5; k++) {
+      const Tv = RANKS[k], got = r >= k, cur = r === k;
+      h += '<div class="rk' + (got ? ' got' : '') + (cur ? ' cur' : '') + '" style="--rc:' + Tv.col + '"><div class="rh"><b>' + STAR_O + ' ' + Tv.n + '</b><span class="need">' + (cur ? T('твоё звание') : got ? TICK + T(' получено') : T('от ') + fmt(RANK[k]) + T(' опыта')) + '</span></div>' +
         '<ul>' + RANK_PERKS[k].map(t => '<li>' + t + '</li>').join('') + '</ul></div>';
     }
     h += T('</div><div class="box"><h3>Как получить опыт</h3>') +
@@ -3094,7 +3165,20 @@
       T('<div class="rw"><span>Сегодня за закраски</span><b>') + g + ' / ' + XP_CAP + '</b></div>' +
       T('<p class="mute" style="margin:8px 0 0;font-size:13px">За одну и ту же клетку опыт даётся раз в минуту.</p>') +
       T('<p class="mute" style="margin:4px 0 0;font-size:13px">Очко рейтинга за её захват — раз в 5 минут.</p></div>');
+    h += donBox(false);
     return h;
+  }
+  // донатные звания: отдельная лестница; игровые бонусы не складываются со званием за игру — действует больший
+  function donBox(shop) {
+    const pt = paidTier(), s = sups.get(myPid);
+    let h = T('<div class="box"><h3>Донатные звания</h3><p class="mute" style="margin:0 0 4px;font-size:13px">На 30 дней. Бонусы к энергии и бомбам не складываются со званием за игру — действует больший, поэтому даже Основатель не сильнее Генерала. Оформление складывается.</p>');
+    for (let k = 1; k <= 5; k++) {
+      const Tv = DONS[k], cur = pt === k;
+      h += '<div class="rk' + (pt >= k ? ' got' : '') + (cur ? ' cur' : '') + '" style="--rc:' + Tv.col + '"><div class="rh"><b><span class="' + (k >= 3 ? 'stk' : '') + '">' + STAR + '</span> ' + Tv.n + '</b><span class="need">' + (cur ? T('твоё звание') : (shop ? '<button type="button" class="btn money" disabled>' + Tv.price + SOON + '</button>' : Tv.price + T(' / 30 дней'))) + '</span></div>' +
+        '<ul>' + DON_PERKS[k].map(t => '<li>' + t + '</li>').join('') + '</ul></div>';
+    }
+    if (pt && s) h += '<p style="margin:8px 0 0">' + STAR + T(' Ты — ') + DONS[pt].n + T('. Действует до ') + dmy(Math.max(...(supsByU.get(uid) || []).filter(q => q.t === pt).map(q => q.e), Date.now())) + T('. Спасибо!') + '</p>';
+    return h + '</div>';
   }
   // ---------- метки союзникам ----------
   // ---------- обоз: жетоны, ящики, задания дня, ордена, послужной список ----------
@@ -3197,6 +3281,7 @@
       const keep = dayUTC(Date.now() - 40 * KDAY); for (const k in B.h) if (k < keep) delete B.h[k];
       bagTouch();
     }
+    if (LIVE && !liveLoading && myTier() >= 3 && B.rkd !== d) { B.rkd = d; earn(5); bagTouch(); }
     const sd = st && st.streak ? st.streak.days || 0 : 0;
     if (sd > B.tot.sm) { B.tot.sm = sd; bagTouch(); }
     if (sd >= 7 && sd % 7 === 0 && B.skd !== d) { B.skd = d; B.ch.g++; stamp(T('Генеральский ящик'), sd + T(' дней подряд')); bagTouch(); }
@@ -3586,8 +3671,8 @@
     let h = T('<div class="awh"><b>Донесение</b><span class="mute">· ') + dmyLong(today()) + T('</span><button type="button" data-x="awayx" aria-label="Закрыть донесение">×</button></div>');
     h += y && (y[0] || y[2]) ? T('<p><b>Вчера</b>: взято ') + fmt(y[0]) + ' ' + plural(y[0], T('клетка'), T('клетки'), T('клеток')) + (y[1] ? T(', из них своих ') + fmt(y[1]) : '') + T(', ударов по крепким ') + fmt(y[2]) + (y[3] ? T(', столиц ') + y[3] : '') + '.</p>' : T('<p>Вчера ты не воевал.</p>');
     if (me && cellsOf[me]) { const n = cellsOf[me].length, place = 1 + C.reduce((a, c, k) => a + (k && cellsOf[k] && cellsOf[k].length > n ? 1 : 0), 0); h += '<p>' + flagImg(me, 11) + esc(C[me].n) + ': ' + fmt(n) + ' ' + plural(n, T('клетка'), T('клетки'), T('клеток')) + ' · ' + ord(place) + T(' место.</p>'); }
-    if (LIVE) { const x = myXp(), r = rankOf(x), next = r < 3 ? RANK[r + 1] : 0, pct = next ? Math.min(100, Math.round((x - RANK[r]) / (next - RANK[r]) * 100)) : 100;
-      h += T('<p style="margin-bottom:2px">Звание: ') + (r ? TIERS[r].n : T('новобранец')) + (next ? T(' · до «') + TIERS[r + 1].n + T('» ещё ') + fmt(next - x) + T(' опыта') : T(' · высшее')) + T('</p><div class="xpbar" role="img" aria-label="Прогресс звания ') + pct + '%"><i style="width:' + pct + '%"></i></div>'; }
+    if (LIVE) { const x = myXp(), r = rankOf(x), next = r < 5 ? RANK[r + 1] : 0, pct = next ? Math.min(100, Math.round((x - RANK[r]) / (next - RANK[r]) * 100)) : 100;
+      h += T('<p style="margin-bottom:2px">Звание: ') + (r ? RANKS[r].n : T('новобранец')) + (next ? T(' · до «') + RANKS[r + 1].n + T('» ещё ') + fmt(next - x) + T(' опыта') : T(' · высшее')) + T('</p><div class="xpbar" role="img" aria-label="Прогресс звания ') + pct + '%"><i style="width:' + pct + '%"></i></div>'; }
     const nx = [[2, T('+5 к запасу энергии')], [3, T('заряд в 1,5 раза быстрее')], [5, T('+1 бомба каждый день')], [7, T('ещё +5 к запасу и генеральский ящик')]].find(([n]) => n > sd);
     h += T('<p>Серия: ') + sd + ' ' + plural(sd, T('день'), T('дня'), T('дней')) + T(' подряд') + (nx ? T(' · через ') + (nx[0] - sd) + ' ' + plural(nx[0] - sd, T('день'), T('дня'), T('дней')) + ': ' + nx[1] : '') + '.</p>';
     h += T('<p style="margin-top:6px"><b>Задания дня</b></p><ul class="rq">') + B.q.map(q => '<li' + (q.done ? ' class="done"' : '') + '>' + esc(qText(q.k, q.n)) + ' <span class="mute">+' + q.c + '</span></li>').join('') + '</ul>';
@@ -3707,7 +3792,7 @@
   }
   function placeMark(i) {
     const kind = markArmed; markArmed = ''; cv.fx.style.cursor = '';
-    if (!canMark()) { toast(T('Метки ставят только Генералы'), true); return; }
+    if (!canMark()) { toast(T('Метки ставят со звания Лейтенант'), true); return; }
     if (!land(own[i])) { toast(T('Выбери клетку суши'), true); return; }
     const body = { start:season.start,u: uid || devId, c: C[me].id, k: kind, i, t: Date.now() };
     marks.set(myPid, body); req();
@@ -3767,7 +3852,7 @@
     const m = $('#marks'), open = m.hidden;
     closeMenus(); if (!open) return;
     if (!canMark()) {
-      m.innerHTML = T('<p class="mute" style="margin:4px 8px;max-width:240px">Метки «Атака сюда» и «Защита сюда» ставят только Генералы: звание за 4 500 опыта за 30 дней или статус Генерала. Метка видна союзникам час.</p>');
+      m.innerHTML = T('<p class="mute" style="margin:4px 8px;max-width:240px">Метки «Атака сюда» и «Защита сюда» ставят игроки со званием Лейтенант и выше (2 200 опыта за 30 дней). Метка видна союзникам час.</p>');
     } else {
       const has = marks.has(myPid) && markValid(myPid,marks.get(myPid));
       m.innerHTML = T('<button type="button" role="menuitem" data-mk="a"><i class="dot" style="background:#B8322A"></i> Атака сюда</button><button type="button" role="menuitem" data-mk="d"><i class="dot" style="background:#2457A6"></i> Защита сюда</button>') + (has ? T('<button type="button" role="menuitem" data-mk="x">Убрать мою метку</button>') : '') + T('<p class="mute" style="margin:4px 10px 6px;font-size:12px;max-width:220px">Метка одна и живёт час, её видят только союзники.</p>');
@@ -3904,6 +3989,22 @@
       try { const t = await A.idToken(); if (!t) return; await fetch(DW.worker + '/alert', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ t, k, a: C[a].id, b: C[b] ? C[b].id : '', n: n || 0, i: i >= 0 ? i : -1, s: season.n }) }); } catch (e) { /* */ }
     }, 300 + Math.random() * 4000);
   }
+  // «Сбор!» Полковника и Генерала: раз в день зовёт свою страну в ветку Discord
+  const rallyUsed = () => { try { return localStorage.getItem('pixwar-rally') === today(); } catch (e) { return false; } };
+  async function sendRally() {
+    const DW = window.PIXWAR_DISCORD, A = window.PIXWAR_AUTH;
+    if (!LIVE || !me || myTier() < 4 || !DW || !A || !A.idToken) return;
+    if (rallyUsed()) { toast(T('«Сбор!» можно раз в день')); return; }
+    try {
+      const t = await A.idToken(); if (!t) { toast(T('Нужен вход через Google или Discord'), true); return; }
+      const r = await fetch(DW.worker + '/alert', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ t, k: 'rally', a: C[me].id, b: '', n: myTier(), i: myFront.length ? myFront[0] : -1, nick: A.name ? A.name() : '' }) });
+      const j = await r.json().catch(() => ({}));
+      if (j.ok) { try { localStorage.setItem('pixwar-rally', today()); } catch (e) { /* */ } toast(T('Сбор объявлен в ветке твоей страны в Discord')); }
+      else if (j.skip) toast(T('Сбор для этой страны уже был недавно — попробуй позже'));
+      else toast(T('Не получилось объявить сбор'), true);
+      if (panel === 'tools') renderPanel();
+    } catch (e) { toast(T('Не получилось объявить сбор'), true); }
+  }
   let wLast = null;
   function wfeedLive(e) {
     wLast = { e, at: Date.now() };
@@ -3970,7 +4071,7 @@
         lostRecent.push([Date.now(),v]);lossLog.push([Date.now(),i]);
         if(who!=='cut')eventNote(T('Потеря · ')+C[v].n,i);
       }else if(v===me&&who!=='cut')eventNote(T('Занята клетка · ')+C[old].n,i);
-      if(!lapse&&flashes.length<75)flashes.push({i,t:performance.now(),m:v===me});
+      if(!lapse&&flashes.length<75){const fx=strikeU&&who!=='cut'&&who!=='bot'?fxOf(strikeU):null;flashes.push({i,t:performance.now(),m:v===me,c:fx&&fx.c,s:fx&&fx.s})}
     }
     return true;
   }
@@ -4121,8 +4222,9 @@
     return [...group].filter(i=>own[i]!==c).sort((a,b)=>a-b);
   }
   const areaSignature=list=>list.map(i=>i+'-'+own[i]+'-'+(hpOf(i)-dmgOf(i))).join('.');
+  let strikeU=null;
   function strike(c,j,area,actor,source){
-    const list=area?splash(j,c):[j],taken=[],hits=[],from={};
+    const list=area?splash(j,c):[j],taken=[],hits=[],from={};strikeU=source==='bot'?null:actor;
     for(const i of list)(hitCell(i,c)?taken:hits).push(i);
     for(const i of taken){
       if(capCoreSet.has(i))capTaker.set(i,{u:actor,t:seasonT(),v:c});
@@ -4199,10 +4301,13 @@
   const timeNow=()=>Math.min(closedAt-1,Math.max(0,Date.now()-season.start));
   const recentXp=(p,t)=>Object.entries(p.xpDays||{}).reduce((sum,[key,value])=>sum+(key>=dayUTC(t-29*KDAY)&&key<=dayUTC(t)?value:0),0);
   const earned=(p,t)=>rankOf(recentXp(p,t));
-  const capacity=p=>Math.min(30,BASE_MAX+(p.streak.days>=2?5:0)+(p.streak.days>=7?5:0)+Math.min(10,p.invites*2)+(TIERS[p.rank]?.e||0));
-  const interval=(p,t=Date.now())=>LIVE_REGEN/Math.min(2,(p.streak.days>=3?1.5:1)*(TIERS[p.rank]?.r||1)*(1+Math.min(3,p.caps)*0.1)*((p.march||0)>t?1.5:1));
+  // звание за игру (p.rank) и донатное звание в момент t: бонусы не складываются, берётся больший
+  const rankE=(p,t)=>Math.max(RANKS[p.rank]?.e||0,DONS[donAt(p.u,t)]?.e||0);
+  const rankR=(p,t)=>Math.max(RANKS[p.rank]?.r||1,DONS[donAt(p.u,t)]?.r||1);
+  const capacity=(p,t=worldNow())=>Math.min(30,BASE_MAX+(p.streak.days>=2?5:0)+(p.streak.days>=7?5:0)+Math.min(10,p.invites*2)+rankE(p,t));
+  const interval=(p,t=Date.now())=>LIVE_REGEN/Math.min(2,(p.streak.days>=3?1.5:1)*rankR(p,t)*(1+Math.min(3,p.caps)*0.1)*((p.march||0)>t?1.5:1));
   function charge(p,t){
-    const e=p.energy,dt=Math.max(0,t-e.t),top=capacity(p);
+    const e=p.energy,dt=Math.max(0,t-e.t),top=capacity(p,t);
     if(e.n>=top){e.n=top;e.f=0;e.t=t;return}
     const q=e.f+dt/interval(p,t);e.n=Math.min(top,e.n+Math.floor(q));e.f=e.n>=top?0:q-Math.floor(q);e.t=t;
   }
@@ -4212,8 +4317,10 @@
     if(kind==='play'){n=Math.min(n,Math.max(0,XP_CAP-p.xpG));p.xpG+=n}
     if(n){p.xpDays[key]=(p.xpDays[key]||0)+n}
     p.rank=earned(p,t);
-    if(p.energy.n>capacity(p)){p.energy.n=capacity(p);p.energy.f=0}
-    if(p.rank===3&&p.supBombDay!==key){p.bombs=Math.min(10,p.bombs+1);p.supBombDay=key}
+    if(p.energy.n>capacity(p,t)){p.energy.n=capacity(p,t);p.energy.f=0}
+    // бомба от звания: Генерал или донат от Мецената — каждый день, Полковник — раз в 2 дня
+    const dn=donAt(p.u,t),bk=p.rank>=5||dn>=4?key:p.rank>=4?'d2-'+Math.floor(t/1728e5):'';
+    if(bk&&p.supBombDay!==bk){p.bombs=Math.min(10,p.bombs+1);p.supBombDay=bk}
     xps.set(p.u,p.xpDays);
   }
   function login(p,t){
@@ -4691,6 +4798,8 @@
     const turns=db.collection(sPath()+'/turns');
     const receive=qs=>{
       if(epoch!==sessionKey||sealed||qs.metadata?.fromCache||qs.metadata?.hasPendingWrites)return;
+      // первый пересчёт ждёт донатные звания: от них зависят запас и заряд
+      if(liveLoading&&!supReady){supWait.push(()=>receive(qs));return}
       if(liveLoading&&Array.isArray(qs.docs)){for(const doc of qs.docs)loadTurn(doc)}
       else for(const ch of qs.docChanges())if(ch.type!=='removed'&&!ch.doc.metadata?.hasPendingWrites)loadTurn(ch.doc);
       const first=liveLoading;liveLoading=false;netState=T('В сети');clearTimeout(loadTimer);
@@ -5121,6 +5230,8 @@
       h+='<div class="box"><h3>'+esc(C[me].n)+T('</h3><div>Дома ')+fmt(homeN[me])+T(' из ')+fmt(start0[me])+(ahead?T(' · для обгона «')+esc(C[ahead].n)+T('» ещё ')+fmt(cellsOf[ahead].length-cellsOf[me].length+1):T(' · первое место'))+'</div>'+
       (c?'<button class="btn" data-jump="'+c.core+T('">Столица · ')+esc(c.n)+' · '+(c.zone.length-c.foe)+'/'+c.zone.length+'</button>':'')+
       T('<button class="btn" data-act="front">К следующей цели</button>')+
+      (LIVE&&myTier()>=4&&window.PIXWAR_DISCORD?'<button type="button" class="btn" data-x="rally">'+esc(rallyUsed()?T('«Сбор!» уже был сегодня'):T('📣 Сбор! Позвать страну в Discord'))+'</button>':'')+
+      (window.PIXWAR_DISCORD&&window.PIXWAR_DISCORD.invite?'<a class="btn" href="'+esc(window.PIXWAR_DISCORD.invite)+'" target="_blank" rel="noopener">'+esc(T('Discord игры: ветка твоей страны и тревоги'))+'</a>':'')+
       (LIVE?'<button type="button" class="btn gold" data-x="sharecard">'+esc(T('Поделиться карточкой · приглашение'))+'</button>':'')+'</div>';
       const choices=[...marks].filter(([pid,m])=>markValid(pid,m)&&m.c===C[me].id);
       if(choices.length)h+=T('<div class="box"><h3>Метки команды</h3>')+choices.map(([,m])=>'<button class="btn" data-jump="'+m.i+'">'+(m.k==='a'?T('Атака'):T('Защита'))+' · '+esc(publicName(m.u))+' ↗</button>').join('')+'</div>';
@@ -5141,6 +5252,7 @@
     const sections=[
       [T('Первые три действия'),[T('Выбери страну и подтверди решение. Она останется твоей до конца семидневного сезона.'),T('Нажми «К фронту». Точка обозначает доступную цель рядом с твоей землёй или у связанного порта. На мелком масштабе касание сначала приближает карту.'),T('В режиме «Быстрый ход» нажми на клетку для удара. Обычный удар тратит один заряд. Для проверки цели включи «Осмотр» клавишей I. Выбранная бомба срабатывает сразу при нажатии на цель в обоих режимах. Для отмены нажми кнопку бомбы ещё раз или Esc.')]],
       [T('Земля, города и порты'),[T('Обычная занятая клетка выдерживает один удар. На родине или после суток непрерывного владения нужно два. Для города нужно три, для столицы пять. Урон общий и исчезает спустя минуту без попаданий.'),T('Маленькие страны крепче у себя дома. Если на старте у страны меньше 20 клеток, её родная земля, города и столица держат втрое больше ударов, от 20 до 49 клеток — вдвое. Захваченная ими земля остаётся обычной.'),T('Для переправы удерживай хотя бы одну клетку порта. Нажми на порт в режиме осмотра, чтобы перейти к другому берегу.'),T('Бомба бьёт по чужим клеткам в квадрате 3×3 в связанной части суши. Центр должен касаться твоей земли стороной. Свои клетки не страдают.'),T('Окружение до 15 клеток переходит к тебе после захвата. Столица или выход к своим через порт спасает участок. Море и серая земля замыкают контур.'),T('Захваченный участок, отрезанный от родной земли и от своего порта за морем, мигает красным, над ним идёт отсчёт. Не пробьёшься к нему за 60 секунд — участок до 50 клеток вернётся хозяевам земли. Родная земля не стирается никогда.')]],
+      [T('Звания'),[T('Звания за игру — Ефрейтор, Сержант, Лейтенант, Полковник и Генерал — даются за опыт за последние 30 дней: 300, 1 000, 2 200, 3 800 и 5 500. Они дают запас энергии, быстрый заряд, бомбы, метки союзникам и кнопку «Сбор!». Подробно — в «Бустах».'),T('Донатные звания — Сторонник, Знаменосец, Покровитель, Меценат и Основатель — действуют 30 дней. Бонусы к энергии и бомбам не складываются со званием за игру: действует больший. Оформление (цвет вспышки, девиз, салют, титры) складывается.'),T('Генералы сезона попадают в титры таймлапса отдельной строкой.')]],
       [T('Штурм и помощь отстающим'),[T('Каждый день с 20:00 до 20:30 по Москве (17:00–17:30 UTC) идёт штурм: опыт за закраски удваивается сверх дневного лимита, а все клетки вдвое слабее — карта двигается быстрее всего. За час до начала появляется отсчёт.'),T('Страна, у которой осталась половина родной земли или меньше, держится крепче: её родные клетки ×1,5, а если осталась четверть — ×2. Вместе с бонусом маленьких стран — не больше ×3.')]],
       [T('Столицы и защита'),[T('Возьми город и строго больше половины домашних клеток его зоны 7×7 одной командой. Пока столица под твоим контролем, её боты остановлены. Каждая из первых трёх столиц ускоряет зарядку на 10% от базовой скорости.'),T('Если захватчик потеряет контроль, защитники возобновят работу. Выход к океану даёт защитникам 10%. Каспий не считается.'),LIVE?T('В общей игре боты только отбивают свою землю. Они активнее вечером по местному времени.'):T('В локальной игре боты могут расширяться. После долгого отсутствия моделируется до 20 минут пропущенных ходов.')]],
       [T('Падение и возвращение'),[T('Если дома не осталось земли, на стартовой территории можно высадиться без соседства. При 1–20 клетках за рубежом на спасение есть 32 секунды. Верни одну домашнюю клетку или набери 21.'),T('При потере всей земли команда выбывает на 12 часов. Затем у неё есть 2 часа на возвращение. Нужно удержать 20 клеток или исходный размер, если он меньше. При 20 и менее сохрани хотя бы одну дома.'),T('Повторная потеря всех клеток в этом окне не сбрасывает таймер. При неудаче пауза повторится. В паузу можно сменить команду и затем вернуться кнопкой под названием страны.')]],
@@ -5354,6 +5466,7 @@
     late: (u, cid, dt) => { const c = C.findIndex(x => x && x.id === cid), p = players.get(safeId(u)); if (!p) return 'no player'; let j = -1; for (const i of cellsOf[c]) { for (const m of nbs(i)) if (land(own[m]) && own[m] !== c && !canPaint(c, m)) { j = m; break; } if (j >= 0) break; } const t = timeNow() - dt; const e = { op: 'hit', c, i: j, owner: own[j], sig: '', t, pid: safeId(u), u, id: 'late' + rnd(8) }; addEvent(e); const t0 = performance.now(); applyStream(); return { ms: Math.round(performance.now() - t0), res: typeof results.get(e.id) === 'string' ? results.get(e.id) : 'ok' }; },
     fullReplay: () => { const t0 = performance.now(); dirtyHistory = true; applyStream(); return Math.round(performance.now() - t0); },
     seqN: () => seq.length,
+    supWrite: (id, d) => db.collection('supportersV2').doc(id).set(d), donAt: (u, t) => donAt(u, t || Date.now()), capOf: u => { const p = players.get(safeId(u)); return p ? [capacity(p, Date.now()), Math.round(interval(p, Date.now())), p.rank, p.bombs] : null; }, openPanel: k => openPanel(k),
     wfeed: () => wfeed.map(e => [e.k, e.a, e.b, e.n]), wtext: () => wfeed.slice(-8).map(wText), panel: (k, t) => { if (t) rankTab = t; openPanel(k); },
     why: () => { const m = {}; for (const v of results.values()) { const k = typeof v === 'string' ? v : v === true ? 'true' : v && v.list ? 'ok' : String(v); m[k] = (m[k] || 0) + 1; } return m; },
     cellsOf: id => { const c = C.findIndex(x => x && x.id === id); return c > 0 ? cellsOf[c].length : -1; },

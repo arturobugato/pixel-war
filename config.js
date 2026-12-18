@@ -8,4 +8,4 @@ window.PIXWAR_FB = {
   appId: "1:324766606538:web:57df949579e6f75fe20033"
 };
 window.PIXWAR_OWNER = 'arturhamina@gmail.com';
-window.PIXWAR_DISCORD = { worker: 'https://pixel-war-auth.arturhamina.workers.dev' };
+window.PIXWAR_DISCORD = { worker: 'https://pixel-war-auth.arturhamina.workers.dev', invite: 'https://discord.gg/kFRZ4fTa5q' };

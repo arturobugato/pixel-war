@@ -103,19 +103,26 @@ async function alertRoute(env, req, h) {
   const b = await req.json().catch(() => ({}));
   const k = String(b.k || ''), a = String(b.a || ''), o = String(b.b || ''), n = Math.max(0, Math.min(9999, Math.floor(Number(b.n) || 0)));
   const i = Number.isInteger(b.i) && b.i >= 0 && b.i < 5e6 ? b.i : -1;
-  if (!['brk', 'cap', 'capatk', 'fall'].includes(k) || !COUNTRIES[a] || (o && !COUNTRIES[o])) return json({ error: 'bad' }, 400, h);
+  if (!['brk', 'cap', 'capatk', 'fall', 'rally'].includes(k) || !COUNTRIES[a] || (o && !COUNTRIES[o])) return json({ error: 'bad' }, 400, h);
   const uid = typeof b.t === 'string' ? await uidFromIdToken(env, b.t) : null;
   if (!uid) return json({ error: 'bad_token' }, 401, h);
   // не больше 20 тревог в час с одного аккаунта
   const uk = 'au:' + uid + ':' + Math.floor(Date.now() / 36e5), used = Number(await env.LINKS.get(uk)) || 0;
   if (used >= 20) return json({ skip: 'user' }, 200, h);
+  // «Сбор!» — раз в сутки с аккаунта
+  const dk = k === 'rally' ? 'rl:' + uid + ':' + new Date().toISOString().slice(0, 10) : '';
+  if (dk && await env.LINKS.get(dk)) return json({ skip: 'today' }, 200, h);
   const rk = 'al:' + a + ':' + k;
   if (await env.LINKS.get(rk)) return json({ skip: 'recent' }, 200, h);
+  if (dk) await env.LINKS.put(dk, '1', { expirationTtl: 90000 });
   await env.LINKS.put(rk, '1', { expirationTtl: 1800 });
   await env.LINKS.put(uk, String(used + 1), { expirationTtl: 3700 });
   const link = env.SITE + '?from=discord' + (i >= 0 ? '&go=' + i : '');
   const A = cn(a), O = o ? cn(o) : '';
-  const text = k === 'brk' ? '⚔️ **Прорыв фронта!** Противник: ' + (O || '—') + '. Мы потеряли ' + (n || 30) + ' клеток за 10 минут — нужна оборона!'
+  const nick = String(b.nick || '').replace(/[^\p{L}\p{N} _.\-]/gu, '').trim().slice(0, 20) || 'Командир';
+  const rank = n >= 5 ? 'Генерал' : 'Полковник';
+  const text = k === 'rally' ? '📣 **Сбор!** ' + rank + ' ' + nick + ' зовёт всех в бой. Заходите — сейчас важна каждая клетка!'
+    : k === 'brk' ? '⚔️ **Прорыв фронта!** Противник: ' + (O || '—') + '. Мы потеряли ' + (n || 30) + ' клеток за 10 минут — нужна оборона!'
     : k === 'capatk' ? '🚨 **Атакуют столицу!** Противник: ' + (O || '—') + ', в зоне столицы уже ' + n + ' кл. Отбивайте, пока не пала!'
     : k === 'cap' ? '🏛️ **Столица пала.** Её держит: ' + (O || '—') + '. Отбейте зону столицы — боты страны вернутся в строй.'
     : '✖️ **Страна исчезла с карты.** Последняя клетка ушла к: ' + (O || '—') + '. Высаживайтесь на родной земле, чтобы вернуться.';
