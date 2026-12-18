@@ -1759,10 +1759,17 @@
     box.setAttribute('aria-labelledby', 'pvh');
     setTimeout(() => { try { if (!box.hidden) box.querySelector('.btn.gold').focus({ preventScroll: true }); } catch (e) { /* */ } }, 30);
   }
+  // гость нажал «Играть»/«Записаться» → окно входа; после входа страница перезагрузится, и карточка этой страны откроется снова
+  function authPend(c) { try { sessionStorage.setItem('pixwar-pend', String(c)); } catch (e) { /* */ } }
+  function authResume() {
+    let c = 0; try { c = Number(sessionStorage.getItem('pixwar-pend')) || 0; sessionStorage.removeItem('pixwar-pend'); } catch (e) { /* */ }
+    if (c >= 1 && c <= N && window.PIXWAR_AUTH && window.PIXWAR_AUTH.member && window.PIXWAR_AUTH.member()) setTimeout(() => { try { if (!$('#start').hidden) previewCountry(c); } catch (e) { /* */ } }, 1200);
+  }
   function play(c) {
     if (!c||me&&!swapMode&&c!==homeIdx()||LIVE&&(!canWrite||!seasonActive())) return;
     if (me && (swapMode || c === homeIdx())) { switchTo(c); return; }
     { const o = outOf(c); if (o && o.out) { toast(C[c].n + T(' выбыла — вернуться можно ') + hhmm(o.until), true); return; } }
+    if (LIVE && window.PIXWAR_SITE && window.PIXWAR_AUTH && window.PIXWAR_AUTH.member && !window.PIXWAR_AUTH.member()) { authPend(c); window.PIXWAR_AUTH.gate({ reason: 'play' }); return; }
     if (LIVE && window.PIXWAR_SITE && window.PIXWAR_AUTH && !window.PIXWAR_AUTH.hasName()) { window.PIXWAR_AUTH.askName(() => play(c)); return; }
     if (LIVE) { joinLive(c); return; }
     me = c; st = newState(C[c].id); myDirty = true;
@@ -2517,6 +2524,7 @@
   }
   async function doSign(c) {
     if (!signOpen() || !canWrite || !uid || !(c >= 1 && c <= N)) return;
+    if (window.PIXWAR_SITE && window.PIXWAR_AUTH && window.PIXWAR_AUTH.member && !window.PIXWAR_AUTH.member()) { authPend(c); window.PIXWAR_AUTH.gate({ reason: 'sign' }); return; }
     if (window.PIXWAR_SITE && window.PIXWAR_AUTH && !window.PIXWAR_AUTH.hasName()) { window.PIXWAR_AUTH.askName(() => doSign(c)); return; }
     const d = { u: uid, c: C[c].id, t: Date.now(), anon: !!$('#anon')?.checked }, n = signNext();
     signs.set(uid, d); signCache = null;
@@ -2709,11 +2717,11 @@
       for (const el of [$('#q'), $('#picks'), $('#qhint')]) el.hidden = false;
       $('#sth').textContent = T('Запись на сезон ') + n;
       $('#stintro').textContent = (at ? T('Сезон начнётся через ') + leftTxt(at - Date.now()) + '. ' : T('Сезон скоро начнётся. ')) + T('Выбери страну заранее — с первой секунды сезона будешь в её команде. Сменить можно до старта.');
-      const A = window.PIXWAR_SITE && window.PIXWAR_AUTH, keep = A && A.uid() && A.isAnon();
+      const A = window.PIXWAR_SITE && window.PIXWAR_AUTH, keep = A && A.uid() && (A.member ? !A.member() : A.isAnon());
       x.innerHTML = (my ? '<p class="signed">' + flagBig(c, 12) + ' ' + esc(T('Ты записан за ') + accName(C[c].n)) + '</p>' : '') +
-        (keep ? '<p class="savep">' + esc(T('Сохранить прогресс:')) + ' <button type="button" class="textlink" data-x="acgoogle">Google</button>' +
+        (keep ? '<p class="savep">' + esc(T('Войди, чтобы играть:')) + ' <button type="button" class="textlink" data-x="acgoogle">Google</button>' +
           (A.discordOn && A.discordOn() ? ' · <button type="button" class="textlink" data-x="acdiscord">Discord</button>' : '') +
-          '<span>' + esc(T('чтобы играть с телефона и компьютера под одним ником')) + '</span></p>' : '') +
+          '<span>' + esc(T('красить клетки и записываться за страну можно после входа')) + '</span></p>' : '') +
         (!season && amOwner ? '<button type="button" class="btn gold" data-x="firstseason">' + esc(T('Начать сезон ') + n) + '</button>' : '') +
         (season ? T('<button data-x="watch" class="btn">Смотреть карту</button>') : '');
       return;
@@ -2753,7 +2761,7 @@
   const dmy = t => { const d = new Date(t); return LANG === 'en' ? d.getDate() + ' ' + d.toLocaleDateString('en-GB', { month: 'short' }) : d.getDate() + '.' + String(d.getMonth() + 1).padStart(2, '0'); };
   const isHiddenU = u => !!(players.get(safeId(u))?.anon || [...hall.values()].some(h => h.hidden?.includes(u)));
   if (window.PIXWAR_AUTH) window.PIXWAR_AUTH.onName = (u, n) => { names.set(u, n); if (panel === 'rank' || panel === 'tools') renderPanel(); };
-  if (window.PIXWAR_AUTH && window.PIXWAR_AUTH.takeNotice) window.PIXWAR_AUTH.ready.then(() => { const n = window.PIXWAR_AUTH.takeNotice(); if (n) setTimeout(() => toast(n, false, 5000), 1500); });
+  if (window.PIXWAR_AUTH && window.PIXWAR_AUTH.takeNotice) window.PIXWAR_AUTH.ready.then(() => { const n = window.PIXWAR_AUTH.takeNotice(); if (n) setTimeout(() => toast(n, false, 5000), 1500); authResume(); });
   function nameHtml(u, fallback, plain) {
     const p = supOfU(u), e = earnedOfU(u), t = Math.max(p, e), nm = esc(publicName(u,fallback));
     const paid = p >= e;
@@ -4817,7 +4825,7 @@
         (A.hasGoogle&&!A.hasGoogle()?'<button type="button" class="btn'+(A.isAnon()?' gold':'')+'" data-x="acgoogle">'+esc(T('Войти через Google'))+'</button>':'')+
         (A.discordOn&&A.discordOn()&&!A.hasDiscord()?'<button type="button" class="btn'+(A.isAnon()?' gold':'')+'" data-x="acdiscord">'+esc(T('Войти через Discord'))+'</button>':'')+
         (!A.isAnon()?'<button type="button" class="btn" data-x="acout">'+esc(T('Выйти'))+'</button>':'')+'</div>'+
-        (A.isAnon()?'<p class="mute" style="margin:6px 0 0;font-size:12.5px">'+esc(A.discordOn&&A.discordOn()?T('Войди через Google или Discord, чтобы играть с телефона и компьютера под одним именем и не потерять прогресс.'):T('Войди через Google, чтобы играть с телефона и компьютера под одним именем и не потерять прогресс.'))+'</p>':'')+'</div>';
+        (A.isAnon()?'<p class="mute" style="margin:6px 0 0;font-size:12.5px">'+esc(T('Без входа можно только смотреть. Войди через Google или Discord, чтобы красить клетки и записываться за страну.'))+'</p>':'')+'</div>';
     }
     if(me){
       const c=capOf[me],idx=ranking().indexOf(me),ahead=ranking()[idx-1];
