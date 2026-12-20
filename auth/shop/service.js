@@ -1,0 +1,148 @@
+'use strict';
+// Логика заказов не зависит от платформы: одна и та же работает в Cloudflare Worker и в тестах Node.
+// Хэш считается через WebCrypto (есть и в Worker, и в Node 18+).
+const S=require('./catalog');
+const hex=b=>[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('');
+const key=async(uid,nonce)=>hex(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(uid+'\0'+nonce)));
+const valid=id=>typeof id==='string'&&/^[a-f0-9]{64}$/.test(id);
+function matches(order,session){
+  return session.id===order.session && session.client_reference_id===order.key &&
+    session.metadata?.order===order.key && session.metadata?.sku===order.id &&
+    session.livemode===order.live && session.mode==='payment' &&
+    session.currency==='usd' && session.amount_total===order.price;
+}
+function createService(db,stripe,site,live,clock=Date.now){
+  const walletRef=u=>db.collection('shopWalletV1').doc(u);
+  const effectRef=u=>db.collection('shopEffectsV1').doc(u);
+  const orderRef=k=>db.collection('shopOrdersV1').doc(k);
+  const docs=async (tx,u)=>{
+    const [w,b]=await Promise.all([tx.get(walletRef(u)),tx.get(effectRef(u))]);
+    return [w.data()||S.initial(), b.data()||S.empty(u)];
+  };
+  async function checkout(u,id,nonce){
+    if (!/^[a-f0-9-]{32,40}$/.test(nonce||'')||typeof nonce!=='string') throw Error('request');
+    const now=clock(),k=await key(u,nonce);
+    const order=await db.runTransaction(async tx=>{
+      const previous=(await tx.get(orderRef(k))).data();
+      if(previous){
+        if(previous.id!==id||previous.status!=='open'||previous.live!==live||previous.expires<=now)throw Error('closed');
+        return previous;
+      }
+      const [w,b]=await docs(tx,u);
+      if(w.pending){
+        const prior=(await tx.get(orderRef(w.pending))).data();
+        if(prior?.status==='open' && prior.expires>now){
+          if(prior.id===id && prior.live===live) return prior;
+          throw Error('pending');
+        }
+        // Never allow a second charge when an earlier webhook is delayed.
+        if(prior?.status==='open' && prior.session)throw Error('reconcile');
+      }
+      const product=S.quote(id,w,b,now);
+      const expires=Math.floor((now+35*60000)/1000)*1000;
+      if(product.passEnd&&product.passEnd<expires+60000)throw Error('expired');
+      const order={...product,key:k,u,live,created:now,expires,status:'open'};
+      tx.create(orderRef(k),order);
+      tx.set(walletRef(u),{...w,pending:k});
+      return order;
+    });
+    if(order.session){
+      const existing=await stripe.checkout.sessions.retrieve(order.session);
+      if(existing.status!=='open') {await settle(order.key,existing);throw Error('closed');}
+      return {url:existing.url};
+    }
+    const label='Pixel War · '+order.en;
+    const base=site+'?order='+order.key;
+    let session;
+    try {session=await stripe.checkout.sessions.create({
+      mode:'payment',payment_method_types:['card'],client_reference_id:order.key,
+      success_url:base+'&shop=success',cancel_url:base+'&shop=cancel',
+      expires_at:order.expires/1000,metadata:{order:order.key,sku:order.id},
+      payment_intent_data:{metadata:{order:order.key}},
+      line_items:[{quantity:1,price_data:{currency:'usd',unit_amount:order.price,product_data:{name:label}}}]
+    },{idempotencyKey:'pw-'+order.key});}
+    catch(error){
+      // Reusing the order ID retries Stripe with the same idempotency key.
+      // An uncertain response must never produce a second Checkout session.
+      console.error('Checkout creation needs retry',order.key,error.type);
+      throw error;
+    }
+    await db.runTransaction(async tx=>{
+      const ref=orderRef(order.key),saved=(await tx.get(ref)).data();
+      if(saved.status!=='open'||(saved.session&&saved.session!==session.id))throw Error('closed');
+      tx.update(ref,{session:session.id});
+    });
+    return {url:session.url};
+  }
+  async function settle(k,session){
+    if(!valid(k))throw Error('request');
+    const grantRef=(await key(k,'grant')).slice(0,24);
+    return db.runTransaction(async tx=>{
+      const order=(await tx.get(orderRef(k))).data();
+      if(!order||!matches(order,session)||order.live!==live)throw Error('mismatch');
+      if(order.status!=='open')return {status:order.status};
+      const paid=session.status==='complete'&&session.payment_status==='paid';
+      if(!paid&&session.status!=='expired')return {status:'pending'};
+      const [w,b]=await docs(tx,order.u);
+      const now=clock();
+      if(paid){
+        if(order.id==='upgrade'&&order.passEnd<=now) {
+          tx.update(orderRef(k),{status:'review',reason:'delayed-upgrade',intent:session.payment_intent});
+          if(w.pending===k)delete w.pending;
+          tx.set(walletRef(order.u),w);
+          return {status:'review'};
+        }
+        S.grant(w,b,order,now);
+        if(order.days||order.id==='upgrade'||order.id==='founder'){
+          b.periods.at(-1).ref=grantRef;
+          tx.set(effectRef(order.u),b);
+        }
+      }
+      if(w.pending===k)delete w.pending;
+      const status=paid?'paid':'expired';
+      tx.set(walletRef(order.u),w);
+      tx.update(orderRef(k),{status,settled:now,intent:session.payment_intent||null});
+      return {status};
+    });
+  }
+  async function verify(u,k,cancel){
+    if(!valid(k))throw Error('request');
+    const order=(await orderRef(k).get()).data();
+    if(!order||order.u!==u||order.live!==live)throw Error('request');
+    if(order.status!=='open')return {status:order.status};
+    if(!order.session){
+      if(!cancel)return {status:'pending'};
+      await db.runTransaction(async tx=>{
+        const saved=(await tx.get(orderRef(k))).data();
+        const w=(await tx.get(walletRef(u))).data();
+        if(saved.session||saved.status!=='open')throw Error('pending');
+        tx.update(orderRef(k),{status:'expired'});
+        if(w?.pending===k){delete w.pending;tx.set(walletRef(u),w)}
+      });
+      return {status:'expired'};
+    }
+    let session=await stripe.checkout.sessions.retrieve(order.session);
+    if(cancel&&session.status==='open')session=await stripe.checkout.sessions.expire(order.session);
+    return settle(k,session);
+  }
+  async function use(u,kind,nonce,expectedStart){
+    if(typeof nonce!=='string'||!/^[a-f0-9-]{32,40}$/.test(nonce))throw Error('request');
+    if(!['bombs','energy'].includes(kind))throw Error('unknown');
+    const ref=db.collection('shopUsesV1').doc(await key(u,nonce));
+    return db.runTransaction(async tx=>{
+      const used=(await tx.get(ref)).data();
+      if(used)return {qty:used.qty};
+      const season=(await tx.get(db.doc('game/pixelV2'))).data();
+      if(!season||season.start!==expectedStart)throw Error('season');
+      if((await tx.get(db.doc('hallV2/s'+season.n))).exists)throw Error('season');
+      const [w,b]=await docs(tx,u),at=clock();
+      const qty=S.redeem(w,b,kind,season,at);
+      tx.set(walletRef(u),w);
+      tx.set(effectRef(u),b);
+      tx.create(ref,{qty,u,kind,at});
+      return {qty};
+    });
+  }
+  return {checkout,verify,use,settle};
+}
+module.exports={createService,matches,valid};

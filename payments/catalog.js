@@ -1,0 +1,136 @@
+// Shared by Stripe fulfillment, local play and the deterministic map engine.
+// Prices are integer US cents. All dates in the ledger are UTC milliseconds.
+(function (root) {
+  'use strict';
+  const DAY=86400000, LIMIT=5;
+  const goods={
+    pass:[599,'Сезонный пропуск','Season pass',28,3,0],
+    command:[999,'Набор командующего','Commander pack',28,10,0],
+    upgrade:[400,'Стать командующим','Upgrade to Commander',0,7,0],
+    starter:[99,'Первый поход','Starter pack',0,2,20],
+    bombs3:[99,'3 бомбы','3 bombs',0,3,0],
+    bombs10:[299,'10 бомб','10 bombs',0,10,0],
+    refill:[99,'30 энергии','30 energy',0,0,30],
+    // донатные звания игры (те же, что выдаёт владелец): 30 дней, бонусы не складываются со званием за игру
+    don1:[200,'Сторонник','Supporter',30,0,0],
+    don2:[500,'Знаменосец','Standard-bearer',30,0,0],
+    don3:[1000,'Покровитель','Patron',30,0,0],
+    don4:[2000,'Меценат','Benefactor',30,0,0],
+    don5:[5000,'Основатель','Founder',30,0,0],
+  };
+  const catalog=Object.fromEntries(Object.entries(goods).map(([id,[price,ru,en,days,bombs,energy]])=>
+    [id,Object.freeze({id,price,ru,en,days,bombs,energy})]));
+  Object.freeze(catalog);
+  const iso=t=>new Date(t).toISOString().slice(0,10);
+  const amount=id=>'$'+(catalog[id].price/100).toFixed(2);
+  const initial=()=>({bombs:0,energy:0,once:{},redeemed:{},history:[]});
+  const empty=u=>({u,periods:[],drops:[]});
+  function perks(book,t){
+    // tier — пропуск (1) или набор командующего (2); don — купленное донатное звание (1–5).
+    // Запас и заряд дают только звания (их считает игра), пропуск даёт прокачку и бомбы.
+    const value={tier:0,don:0,until:0,start:0,founder:false,ends:{}};
+    for (const p of book?.periods||[]){
+      if (/^don5$/.test(p.k)) value.founder=true;
+      if (p.from>t||p.to<=t) continue;
+      value.ends[p.k]=Math.max(value.ends[p.k]||0,p.to);
+      const m=/^don([1-5])$/.exec(p.k); if(m) value.don=Math.max(value.don,Number(m[1]));
+      if (p.k==='pass'||p.k==='command'){
+        value.tier=Math.max(value.tier,p.k==='command'?2:1);
+        value.start=value.start?Math.min(value.start,p.start||p.from):p.start||p.from;
+        value.until=Math.max(value.until,p.to);
+      }
+    }
+    return value;
+  }
+  function quote(id,wallet,book,t){
+    if (!Object.hasOwn(catalog,id)) throw Error('unknown');
+    const active=perks(book,t);
+    if (id==='starter'&&wallet.once?.[id]) throw Error('owned');
+    if (id==='upgrade'&&active.tier!==1) throw Error('no-pass');
+    if ((id==='pass'||id==='command')&&active.tier) throw Error('owned');
+    // звание того же уровня можно продлить заранее (новые 30 дней начнутся после текущих), ниже текущего — не нужно
+    if (/^don/.test(id)&&active.don>Number(id.slice(3))) throw Error('owned');
+    return {...catalog[id],passEnd:id==='upgrade'?active.until:0,passStart:id==='upgrade'?active.start:0};
+  }
+  // Apply once, inside a transaction keyed by the original order, never by webhook event id.
+  function grant(wallet,book,order,t){
+    const item=catalog[order.id];
+    if (!item||order.price!==item.price) throw Error('price');
+    const k=order.id==='upgrade'?'command':order.id;
+    if (order.id==='upgrade'&&order.passEnd<=t) throw Error('expired');
+    // продление звания: следующий период начинается, когда кончится текущий того же уровня
+    let from=t; if(/^don/.test(k)) for(const p of book.periods) if(p.k===k&&p.to>from&&p.from<=from) from=p.to;
+    const to=order.id==='upgrade'?order.passEnd:item.days?from+item.days*DAY:0;
+    if(to) book.periods.push({k,from,to,start:order.passStart||from});
+    if (k==='starter') wallet.once[k]=true;
+    wallet.bombs+=item.bombs; wallet.energy+=item.energy;
+    wallet.history=[{id:order.id,price:order.price,t,to},...wallet.history].slice(0,24);
+  }
+  function redeem(wallet,book,kind,season,t){
+    if (!Number.isSafeInteger(season?.start)||!Number.isInteger(season.n)||t<season.start||t>=season.start+7*DAY) throw Error('season');
+    if (!['bombs','energy'].includes(kind)) throw Error('unknown');
+    const qty=kind==='bombs'?1:Math.min(10,wallet.energy);
+    if (!qty||wallet[kind]<qty) throw Error('empty');
+    if (wallet.redeemed.day!==iso(t)) wallet.redeemed={day:iso(t),bombs:0,energy:0};
+    if (wallet.redeemed[kind]>=3) throw Error('limit');
+    wallet.redeemed[kind]++;
+    wallet[kind]-=qty;
+    // ход игрока отмечен его часами: если они отстают от сервера на несколько секунд, ход сразу после
+    // переноса не должен отклоняться при пересчёте карты, поэтому перенос датируется на 30 с раньше
+    book.drops.push({kind,qty,at:Math.max(season.start,t-30000),start:season.start,n:season.n});
+    return qty;
+  }
+  function drops(book,season,t){
+    const v={bombs:0,energy:0};
+    for(const d of book?.drops||[]) if(d.at<=t&&d.n===season.n&&d.start===season.start) v[d.kind]+=d.qty;
+    return v;
+  }
+  // Break the recharge interval at every start/end, including purchases during an absence.
+  function boundaries(book,from,to){
+    const times=new Set();
+    for(const p of book?.periods||[]) for(const t of [p.from,p.to]) if(t>from&&t<=to)times.add(t);
+    return [...times].sort((a,b)=>a-b);
+  }
+  function reward(level,paid){
+    const special={
+      1:[['bomb',1],['bomb',3]],3:[['energy',5],['energy',15]],5:[['bomb',1],['frame',1]],
+      7:[['energy',5],['bomb',3]],10:[['bomb',2],['blast',1]],15:[['energy',10],['bomb',5]],
+      20:[['bomb',2],['name',1]],25:[['energy',10],['bomb',5]],30:[['medal',1],['veteran',1]]
+    };
+    return special[level]?.[Number(paid)]||['coins',paid?25:10];
+  }
+  const goals={take:15,back:5,defend:1,hits:30,assist:1};
+  function track(progress,t,access){
+    // Buying partway through a free track keeps earned points and claimed levels.
+    if (access.tier && progress.passStart!==access.start) {
+      if(!progress.end || progress.end<=access.start) resetTrack(progress,access.start);
+      progress.end=access.until; progress.passStart=access.start;
+    }
+    if (!progress.end||t>=progress.end) resetTrack(progress,t);
+    if (progress.day!==iso(t)) {progress.day=iso(t);progress.daily={};}
+    const level=Math.min(30,1+Math.floor(progress.xp/100)+(access.tier===2?5:0));
+    return {level,progress};
+  }
+  function resetTrack(p,t){
+    Object.assign(p,{end:t+28*DAY,passStart:0,xp:0,free:0,paid:0,day:'',daily:{}});
+  }
+  function advance(p,stats,t,access){
+    track(p,t,access);
+    for(const [k,target] of Object.entries(goals)){
+      const old=p.daily[k]||0;
+      const next=Math.min(target,old+(stats[k]||0));
+      p.daily[k]=next;
+      if(old<target&&next===target) p.xp+=35;
+    }
+    p.xp=Math.min(2900,p.xp+Math.min(10,stats.hits*2+stats.take*3));
+  }
+  function claim(p,t,access){
+    const {level}=track(p,t,access),list=[];
+    for(const key of access.tier?['free','paid']:['free']){
+      while(p[key]<level)list.push(reward(++p[key],key==='paid'));
+    }
+    return list;
+  }
+  const api=Object.freeze({DAY,LIMIT,catalog,amount,initial,empty,perks,quote,grant,redeem,drops,boundaries,reward,goals,track,advance,claim,iso});
+  if(typeof module==='object'&&module.exports)module.exports=api;else root.PWStore=api;
+})(globalThis);

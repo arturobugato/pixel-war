@@ -9,3 +9,5 @@ window.PIXWAR_FB = {
 };
 window.PIXWAR_OWNER = 'arturhamina@gmail.com';
 window.PIXWAR_DISCORD = { worker: 'https://pixel-war-auth.arturhamina.workers.dev', invite: 'https://discord.gg/kFRZ4fTa5q' };
+// магазин: тот же сервер; кнопки оплаты включаются сами, когда на сервере введены ключи Stripe
+window.PIXWAR_SHOP = { endpoint: 'https://pixel-war-auth.arturhamina.workers.dev' };

@@ -1321,7 +1321,7 @@
     // наведённая клетка (и площадь бомбы)
     if (!targetCell && hover >= 0) {
       const [x, y] = xyOf(hover), why = me ? canPaint(me, hover) : 'nome';
-      const ok = why === 'nome' ? land(own[hover]) : why === '' && (bombArmed ? (st.bombs > 0 || unl()) : true);
+      const ok = why === 'nome' ? land(own[hover]) : why === '' && (bombArmed ? (availableBombs() > 0 || unl()) : true);
       g.lineWidth = 2.2 / kk; g.strokeStyle = ok ? '#2457A6' : '#B8322A';
       if(bombArmed){for(const i of splash(hover,me)){const [u,v]=xyOf(i);g.strokeRect(u,v,S,S)}} else g.strokeRect(x, y, S, S);
     }
@@ -1447,14 +1447,15 @@
     const segs = $('#segs');
     if (segs.children.length !== m) segs.innerHTML = '<i></i>'.repeat(m);
     [...segs.children].forEach((el, n) => { el.className = n < e.n ? 'on' : n === e.n && part > 0 ? 'part' : ''; if (n === e.n) el.style.setProperty('--p', Math.round(part * 100) + '%'); });
-    $('#ecount').textContent = unl() ? '∞' : e.n + '/' + m;
+    const spare=storeRemaining().energy;
+    $('#ecount').textContent = unl() ? '∞' : e.n + '/' + m + (spare?' +'+spare:'');
     const sec = Math.ceil((r - (Date.now() - e.t)) / 1000);
     $('#etimer').textContent = (unl() ? T('безлимит') : e.n >= m ? T('полный запас') : T('+1 через ') + Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0')) + (marchLeft() > 0 ? T(' · марш') : '');
     const fill = unl() ? 1 : Math.min(1, (e.n + part) / m);
     $('#ebarf').style.width = (fill * 100).toFixed(1) + '%';
     $('#ringf').style.strokeDashoffset = (113.1 * (1 - fill)).toFixed(1);
     $('#ringn').textContent = unl() ? '∞' : e.n;
-    $('#bombn').textContent = unl() ? '∞' : st.bombs; $('#bomb').disabled = !unl() && !st.bombs && !bombArmed;
+    $('#bombn').textContent = unl() ? '∞' : availableBombs(); $('#bomb').disabled = !unl() && !availableBombs() && !bombArmed;
   }
   // ---------- ход игрока ----------
   let toastT = 0;
@@ -1467,7 +1468,7 @@
   function applyEmode() { $('#energy').dataset.mode = emode; const nm = EMODES.find(m => m[0] === emode)[1]; $('#emoden').textContent = nm; $('#emode').title = T('Вид шкалы энергии: ') + nm + T(' — нажми, чтобы сменить'); }
   applyEmode();
   $('#emode').onclick = () => { const k2 = EMODES.findIndex(m => m[0] === emode); emode = EMODES[(k2 + 1) % EMODES.length][0]; try { localStorage.setItem('pixwar-emode', emode); } catch (e) { /* */ } applyEmode(); renderEnergy(); toast(T('Вид энергии: ') + EMODES.find(m => m[0] === emode)[1]); };
-  $('#bomb').onclick=()=>{if(!st||lapse||(!st.bombs&&!unl()&&!bombArmed))return;
+  $('#bomb').onclick=()=>{if(!st||lapse||(!availableBombs()&&!unl()&&!bombArmed))return;
     const on=!bombArmed; clearTarget();bombArmed=on;renderBomb();
     if(on)toast(T('Нажми на цель у границы для удара 3×3. Повторное нажатие на бомбу отменит выбор.'),false,3000)};
   // ---------- шапка ----------
@@ -1475,6 +1476,7 @@
   function ranking() { const a = []; for (let c = 1; c <= N; c++) a.push(c); return a.sort((x, y) => cellsOf[y].length - cellsOf[x].length); }
   function renderMe() {
     if (!me) return;
+    $('#me').classList.toggle('pw-gilt',!!(currentPerks().tier||currentPerks().don>=4||B?.pass?.frame));
     const rk = ranking(), place = rk.indexOf(me) + 1, cnt = cellsOf[me].length, on = online(me, Date.now()) + 1;
     const onTxt = LIVE ? T('<i class="dot" style="background:var(--good)"></i> игроков сейчас: ') + playersNow(me) + T(' · ботов: ') + online(me, Date.now()) : T('ботов · ') + (on-1);
     const d = snaps.length ? cnt - (snaps[0].cnt[me] || 0) : 0;
@@ -1890,7 +1892,7 @@
       T('<p class="mute" style="font-size:12.5px;margin:8px 0 0">Красить смогут только те, кого владелец карты пригласил через «Поделиться» по почте с правом редактирования. Остальные по ссылке только смотрят.</p></div>');
     else h+=T('<div class="box">В локальной игре нет приглашений и общего рейтинга. Включить тренировку можно в разделе «Штаб».</div>');
     h += T('<div class="box"><h3>Сейчас</h3><div class="rw"><span>Запас энергии</span><b>') + maxE() + T('</b></div><div class="rw"><span>Один заряд</span><b>') + (regenMs() / 1000).toFixed(1).replace('.0', '').replace('.', DC) + T(' с</b></div><div class="rw"><span>Бомбы</span><b>') + st.bombs + '</b></div>' + (myTier() ? T('<div class="rw"><span>Звание за игру</span><b style="color:') + RANKS[myTier()].col + '">' + STAR_O + ' ' + RANKS[myTier()].n + '</b></div>' : '') + (paidTier() ? T('<div class="rw"><span>Донатное звание</span><b style="color:') + DONS[paidTier()].col + '">' + STAR + ' ' + DONS[paidTier()].n + '</b></div>' : '') + T('<p class="mute" style="font-size:12.5px;margin:6px 0 0">Бомба наносит по одному удару в области 3×3. Пределы — 30 зарядов, двойная скорость, 10 бомб.') + (LIVE ? '' : T(' В демо заряды идут в разы быстрее, чем в настоящей игре.')) + '</p></div>';
-    return h;
+    return store.link()+h;
   }
   // условные знаки: каждый значок нарисован так же, как на карте
   function legendHtml() {
@@ -2247,7 +2249,7 @@
     if (!LIVE || !season || !sealed || liveLoading || CER || chaining) return;
     const h = hall.get('s' + season.n); if (!h || !h.end || Date.now() < h.end + BREAK) return;
     chaining = true;
-    const old = season.n, d = { n: old + 1, start: h.end + BREAK, profiles: h.profiles || '{}', own: season.owner || '' };
+    const old = season.n, d = { n: old + 1, start: h.end + BREAK, shopRules: 1, profiles: h.profiles || '{}', own: season.owner || '' };
     try { enterSeason(d); } finally { chaining = false; }
     if (amOwner && canWrite) persistChain(d, old);
   }
@@ -2960,9 +2962,15 @@
   const mottoOf = u => { const m = extraOf(u).m; return typeof m === 'string' ? m.slice(0, 40) : ''; };
   const fxOf = u => { const t = supOfU(u); if (t < 2) return null; const k = Number(extraOf(u).fx); return { c: FX_COLORS[k >= 0 && k < 6 ? k : 0], s: t >= 4 }; };
   const supsByU = new Map();
-  const donAt = (u, t) => { const a = u && supsByU.get(u); if (!a) return 0; let m = 0; for (const q of a) if (q.s <= t && t < q.e && q.t > m) m = q.t; return m; };
+  let shopBookOf = () => null;  // подключается, когда создан магазин
+  const donAt = (u, t) => {
+    if (!u) return 0; let m = 0;
+    const a = supsByU.get(u); if (a) for (const q of a) if (q.s <= t && t < q.e && q.t > m) m = q.t;
+    const b = shopBookOf(u); if (b && b.periods) for (const p of b.periods) { const r = /^don([1-5])$/.exec(p.k); if (r && p.from <= t && t < p.to && +r[1] > m) m = +r[1]; }
+    return m;
+  };
   const supOfU = u => donAt(u, Date.now());
-  const founderU = u => { for (const s of sups.values()) if (s.u === u && s.f) return true; return false; };
+  const founderU = u => { for (const s of sups.values()) if (s.u === u && s.f) return true; const b = shopBookOf(u); return !!(b && b.periods && b.periods.some(p => p.k === 'don5')); };
   const paidTier = () => (LIVE ? supOfU(uid) : 0);
   const myTier = () => (LIVE ? rankOf(myXp()) : 0);
   const tierE = () => { const t = myTier(); return t ? RANKS[t].e : 0; };
@@ -2981,6 +2989,7 @@
   }
   let supReady = false, supTimer = 0; const supWait = [];
   function watchExtra() {
+    store.watch(db,uid);
     supTimer = setTimeout(() => { supReady = true; while (supWait.length) { try { supWait.shift()(); } catch (e) { /* */ } } }, 8000);
     supUnsub = db.collection('supportersV2').onSnapshot(qs => {
       if (qs.metadata?.fromCache && !supReady) return;
@@ -3077,12 +3086,69 @@
     if (fo.length) h += '<div class="box" style="margin-top:10px;border-color:#A06A00"><h3 style="color:#A06A00">' + esc(T('Зал основателей')) + '</h3><p class="mute" style="margin:0 0 6px;font-size:13px">' + esc(T('Все, кто был Основателем игры, — навсегда.')) + '</p>' + fo.map(x => nameHtml(x.u)).join(' · ') + '</div>';
     return h + T('<button type="button" class="btn gold" data-open="sup">Как поддержать игру</button>');
   }
+  // ---------- магазин (Stripe, сервер на Cloudflare) ----------
+  // Купленное ложится в shopEffectsV1 — его читают все, поэтому карта у всех считается одинаково.
+  const Shop=window.PWStore;
+  const store=window.createPWStore({
+    lang:LANG, esc, toast, icons:()=>ICON, uid:()=>uid,
+    donInfo:k=>DON_PERKS[k].join(' · '), donStar:k=>'<span style="color:'+DONS[k].col+'" class="'+(k>=3?'stk':'')+'">'+STAR+'</span>',
+    state:()=>({live:LIVE,me,uid,ready:bagReady,bag:B,st,season:LIVE?season:st?.season,
+      active:!!(me&&st&&!st.season.over&&!lapse&&(!LIVE||(seasonActive()&&!liveLoading&&canWrite))),
+      player:LIVE?players.get(myPid):st, country:C[me], world:W, orig,own, cols:COLS, rows:ROWS,
+      page:panel, inventory:storeRemaining(), max:maxE, interval:regenMs,
+      isCapital:i=>capCoreSet.has(i), territory:me?cellsOf[me].length:0}),
+    rerender:()=>{if(panel==='sup')renderPanel();if(st)renderEnergy()},
+    open:()=>{if(panel!=='sup')openPanel('sup');else renderPanel()},
+    // изменилась книга покупок: пересчитать карту с первого затронутого момента (как при опоздавшем ходе)
+    changed:(from)=>{refreshNames();if(LIVE&&season&&!liveLoading&&!sealed){if(!(from>-Infinity)||from<=season.start)dirtyHistory=true;else if(from!==Infinity)dirtyFrom=Math.min(dirtyFrom,from-season.start);applyStream(timeNow())}
+      if(st){renderEnergy();renderMe()}if(panel==='sup'||panel==='rank')renderPanel();req()},
+    save:()=>{bagTouch();saveSoon()},
+    point:i=>{const [x,y]=xyOf(i);return [sx(x+S/2),sy(y+S/2)]}
+  });
+  shopBookOf=u=>store.book(u);
+  const myBook=()=>store.book(LIVE?uid:'local');
+  const currentPerks=()=>Shop.perks(myBook(),Date.now());
+  function reserve(p,t,book,clock){
+    if(!clock||!p||!book?.drops?.length)return {bombs:0,energy:0};
+    const total=Shop.drops(book,clock,t);
+    return {bombs:Math.max(0,total.bombs-(p.usedPaidBombs||0)),energy:Math.max(0,total.energy-(p.usedPaidEnergy||0))};
+  }
+  function storeRemaining(){
+    return reserve(LIVE?players.get(myPid):st,Date.now(),myBook(),LIVE?season:st?.season);
+  }
+  function availableBombs(){return (st?.bombs||0)+storeRemaining().bombs}
+  // не больше 5 взрывов за сутки (UTC) — с сезонов, созданных с этим правилом
+  function bombLimit(p,t){
+    if(LIVE&&season?.shopRules!==1)return false;
+    return p?.storeDay===Shop.iso(t)&&(p.storeCount||0)>=Shop.LIMIT;
+  }
+  function countBomb(p,t){
+    const d=Shop.iso(t);
+    if(p.storeDay!==d){p.storeDay=d;p.storeCount=0}
+    p.storeCount++;
+  }
   // ---------- донат: витрина с ценами (оплата появится на своём сайте) ----------
   const COIN_PACKS = [[300, '1 €'], [1000, '3 €', T('выгоднее на 10%')], [2500, '6 €', T('выгоднее на 28%')]];
   // предметы за деньги — наборами, по цене жетонов: 300 жетонов = 1 €
   const MONEY_ITEMS = { bomb: [5, '1 €'], ration: [5, '0,70 €'], march: [3, '0,50 €'], shield: [3, '0,80 €'] };
   const SOON = T('<small>скоро</small>');
+  // ручная выдача донатных званий владельцем (без оплаты)
+  function ownerGrantHtml() {
+    let h = '';
+      const list = [...players.entries()];
+      h += T('<div class="box"><h3>Выдать статус вручную</h3><p class="mute" style="margin:0 0 8px;font-size:13px">Видно только тебе как владельцу. Оформление на 30 дней.</p>') +
+        (list.length ? T('<label class="mute" style="font-size:13px;display:flex;flex-direction:column;gap:4px">Игрок<select id="gpl">') + list.map(([pid, p]) => '<option value="' + esc(pid) + '">' + esc(publicName(p.u)) + ' — ' + esc(cName(p.c)) + (pid === myPid ? T(' (ты)') : '') + '</option>').join('') + '</select></label>' +
+        T('<label class="mute" style="font-size:13px;display:flex;flex-direction:column;gap:4px;margin-top:8px">Уровень<select id="gtier">') + DONS.slice(1).map((d, k) => '<option value="' + (k + 1) + '">' + esc(d.n) + '</option>').join('') + T('</select></label>') +
+        T('<div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap"><button type="button" class="btn gold" data-x="grant">Выдать на 30 дней</button><button type="button" class="btn" data-x="revoke">Снять статус</button></div>')
+        : T('<p class="mute" style="margin:0">В этом сезоне ещё нет игроков.</p>')) + '</div>';
+    return h;
+  }
   function supView() {
+    if (store && window.PWStore) {
+      let h2 = store.view();
+      if (LIVE && amOwner) h2 += ownerGrantHtml();
+      return h2;
+    }
     const s = sups.get(myPid), pt = paidTier();
     let h = T('<p class="donlead">Донат помогает игре жить. Оплата пока не подключена: здесь витрина с ценами, кнопки заработают, когда игра переедет на свой сайт.</p>');
     h += T('<div class="box"><h3>Жетоны</h3><p class="mute" style="margin:0 0 4px;font-size:13px">Жетоны тратятся в лавке обоза на бомбы, сухпайки, марш-броски и щиты.</p>') +
@@ -3090,14 +3156,6 @@
     h += T('<div class="box"><h3>Предметы</h3><p class="mute" style="margin:0 0 4px;font-size:13px">Попадают сразу в ранец. Применять можно с тем же дневным лимитом.</p>') +
       ITEM_KEYS.map(k => '<div class="item">' + ICON[k] + '<div><b>' + esc(ITEMS[k].n) + ' × ' + MONEY_ITEMS[k][0] + '</b><span>' + esc(ITEMS[k].d) + '</span></div><button type="button" class="btn money" disabled>' + eur(MONEY_ITEMS[k][1]) + SOON + '</button></div>').join('') + '</div>';
     h += donBox(true);
-    if (LIVE && amOwner) {
-      const list = [...players.entries()];
-      h += T('<div class="box"><h3>Выдать статус вручную</h3><p class="mute" style="margin:0 0 8px;font-size:13px">Видно только тебе как владельцу. Оформление на 30 дней.</p>') +
-        (list.length ? T('<label class="mute" style="font-size:13px;display:flex;flex-direction:column;gap:4px">Игрок<select id="gpl">') + list.map(([pid, p]) => '<option value="' + esc(pid) + '">' + esc(publicName(p.u)) + ' — ' + esc(cName(p.c)) + (pid === myPid ? T(' (ты)') : '') + '</option>').join('') + '</select></label>' +
-        T('<label class="mute" style="font-size:13px;display:flex;flex-direction:column;gap:4px;margin-top:8px">Уровень<select id="gtier">') + DONS.slice(1).map((d, k) => '<option value="' + (k + 1) + '">' + esc(d.n) + '</option>').join('') + T('</select></label>') +
-        T('<div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap"><button type="button" class="btn gold" data-x="grant">Выдать на 30 дней</button><button type="button" class="btn" data-x="revoke">Снять статус</button></div>')
-        : T('<p class="mute" style="margin:0">В этом сезоне ещё нет игроков.</p>')) + '</div>';
-    }
     return h;
   }
   // статус хранится как список периодов {t: звание, s: с, e: до}. Прошлое не переписывается:
@@ -3222,13 +3280,14 @@
   const shields = new Map(); // клетка → [страна, до какого времени сезона]
   const shieldHP = i => { const s = shields.get(i); return s && s[0] === own[i] && seasonT() < s[1] ? 1 : 0; };
   function newBag() {
-    return { v: 1, t: 0, coins: 0, it: { bomb: 0, ration: 0, march: 0, shield: 0 }, ch: { c: 0, r: 0, g: 0, s: 0 }, dd: '', q: [], qr: 0, qChest: 0, rd: '', h: {},
+    return { v: 1, t: 0, pass:{}, coins: 0, it: { bomb: 0, ration: 0, march: 0, shield: 0 }, ch: { c: 0, r: 0, g: 0, s: 0 }, dd: '', q: [], qr: 0, qChest: 0, rd: '', h: {},
       tot: { p: 0, r: 0, f: 0, hits: 0, cap: 0, b: 0, q: 0, best: 0, sm: 0, ch: 0, inv: 0 }, ord: {}, cc: { d: '', n: 0, a: 0 }, invS: '', buy: { d: '', n: {} }, szn: [], szl: [], caps: [], skd: '', inv0: 0, march: 0, snap: null, cer: [], sord: [], rw: {} };
   }
   // старые сохранения дополняем недостающими полями
   function fixBag(o) {
     const b = newBag(); if (!o || typeof o !== 'object') return b;
     for (const k in b) if (o[k] !== undefined && typeof o[k] === typeof b[k]) b[k] = o[k];
+    if(!b.pass||typeof b.pass!=='object'||Array.isArray(b.pass))b.pass={};
     for (const k of ITEM_KEYS) b.it[k] = Math.max(0, Math.floor(Number(b.it[k]) || 0));
     for (const k in CHESTS) b.ch[k] = Math.max(0, Math.floor(Number(b.ch[k]) || 0));
     b.tot = Object.assign(newBag().tot, b.tot); b.coins = Math.max(0, Math.floor(Number(b.coins) || 0));
@@ -3310,6 +3369,9 @@
       const z = capZone.get(i); if (z && z.ci !== c) capz++;
       if ((cityHP.get(i) || 0) >= HP_CITY) city++;
     }
+    if(!unl())store.move({take:taken.length,back:ret,hits:res.list.length,
+      defend:res.list.some(i=>capZone.get(i)?.ci===c)?1:0,
+      assist:taken.some(i=>orig[i]===c&&ownerBefore!==c)?1:0},res,op);
     h[0] += taken.length; h[1] += ret; h[2] += hits.length;
     B.tot.p += taken.length; B.tot.r += ret; B.tot.f += foe; B.tot.hits += hits.length;
     if (h[0] > B.tot.best) B.tot.best = h[0];
@@ -3617,7 +3679,7 @@
     for (const k of ITEM_KEYS) {
       const n = B.it[k], used = usedToday(k), lim = ITEMS[k].day;
       const off = !n || used >= lim || !me || (LIVE && !canWrite);
-      h += '<div class="item">' + ICON[k] + '<div><b>' + esc(ITEMS[k].n) + (n ? ' × ' + n : '') + '</b><span>' + esc(ITEMS[k].d) + T('</span><span class="mute">Сегодня применено: ') + used + T(' из ') + lim + '</span></div><div class="ibtns"><button type="button" class="btn" data-bag="use" data-k="' + k + '"' + (off ? ' disabled' : '') + T('>Применить</button><button type="button" class="btn money" disabled title="Оплата появится, когда игра переедет на свой сайт">× ') + MONEY_ITEMS[k][0] + ' · ' + eur(MONEY_ITEMS[k][1]) + SOON + '</button></div></div>';
+      h += '<div class="item">' + ICON[k] + '<div><b>' + esc(ITEMS[k].n) + (n ? ' × ' + n : '') + '</b><span>' + esc(ITEMS[k].d) + T('</span><span class="mute">Сегодня применено: ') + used + T(' из ') + lim + '</span></div><div class="ibtns"><button type="button" class="btn" data-bag="use" data-k="' + k + '"' + (off ? ' disabled' : '') + '>'+T('Применить')+'</button></div></div>';
     }
     const ml = marchLeft(); if (ml > 0) h += T('<p style="margin:8px 0 0"><b>Марш-бросок</b> действует ещё ') + fmtLeft(ml) + '.</p>';
     return h + T('<p class="mute" style="margin:8px 0 0;font-size:12.5px">Предметы попадают в ранец из ящиков, лавки и доната. Бомба, сухпаёк, марш-бросок и щит меняют общую карту, поэтому на них есть дневной лимит.</p></div><button type="button" class="btn" data-open="sup">Все цены — во вкладке «Донат»</button>');
@@ -3629,7 +3691,7 @@
       const left = BUY_DAY - (bn[k] || 0), off = left <= 0 || B.coins < ITEMS[k].price;
       h += '<div class="item">' + ICON[k] + '<div><b>' + esc(ITEMS[k].n) + '</b><span>' + esc(ITEMS[k].d) + T('</span><span class="mute">Сегодня можно купить ещё ') + Math.max(0, left) + '</span></div><button type="button" class="btn" data-bag="buy" data-k="' + k + '"' + (off ? ' disabled' : '') + '>' + COIN + ITEMS[k].price + '</button></div>';
     }
-    return h + T('</div><button type="button" class="btn" data-open="sup">Жетоны за деньги<small>Наборы жетонов — во вкладке «Донат»</small></button>');
+    return h+'</div>'+store.link();
   }
   // послужной список: столбики по дням за 30 дней, рекорды и итоги
   function serviceView() {
@@ -4258,10 +4320,16 @@
     const list=area?splash(j,me):[j];
     if(!list.length||areaSignature(list)!==signature){inspectCell(j);return toast(T('Обстановка изменилась. Проверь цель ещё раз.'),true)}
     tickEnergy();
-    if(area?(!st.bombs&&!unl()):(!st.energy.n&&!unl()))return toast(area?T('Бомбы закончились'):T('Подожди восстановления энергии'),true);
+    if(area&&!unl()&&bombLimit(LIVE?players.get(myPid):st,Date.now()))return toast(store.limitText,true);
+    if(area?(!availableBombs()&&!unl()):(!st.energy.n&&!storeRemaining().energy&&!unl()))return toast(area?T('Бомбы закончились'):T('Подожди восстановления энергии'),true);
     if(LIVE){submit(area?'area':'hit',{c:me,i:j,owner:own[j],sig:area?signature:''});clearTarget();return}
-    if(area){if(!unl())st.bombs--;st.stats.bombs++}
-    else if(!unl()){if(st.energy.n===maxE())st.energy.t=Date.now();st.energy.n--}
+    if(area){
+      if(!unl()){countBomb(st,Date.now());if(st.bombs)st.bombs--;else st.usedPaidBombs=(st.usedPaidBombs||0)+1}
+      st.stats.bombs++;
+    }else if(!unl()){
+      if(st.energy.n===maxE())st.energy.t=Date.now();
+      if(st.energy.n)st.energy.n--;else st.usedPaidEnergy=(st.usedPaidEnergy||0)+1;
+    }
     const ob=own[j],res=strike(me,j,area,'me','me');
     trackStats(st.stats,res,me);onMyMove(area?'area':'hit',me,res,ob);st.stats.byCountry[me]=(st.stats.byCountry[me]||0)+res.taken.length;battleResult(res,j,area);
     clearTarget();capTick(false);renderEnergy();renderMe();saveSoon();req();
@@ -4444,10 +4512,18 @@
     if(area&&(!splash(j,c).length||areaSignature(splash(j,c))!==e.sig))return T('Область изменилась. Выбери её снова');
     const free=grantMap.get(e.pid)===true;
     if(area){
-      if(!free){if(p.bombs<1)return T('Бомбы закончились');p.bombs--}
+      if(!free){
+        if(bombLimit(p,t))return store.limitText;
+        if(p.bombs>0)p.bombs--;
+        else if(reserve(p,t,store.book(p.u),season).bombs>0)p.usedPaidBombs=(p.usedPaidBombs||0)+1;
+        else return T('Бомбы закончились');
+        countBomb(p,t);
+      }
       p.stats.bombs++;
     }else if(!free){
-      if(p.energy.n<1)return T('Нет энергии');p.energy.n--;
+      if(p.energy.n>0)p.energy.n--;
+      else if(reserve(p,t,store.book(p.u),season).energy>0)p.usedPaidEnergy=(p.usedPaidEnergy||0)+1;
+      else return T('Нет энергии');
     }
     const res=strike(c,j,area,p.u,'live');
     trackStats(p.stats,res,c);
@@ -4487,7 +4563,7 @@
     const n=p.itemN[k]||0;if(n>=ITEMS[k].day)return T('На сегодня лимит: ')+ITEMS[k].day;
     charge(p,t);
     if(k==='bomb'){if(p.bombs>=10)return T('Бомб уже 10');p.bombs++}
-    else if(k==='ration'){const top=capacity(p);if(p.energy.n>=top)return T('Запас энергии и так полный');p.energy.n=Math.min(top,p.energy.n+10)}
+    else if(k==='ration'){const top=capacity(p,t);if(p.energy.n>=top)return T('Запас энергии и так полный');p.energy.n=Math.min(top,p.energy.n+10)}
     else if(k==='march')p.march=Math.max(p.march||0,t)+MARCH_MS;
     else{const j=e.i;if(!Number.isInteger(j)||j<0||j>=own.length||own[j]!==p.ci)return T('Щит ставится на клетку своей страны');putShield(j,p.ci,e.t)}
     p.itemN[k]=n+1;return true;
@@ -4789,7 +4865,7 @@
     for(const off of subs)try{off()}catch{}
     subs=[];if(lapse)closeLapse();
     const epoch=++sessionKey;
-    season={n:d.n,start:d.start,owner:typeof d.own==='string'?d.own:''};closedAt=SEASON;sealed=finalizing=false;
+    season={n:d.n,start:d.start,shopRules:d.shopRules===1?1:0,owner:typeof d.own==='string'?d.own:''};closedAt=SEASON;sealed=finalizing=false;
     try{seasonSeed=JSON.parse(d.profiles||'{}')}catch{seasonSeed={}}
     liveLoading=true;netState=T('Синхронизация');pending=null;localLast=-1;writer=null;writers=[];ckpts=[];dirtyFrom=Infinity;seq=[];ledger.clear();dirtyHistory=true;
     resetUI();me=0;historyItems=[];marks.clear();flashes=[];snaps.length=0;lostRecent=[];lossLog=[];awayChecked=false;
@@ -4800,6 +4876,7 @@
       if(epoch!==sessionKey||sealed||qs.metadata?.fromCache||qs.metadata?.hasPendingWrites)return;
       // первый пересчёт ждёт донатные звания: от них зависят запас и заряд
       if(liveLoading&&!supReady){supWait.push(()=>receive(qs));return}
+      if(liveLoading&&!store.ready()){store.whenReady(()=>receive(qs));return}
       if(liveLoading&&Array.isArray(qs.docs)){for(const doc of qs.docs)loadTurn(doc)}
       else for(const ch of qs.docChanges())if(ch.type!=='removed'&&!ch.doc.metadata?.hasPendingWrites)loadTurn(ch.doc);
       const first=liveLoading;liveLoading=false;netState=T('В сети');clearTimeout(loadTimer);
@@ -4953,7 +5030,7 @@
         if(!saved||saved.n!==n)return toast(T('Ждём подтверждения архива. Повтори через несколько секунд.'),true);
         useFinish(saved);
       }
-      await ref.set({n:mig?mig.n:n+1,start:Date.now(),profiles:mig?JSON.stringify(mig.prof):saved?.profiles||'{}',own:uid||''});
+      await ref.set({n:mig?mig.n:n+1,start:Date.now(),shopRules:1,profiles:mig?JSON.stringify(mig.prof):saved?.profiles||'{}',own:uid||''});
     }catch{toast(T('Не удалось подтвердить переход. Сезон не перезапущен.'),true)}
     finally{finalizing=false}
   }
@@ -5466,6 +5543,8 @@
     late: (u, cid, dt) => { const c = C.findIndex(x => x && x.id === cid), p = players.get(safeId(u)); if (!p) return 'no player'; let j = -1; for (const i of cellsOf[c]) { for (const m of nbs(i)) if (land(own[m]) && own[m] !== c && !canPaint(c, m)) { j = m; break; } if (j >= 0) break; } const t = timeNow() - dt; const e = { op: 'hit', c, i: j, owner: own[j], sig: '', t, pid: safeId(u), u, id: 'late' + rnd(8) }; addEvent(e); const t0 = performance.now(); applyStream(); return { ms: Math.round(performance.now() - t0), res: typeof results.get(e.id) === 'string' ? results.get(e.id) : 'ok' }; },
     fullReplay: () => { const t0 = performance.now(); dirtyHistory = true; applyStream(); return Math.round(performance.now() - t0); },
     seqN: () => seq.length,
+    shopInject: (u, b) => store.inject(u, b), shopReady: () => store.ready(), season0: () => season && season.start,
+    bombsOf: u => { const p = players.get(safeId(u)); const t = season.start + timeNow(); return p ? [p.bombs, capacity(p, t), interval(p, t)] : null; },
     supWrite: (id, d) => db.collection('supportersV2').doc(id).set(d), donAt: (u, t) => donAt(u, t || Date.now()), capOf: u => { const p = players.get(safeId(u)); return p ? [capacity(p, Date.now()), Math.round(interval(p, Date.now())), p.rank, p.bombs] : null; }, openPanel: k => openPanel(k),
     wfeed: () => wfeed.map(e => [e.k, e.a, e.b, e.n]), wtext: () => wfeed.slice(-8).map(wText), panel: (k, t) => { if (t) rankTab = t; openPanel(k); },
     why: () => { const m = {}; for (const v of results.values()) { const k = typeof v === 'string' ? v : v === true ? 'true' : v && v.list ? 'ok' : String(v); m[k] = (m[k] || 0) + 1; } return m; },

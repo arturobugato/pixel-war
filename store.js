@@ -1,0 +1,365 @@
+'use strict';
+window.createPWStore=function(host){
+  const S=window.PWStore, en=host.lang==='en', t=(ru,eng)=>en?eng:ru, esc=host.esc;
+  const config=window.PIXWAR_SHOP||{}, endpoint=(config.endpoint||'').replace(/\/+$/,'');
+  const params=new URLSearchParams(location.search);
+  const demo=(/^(localhost|127\.0\.0\.1)$/.test(location.hostname)&&params.get('demo')==='1')||
+    (location.protocol==='file:'&&window.PW_LOCAL_PREVIEW===true);
+  const date=ms=>new Date(ms).toLocaleDateString(en?'en-GB':'ru-RU',{day:'numeric',month:'short'});
+  const price=S.amount, product=id=>S.catalog[id][en?'en':'ru'];
+  const capText=t('Не больше 5 взрывов в сутки по UTC','Up to 5 blasts per UTC day');
+  const demoKey='pw-demo-shop-v1';
+  let wallet=S.initial(),books=new Map(),tab='offers',busy=false,notice='';
+  let playing=0,readyForPayments=false,effectsReady=false,unsubs=[];const waiters=[];
+  // включена ли оплата на сервере (ключи Stripe введены) и можно ли платить этому игроку
+  let pay={open:false,live:false},walletOn=false,lastDb=null,lastU=null;
+  async function probe(u){
+    if(!endpoint||demo)return;
+    try{const r=await fetch(endpoint+'/status?u='+encodeURIComponent(u||''),{signal:AbortSignal.timeout(10000)});const j=await r.json();pay={open:j.open===true,live:j.live===true}}
+    catch{pay={open:false,live:false}}
+    rerender();
+  }
+  // эффекты покупок нужны каждому, кто пересчитывает карту (в том числе гостям), поэтому их читаем всегда,
+  // а кошелёк — только свой и только когда оплата настроена
+  const markReady=()=>{if(effectsReady)return;effectsReady=true;while(waiters.length)try{waiters.shift()()}catch{}};
+  // самый ранний момент, с которого пересчёт карты должен учесть изменения книги эффектов
+  function earliest(a,b){
+    const keyP=p=>p.k+'|'+p.from+'|'+p.to,keyD=d=>d.kind+'|'+d.at+'|'+d.n+'|'+d.qty;
+    const ap=new Set((a?.periods||[]).map(keyP)),bp=new Set((b?.periods||[]).map(keyP));
+    const ad=new Set((a?.drops||[]).map(keyD)),bd=new Set((b?.drops||[]).map(keyD));
+    let t=Infinity;
+    for(const p of b?.periods||[])if(!ap.has(keyP(p)))t=Math.min(t,p.from);
+    for(const p of a?.periods||[])if(!bp.has(keyP(p)))t=Math.min(t,p.from);
+    for(const d of b?.drops||[])if(!ad.has(keyD(d)))t=Math.min(t,d.at);
+    for(const d of a?.drops||[])if(!bd.has(keyD(d)))t=Math.min(t,d.at);
+    return t;
+  }
+  if(demo)try{
+    const state=JSON.parse(localStorage.getItem(demoKey));
+    if(state){wallet=state.wallet;books.set('local',state.book)}
+  }catch{}
+  // в демо-режиме (только localhost) покупки лежат под ключом local и действуют на своего игрока
+  const book=u=>books.get(demo&&u&&u===host.uid?.()?'local':u);
+  const own=()=>books.get(demo?'local':host.state().uid);
+  const perks=()=>S.perks(own(),Date.now());
+  const rerender=()=>{if(host.state().page==='sup')host.rerender()};
+  const info={
+    pass:t('28 дней · 3 бомбы · задания дня и награды за уровни','28 days · 3 bombs · daily goals and level rewards'),
+    command:t('Весь пропуск, 10 бомб, сразу пять уровней, корона, личный таймлапс и боевой отчёт.','Full pass, 10 bombs, five levels at once, a crown, a personal replay and battle report.'),
+    upgrade:t('Ещё 7 бомб, пять уровней и всё, что даёт набор командующего, до конца текущего пропуска.','7 more bombs, five levels and everything in the Commander pack until your current pass expires.'),
+    starter:t('2 бомбы и 20 энергии · один раз','2 bombs and 20 energy · once'),
+    bombs3:t('В резерв аккаунта','Added to account reserves'),
+    bombs10:t('В резерв аккаунта','Added to account reserves'),
+    refill:t('Три пополнения по 10','Three refills of 10'),
+  };
+  // донатные звания: описание даёт игра (те же бонусы, что в «Бустах»)
+  for(let k=1;k<=5;k++)info['don'+k]=(host.donInfo&&host.donInfo(k))||t('30 дней','30 days');
+  const labels={free:t('Бесплатно','Free'),paid:t('Пропуск','Pass'),coins:t('жетонов','tokens'),energy:t('энергии','energy'),bomb:t('бомбы','bombs'),frame:t('Рамка','Frame'),blast:t('Вспышка','Blast'),name:t('Золотое имя','Gold name'),medal:t('Медаль','Medal'),veteran:t('Ветеран фронта','Front veteran')};
+  const goals={take:t('Взять клетки','Capture tiles'),back:t('Вернуть свои земли','Reclaim tiles'),defend:t('Ударить в зоне своей столицы','Strike in your capital zone'),hits:t('Ударить по клеткам','Hit tiles'),assist:t('Освободить родную клетку','Liberate a home tile')};
+  const errors={login:t('Войди через Google или Discord.','Sign in with Google or Discord.'),empty:t('В резерве недостаточно предметов.','Not enough in reserve.'),limit:t('Дневной лимит исчерпан.','Daily limit reached.'),owned:t('Уже получено или есть более сильный бонус.','Already owned or covered by a better bonus.'),pending:t('Заверши или отмени прошлый заказ в разделе «Резерв».','Complete or cancel your previous order in Reserve.'),season:t('Для переноса выбери страну в активном сезоне.','Join a country in an active season to transfer items.'),expired:t('До конца пропуска осталось меньше 36 минут.','Your pass ends in under 36 minutes.'),config:t('Оплата не настроена.','Payments are not configured.'),review:t('Платёж на проверке. Повторно платить не нужно.','Payment under review. Do not pay again.'),failed:t('Нет подтверждения. Проверь заказ в разделе «Резерв».','No confirmation yet. Check Reserve for your order.')};
+  errors.tester=t('Оплата доступна только тестовому аккаунту.','Only the test account can make test payments.');
+  errors.reconcile=t('Проверь предыдущий заказ в резерве.','Check your last order in Reserve.');
+  errors.closed=t('Этот заказ уже закрыт. Проверь историю покупок.','That order is closed. Check your purchase history.');
+  const limitLabel=()=>host.state().live&&host.state().season?.shopRules!==1
+    ?t('Лимит взрывов начнёт действовать в новом сезоне','Blast limit starts next season'):capText;
+  const badge=`<svg viewBox="0 0 96 96" class="pw-crest" aria-hidden="true"><path fill="#927039" d="M22 10h52v10h9v42H73v9H63v9H53v8H43v-8H33v-9H23v-9H13V20h9z"/><path fill="#f3cf81" d="M19 11h58v8h7v36H74v10H64v9H54v7H42v-7H32v-9H22V55H12V19h7z"/><path fill="#163762" d="M24 17h48v8h6v25H68v10H58v8H38v-8H28V50H18V25h6z"/><path fill="#ffdf96" d="M43 24h10v9h9v-6h8v20H26V27h8v6h9zm-17 27h44v5H26z"/></svg>`;
+  const button=(act,txt,cls='',off=false)=>`<button type="button" class="pw-btn ${cls}" data-pw="${act}" ${off||busy?'disabled':''}>${txt}</button>`;
+  const names={offers:t('Магазин','Shop'),pass:t('Прогресс','Progress'),reserve:t('Резерв','Reserve'),report:t('Отчёт','Report')};
+  function canBuy(id){
+    if(!demo&&!(endpoint&&pay.open))return false;
+    try{S.quote(id,wallet,own(),Date.now());return true}catch{return false}
+  }
+  function buy(id,cls=''){
+    const a=perks(),owned=!!wallet.once[id]||a.ends[id];
+    let label=price(id);
+    if(owned&&/^don/.test(id)&&canBuy(id))label=t('Продлить · ','Extend · ')+price(id);
+    else if(owned)label=a.ends[id]?t('До ','Until ')+date(a.ends[id]):t('Получено','Owned');
+    else if(!canBuy(id)&&(pay.open||demo))label=t('Включено','Included');
+    return button('buy-'+id,label,cls,!canBuy(id));
+  }
+  function card(id){
+    const symbol={refill:'ration',starter:'coins'}[id]||(/^don/.test(id)?'':'bomb');
+    return `<div class="pw-item"><i>${symbol?host.icons()[symbol]||'★':(host.donStar?host.donStar(Number(id.slice(3))):'★')}</i><div><b>${product(id)}</b><small>${info[id]}</small></div>${buy(id)}</div>`;
+  }
+  function offers(a){
+    const pack=a.tier===1?'upgrade':'command';
+    return `<section class="pw-pass">
+      ${badge}<small>PIXEL WAR &nbsp; / &nbsp; ${t('28 ДНЕЙ','28 DAYS')}</small>
+      <h3>${product(a.tier===2?'command':'pass')}</h3>
+      <p>${a.tier===2?info.command:info.pass}</p>
+      <p>${t('30 уровней, золотая рамка и дополнительные награды.','30 levels, gold frame and extra rewards.')}</p>
+      ${a.tier?button('tab-pass',t('Активен до ','Active until ')+date(a.until),'gold'):buy('pass','gold')}
+    </section>
+    ${a.tier===2?'':`<section class="pw-command"><div><b>${product(pack)}</b> ${buy(pack,'ink')}</div><p>${info[pack]} ${a.tier===1?date(a.until):t('Срок 28 дней.','Valid for 28 days.')}</p></section>`}
+    <h4>${t('Снабжение','Supplies')}</h4>
+    ${['starter','bombs3','bombs10','refill'].map(card).join('')}
+    <h4>${t('Донатные звания · 30 дней','Supporter ranks · 30 days')}</h4>
+    <p class="pw-note">${t('Бонусы к энергии и бомбам не складываются со званием за игру — действует больший. Оформление складывается.','Energy and bomb bonuses don\'t stack with your earned rank — the bigger one applies. Style perks stack.')}</p>
+    ${['don1','don2','don3','don4','don5'].map(card).join('')}
+    <p class="pw-note">${t('Разовые платежи в USD без автопродления. Для бонусов одного типа действует максимум. Бомбы и энергия поступают в резерв.','One-time USD payments. No automatic renewal. Only the strongest bonus of each type applies. Bombs and energy go to Reserve.')} ${limitLabel()}.</p>`;
+  }
+  function rewardText(pair){
+    const [k,n]=pair;
+    if(k==='bomb')return n+' × '+t('бомба','bomb');
+    return (['coins','energy'].includes(k)?'+'+n+' ':'')+labels[k];
+  }
+  function progress(g,a){
+    if(!g.bag||!g.ready)return t('Загрузка…','Loading…');
+    const p=g.bag.pass,{level}=S.track(p,Date.now(),a);
+    const count=Math.max(0,level-p.free)+(a.tier?Math.max(0,level-p.paid):0);
+    const pct=level===30?100:p.xp%100;
+    return `<section class="pw-command"><div><b>${t('Уровень ','Level ')}${level} / 30</b><span>${date(p.end)}</span></div>
+      <div class="pw-bar"><i style="width:${pct}%"></i></div>
+      <p>${level===30?t('Все уровни открыты','All levels unlocked'):pct+' / 100 XP · '+t('до следующего уровня','next level')}</p>
+      ${button('claim',count?t('Забрать награды','Collect rewards')+' · '+count:t('Награды получены','Rewards claimed'),'wide ink',!count)}
+      ${!a.tier?`<p>${t('При покупке получишь награды за все пройденные уровни.','Activate a pass to collect all previously earned levels.')}</p>`:''}</section>
+      <h4>${t('Задания дня','Daily missions')} · +35 XP</h4>
+      ${Object.entries(S.goals).map(([k,n])=>`<div class="pw-line"><span>${goals[k]}</span><b>${(p.daily[k]||0)===n?'✓':(p.daily[k]||0)+' / '+n}</b></div>`).join('')}
+      <p class="pw-note">${t('За удар по клетке +2 XP, за захват +3, до 10 за ход. Сброс заданий в 00:00 UTC. Энергия выдаётся сухпайками по 10, остаток сохраняется.','Earn 2 XP per tile hit and 3 per capture, up to 10 per move. Missions reset at 00:00 UTC. Energy becomes 10-unit rations. Remaining units carry over.')}</p>
+      <div class="pw-track"><b>№</b><b>${labels.free}</b><b>${labels.paid}</b>
+      ${Array.from({length:30},(_,i)=>`<b class="${i<level?'done':''}">${i+1}</b>`+['free','paid'].map(k=>`<span class="${i<p[k]?'done':''}">${i<p[k]?'✓ ':''}${rewardText(S.reward(i+1,k==='paid'))}</span>`).join('')).join('')}</div>`;
+  }
+  function inventory(g,a){
+    const today=wallet.redeemed.day===S.iso(Date.now())?wallet.redeemed:{};
+    const spent=g.player?.storeDay===S.iso(Date.now())?g.player.storeCount:0;
+    return `<section class="pw-command"><b>${t('Резерв аккаунта','Account reserve')}</b>
+      <p>${t('Запас переносится между сезонами. После передачи на карту доступен до конца сезона. Сначала тратится обычный запас.','Reserves carry over. Supplies transferred to the map last until season end. Normal supplies are spent first.')}</p>
+      ${['bombs','energy'].map(k=>`<div class="pw-item"><div><b>${k==='energy'?t('Энергия','Energy'):t('Бомбы','Bombs')} × ${wallet[k]}</b><small>${t('На карте','On map')} +${g.inventory[k]} · ${t('сегодня','today')} ${today[k]||0}/3</small></div>
+      ${button('use-'+k,t('В бой +','Deploy +')+(k==='bombs'?1:Math.min(10,wallet[k]||10)),'ink',!g.active||!wallet[k]||today[k]>=3)}</div>`).join('')}
+      <p>${limitLabel()}${g.live&&g.season?.shopRules!==1?'':' · '+spent+'/'+S.LIMIT}</p></section>
+      ${g.st?`<div class="pw-line">${t('Запас энергии','Energy cap')} <b>${g.max()}</b></div><div class="pw-line">${t('Время заряда','Recharge time')} <b>${(g.interval()/1000).toFixed(1)} ${t('с','s')}</b></div>`:''}
+      ${Object.entries(a.ends).map(([id,end])=>`<div class="pw-line">${product(id)} <b>${date(end)}</b></div>`).join('')}
+      ${wallet.pending?button('verify',t('Проверить заказ','Check order'),'ink')+button('cancel',t('Отменить неоплаченный заказ','Cancel unpaid order')):''}
+      <h4>${t('Последние покупки','Recent purchases')}</h4>
+      ${wallet.history.map(o=>`<div class="pw-line"><span>${date(o.t)} · ${product(o.id)}</span><b>${demo?'DEMO · ':''}$${(o.price/100).toFixed(2)}</b></div>`).join('')||t('Покупок пока нет.','No purchases yet.')}`;
+  }
+  function report(g,a){
+    const p=g.bag?.pass||{}, stats=g.st?.stats||{};
+    const medals=[p.medal&&t('Медаль сезона','Season medal'),p.veteran&&labels.veteran,p.defender&&t('Защитник столицы','Capital defender'),p.counter&&t('Мастер контратаки','Counterattack master'),p.last&&t('Последний рубеж','Last stand'),p.expert&&t('Легенда сезона','Season legend'),p.europe&&t('Завоеватель Европы','Conqueror of Europe')].filter(Boolean);
+    return `<section class="pw-pass"><small>PIXEL WAR &nbsp; / &nbsp; ${t('СЕЗОН','SEASON')} ${g.season?.n||1}</small>
+      <h3>${esc(g.country?.n||t('Наблюдатель','Spectator'))}</h3>
+      <p>${a.tier===2?'♛ '+product('command'):a.tier?product('pass'):t('Боевой отчёт','Battle report')}</p>
+      ${['captured','retaken','hits','bombs'].map((k,i)=>`<div class="pw-line"><span>${[t('Захвачено','Captured'),t('Возвращено','Reclaimed'),t('Ударов','Hits'),t('Взрывов','Blasts')][i]}</span><b>${stats[k]||0}</b></div>`).join('')}</section>
+      ${a.tier?`<div class="pw-line">${t('Точность захвата','Capture rate')}<b>${Math.round(100*(stats.painted||0)/Math.max(1,stats.hits||0))}%</b></div>
+      <div class="pw-line">${t('Рекорд за сутки','Daily record')}<b>${g.bag?.tot?.best||0}</b></div>`:''}
+      <h4>${t('Личные знаки','Your badges')}</h4>
+      <p>${medals.length?medals.map(m=>'✦ '+m).join(' · '):t('Защити зону столицы, чтобы получить первый знак.','Defend your capital zone to earn a badge.')}</p>
+      ${a.tier===2?`<canvas class="pw-map" width="640" height="360" hidden></canvas>
+      ${button('replay',t('Мои захваты · таймлапс','My captures · replay'),'wide',!p.cells?.length||p.mapStart!==g.season?.start)}
+      ${button('export',t('Скачать отчёт PNG','Save report PNG'),'wide ink')}`:button('tab-offers',t('Личный таймлапс с набором командующего','Get Commander for personal replay'),'wide')}
+      ${a.tier===2||a.don>=5?`<h4>${t('Личный флаг','Personal flag')}</h4><div class="pw-flags">${['navy','amber','green'].map((k,i)=>button('flag-'+k,(p.flag||'navy')===k?'✓':'⚑',k)).join('')}</div>`:''}`;
+  }
+  function view(){
+    const a=perks(),g=host.state();
+    if(!walletOn&&lastDb&&lastU&&endpoint&&window.PIXWAR_AUTH?.member?.())subscribeWallet();
+    const disclaimer=demo?t('Демо · деньги не списываются','Demo · no real charges'):!pay.open?t('Оплата скоро откроется','Payments open soon'):pay.live?t('Stripe Checkout · цены в USD','Stripe Checkout · prices in USD'):t('Тестовый Stripe · без списаний','Stripe test · no real charges');
+    return `<div class="pw-wrap">
+    <div class="pw-tabs">${Object.entries(names).map(([k,label])=>button('tab-'+k,label,tab===k?'chosen':'')).join('')}</div>
+    <div class="pw-status" role="status">${esc(busy?t('Подожди…','Please wait…'):notice||disclaimer)}</div>
+    ${tab==='offers'?offers(a):tab==='reserve'?inventory(g,a):tab==='pass'?progress(g,a):report(g,a)}
+    ${notice?`<small>${disclaimer}</small>`:''}</div>`;
+  }
+  function collect(){
+    const g=host.state(); if(!g.ready||!g.bag)return;
+    const p=g.bag.pass;
+    const rewards=S.claim(p,Date.now(),perks());
+    for(const [k,n] of rewards){
+      if(k==='coins')g.bag.coins+=n;
+      else if(k==='bomb')g.bag.it.bomb+=n;
+      else if(k==='energy'){
+        p.spare=(p.spare||0)+n;
+        g.bag.it.ration+=Math.floor(p.spare/10);p.spare%=10;
+      }else p[k]=true;
+    }
+    host.save();notice=t('Награды получены · ','Rewards collected · ')+rewards.length;
+  }
+  function name(u,label){
+    const a=S.perks(book(u),Date.now());
+    const ownPass=u&&u===host.state().uid?host.state().bag?.pass:null;
+    if(!a.tier&&!ownPass?.name)return '';
+    const icon=a.tier===2?'♛':ownPass?.veteran?'✦':'★';
+    return `<span class="pw-honor" title="${(ownPass?.veteran?labels.veteran+' · ':'')+product(a.tier===2?'command':'pass')}">${icon} ${label}</span>`;
+  }
+  function move(stats,res,op){
+    const g=host.state(),p=g.bag.pass,a=perks();
+    S.advance(p,stats,Date.now(),a);
+    if(stats.defend)p.defender=true;
+    if(p.daily.back>=5)p.counter=true;
+    if(g.territory<=10&&stats.take)p.last=true;
+    if(g.st.stats.painted>=1000)p.expert=true;
+    if(p.mapStart!==g.season.start){p.cells=[];p.mapStart=g.season.start;p.euro=0}
+    for(const i of res.taken){
+      const lat=Math.floor(i/g.cols),lon=i%g.cols;
+      if(lon>=590&&lon<=765&&lat>=70&&lat<=244&&g.isCapital(i))p.euro=(p.euro||0)+1;
+      p.cells.push(i);
+    }
+    if(p.euro>=3)p.europe=true;
+    if(p.cells.length>3000)p.cells.splice(0,p.cells.length-3000);
+    if((a.tier||p.blast)&&!matchMedia('(prefers-reduced-motion: reduce)').matches){
+      const [x,y]=host.point(res.list[0]);
+      const el=document.createElement('span');
+      el.className='pw-flash'+(op==='area'?' blast':'')+(a.tier===2?' royal':'');
+      el.style.left=x+'px';el.style.top=y+'px';
+      document.body.appendChild(el);setTimeout(()=>el.remove(),850);
+    }
+  }
+  function replay(){
+    const cv=document.querySelector('.pw-map'),g=host.state(),p=g.bag.pass;
+    if(!cv||!p.cells?.length||p.mapStart!==g.season.start)return;
+    const ctx=cv.getContext('2d'),cells=p.cells.slice(),n=g.cols;
+    const xs=cells.map(i=>i%n),ys=cells.map(i=>Math.floor(i/n)),x0=Math.min(...xs),y0=Math.min(...ys);
+    const x1=Math.max(...xs),y1=Math.max(...ys);
+    const step=Math.min(22,590/(x1-x0+4),308/(y1-y0+4)),w=cv.width,h=cv.height;
+    const ox=w/2-(x0+x1+1)*step/2,oy=h/2-(y0+y1+1)*step/2;
+    cv.hidden=false;
+    ctx.fillStyle='#bad8e5';ctx.fillRect(0,0,w,h);
+    for(let y=Math.max(0,Math.floor(-oy/step));y<Math.min(g.rows,(h-oy)/step);y++){
+      for(let x=Math.max(0,Math.floor(-ox/step));x<Math.min(n,(w-ox)/step);x++){
+        const id=g.orig[y*n+x];if(!id||id===255)continue;
+        ctx.fillStyle=['#e6e5d6','#dee6dc','#ebe0d0'][id%3];
+        ctx.fillRect(ox+x*step,oy+y*step,Math.max(1,step-.4),Math.max(1,step-.4));
+      }
+    }
+    const start=performance.now(),run=++playing;let index=0;
+    function frame(ms){
+      if(run!==playing||!cv.isConnected)return;
+      const count=Math.ceil(Math.min(1,(ms-start)/4200)*cells.length);
+      while(index<count){const i=cells[index++];ctx.fillStyle='#1956a2';ctx.fillRect(ox+i%n*step,oy+Math.floor(i/n)*step,Math.max(2,step-.4),Math.max(2,step-.4))}
+      ctx.fillStyle='#182a42';ctx.fillRect(10,10,166,35);ctx.fillStyle='#fff';ctx.font='bold 18px sans-serif';ctx.fillText(index+' / '+cells.length,24,34);
+      if(index<cells.length)requestAnimationFrame(frame);
+    }
+    requestAnimationFrame(frame);
+  }
+  function download(){
+    const g=host.state(),cv=document.createElement('canvas'),ctx=cv.getContext('2d'),p=g.bag.pass;
+    cv.width=1080;cv.height=1350;
+    ctx.fillStyle='#f6f5ee';ctx.fillRect(0,0,1080,1350);
+    ctx.fillStyle='#153865';ctx.fillRect(0,0,1080,510);
+    ctx.fillStyle='#ffd885';ctx.font='bold 40px sans-serif';ctx.fillText('PIXEL WAR    /    '+t('СЕЗОН ','SEASON ')+g.season.n,72,102);
+    ctx.fillStyle='#fff';ctx.font='bold 86px sans-serif';ctx.fillText(g.country.n,70,260,935);
+    ctx.font='bold 52px sans-serif';ctx.fillText('♛ '+(window.PIXWAR_AUTH?.name?.()||t('Командующий','Commander')),72,370,940);
+    ctx.fillStyle={navy:'#5d9ade',green:'#50b997',amber:'#eeb451'}[p.flag||'navy'];ctx.fillRect(72,431,936,16);
+    ctx.fillStyle='#153865';ctx.font='bold 52px sans-serif';
+    for(const [i,k] of ['captured','retaken','hits','bombs'].entries()){
+      const y=658+i*144;ctx.textAlign='left';ctx.fillText([t('Захвачено','Captured'),t('Возвращено','Reclaimed'),t('Ударов','Hits'),t('Бомб','Bombs')][i],72,y);
+      ctx.textAlign='right';ctx.fillText(g.st.stats[k]||0,1008,y);ctx.fillRect(72,y+34,936,2);
+    }
+    ctx.font='bold 34px monospace';ctx.fillText(S.iso(Date.now()),1008,1270);
+    const a=document.createElement('a');a.download='Pixel-War-'+g.season.n+'.png';a.href=cv.toDataURL();a.click();
+  }
+  // один и тот же запрос после обрыва связи отправляется с тем же номером — сервер не выполнит его дважды
+  function retryId(k){try{const m=JSON.parse(sessionStorage.getItem('pw-retry')||'{}');if(!m[k]){m[k]=crypto.randomUUID();sessionStorage.setItem('pw-retry',JSON.stringify(m))}return m[k]}catch{return crypto.randomUUID()}}
+  function dropRetry(k){try{const m=JSON.parse(sessionStorage.getItem('pw-retry')||'{}');delete m[k];sessionStorage.setItem('pw-retry',JSON.stringify(m))}catch{}}
+  async function request(route,body){
+    if(!endpoint||new URL(endpoint).protocol!=='https:')throw Error('config');
+    if(!window.PIXWAR_AUTH?.member()){window.PIXWAR_AUTH?.gate({reason:'pay'});throw Error('login')}
+    const token=await window.PIXWAR_AUTH.checkoutToken();
+    const res=await fetch(endpoint+'/'+route,{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(body),redirect:'error',signal:AbortSignal.timeout(25000)});
+    const result=await res.json();
+    if(!res.ok)throw Error(result.error||'failed');
+    return result;
+  }
+  async function verify(order,cancel){
+    if(!order)return;
+    const result=await request('verify',{order,cancel});
+    tab='reserve';
+    notice=({paid:t('Заказ оплачен. Начисление подтверждено.','Payment confirmed. Items credited.'),pending:t('Ожидаем подтверждения Stripe.','Awaiting Stripe confirmation.'),expired:t('Заказ отменён или истёк.','Order cancelled or expired.'),review:errors.review})[result.status]||errors.failed;
+  }
+  function updateDemo(change){
+    const w=structuredClone(wallet),b=structuredClone(book('local')||S.empty('local'));
+    change(w,b);
+    localStorage.setItem(demoKey,JSON.stringify({wallet:w,book:b}));
+    wallet=w;books.set('local',b);host.changed();
+  }
+  async function action(act){
+    const [verb,k]=act.split('-'),g=host.state();
+    if(verb==='tab'){tab=k;const body=document.querySelector('#sbody');if(body)body.scrollTop=0;return}
+    if(act==='claim')return collect();
+    if(verb==='flag'&&g.bag?.pass&&(perks().tier===2||perks().don>=5)&&['navy','amber','green'].includes(k)){g.bag.pass.flag=k;host.save();return}
+    if(verb==='buy'){
+      if(!canBuy(k))return;
+      if(demo){
+        updateDemo((w,b)=>{const now=Date.now();S.grant(w,b,S.quote(k,w,b,now),now)});
+        notice=t('Демо · получено · ','Demo · received · ')+product(k);
+        if(['starter','bombs3','bombs10','refill'].includes(k))tab='reserve';
+        return;
+      }
+      if(!g.live||!window.PIXWAR_AUTH?.member()){window.PIXWAR_AUTH?.gate({reason:'pay'});throw Error('login')}
+      if(!readyForPayments)throw Error('config');
+      if(wallet.pending){
+        const status=await request('verify',{order:wallet.pending,cancel:false});
+        if(status.status==='paid'||status.status==='review'){
+          tab='reserve';
+          notice=status.status==='paid'?t('Предыдущий заказ оплачен.','Previous order paid.'):errors.review;
+          return;
+        }
+      }
+      const result=await request('checkout',{id:k,nonce:retryId('buy-'+k),live:pay.live});
+      dropRetry('buy-'+k);
+      if(new URL(result.url).origin!=='https://checkout.stripe.com')throw Error('failed');
+      location.assign(result.url);return;
+    }
+    if(verb==='use'){
+      if(!g.active)throw Error('season');
+      if(demo)updateDemo((w,b)=>S.redeem(w,b,k,g.season,Date.now()));
+      else {await request('use',{kind:k,start:g.season.start,nonce:retryId('use-'+k+'-'+g.season.start)});dropRetry('use-'+k+'-'+g.season.start)}
+      notice=t('Запас передан в сезон.','Reserve deployed to this season.');
+    }
+    if(act==='cancel'||act==='verify')await verify(wallet.pending,act==='cancel');
+    if(act==='export'&&perks().tier===2)download();
+  }
+  async function perform(task){
+    if(busy)return;
+    busy=true;notice='';rerender();
+    try{await task()}catch(e){notice=errors[e.message]||errors.failed}
+    finally{busy=false;rerender()}
+  }
+  document.addEventListener('click',e=>{
+    const btn=e.target.closest('[data-pw]');
+    if(!btn||btn.disabled||busy)return;
+    e.preventDefault();
+    if(btn.dataset.pw==='replay'){replay();return}
+    perform(()=>action(btn.dataset.pw));
+  });
+  function watch(db,u){
+    for(const off of unsubs)try{off()}catch{}
+    unsubs=[];
+    if(demo||!db){markReady();return}
+    const timer=setTimeout(markReady,8000);
+    try{unsubs.push(db.collection('shopEffectsV1').onSnapshot(snapshot=>{
+      let from=Infinity;
+      for(const row of snapshot.docChanges()){
+        if(row.type==='removed'){if(books.has(row.doc.id)){from=Math.min(from,earliest(books.get(row.doc.id),null));books.delete(row.doc.id)}continue}
+        const d=row.doc.data();
+        if(d?.u!==row.doc.id||!Array.isArray(d.periods)||!Array.isArray(d.drops))continue;
+        const old=books.get(d.u);
+        if(JSON.stringify(old)!==JSON.stringify(d)){from=Math.min(from,earliest(old,d));books.set(d.u,d)}
+      }
+      const first=!effectsReady;clearTimeout(timer);markReady();
+      if(!first&&from<Infinity)host.changed(from);else if(first&&books.size)host.changed(-Infinity);
+    },()=>{clearTimeout(timer);markReady()}))}catch{clearTimeout(timer);markReady()}
+    lastDb=db;lastU=u;walletOn=false;probe(u);
+    if(!u||!endpoint||!window.PIXWAR_AUTH?.member?.())return;
+    subscribeWallet();
+  }
+  function subscribeWallet(){
+    walletOn=true;
+    try{unsubs.push(lastDb.doc('shopWalletV1/'+lastU).onSnapshot(doc=>{
+      wallet=doc.exists?doc.data():S.initial();readyForPayments=true;rerender();
+    },()=>{readyForPayments=false;rerender()}))}catch{}
+  }
+  const whenReady=fn=>{if(effectsReady)fn();else waiters.push(fn)};
+  // для проверок: подложить книгу эффектов игрока
+  function inject(u,b){const old=books.get(u);if(b)books.set(u,b);else books.delete(u);host.changed(earliest(old,b))}
+  function start(){
+    if(!endpoint||demo||!params.has('order')||!['success','cancel'].includes(params.get('shop')))return;
+    const next=new URL(location.href);
+    next.searchParams.delete('order');next.searchParams.delete('shop');
+    history.replaceState(null,'',next.href);
+    window.PIXWAR_AUTH?.ready.then(()=>{tab='reserve';host.open();perform(()=>verify(params.get('order'),params.get('shop')==='cancel'))});
+  }
+  function link(){
+    return `<button type="button" class="btn" data-open="sup">${t('Пропуск и снабжение','Pass and supplies')}<small>${t('Прогресс, резерв и боевой отчёт','Progress, reserve and battle report')}</small></button>`;
+  }
+  return {watch,start,book,view,link,move,name,whenReady,ready:()=>effectsReady,inject,limitText:capText};
+};
