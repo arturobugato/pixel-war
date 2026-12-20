@@ -6,7 +6,7 @@
 ## Тестовые платежи (деньги не списываются)
 1. Stripe: зарегистрироваться, оставить режим **Test**, взять `sk_test_…`.
 2. Cloudflare: `npx wrangler deploy` в этой папке; ввести секреты `STRIPE_SECRET_KEY`, `SA_JSON`.
-3. Stripe → Developers → Webhooks → адрес `https://pixel-war-shop.<аккаунт>.workers.dev/webhook`, события:
+3. Stripe → Developers → Webhooks → адрес `https://pixel-war-auth.arturhamina.workers.dev/webhook`, события:
    `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `checkout.session.async_payment_failed`,
    `checkout.session.expired`, `charge.refunded`, `charge.dispute.created`. Секрет `whsec_…` → `STRIPE_WEBHOOK_SECRET`.
 4. В `wrangler.toml` вписать `TEST_UID` (свой uid) и задеплоить снова.
@@ -16,7 +16,7 @@
 
 ## Настоящие платежи
 Stripe: активировать аккаунт (данные, банк, налоги/VAT для Финляндии), политика возвратов и условия на сайте.
-Затем `sk_live_…`, новый live‑webhook с новым `whsec_…`, `PAYMENTS_MODE = "live"`, в `config.js` — `live: true`.
+Затем `sk_live_…`, новый live‑webhook с новым `whsec_…`, `PAYMENTS_MODE = "live"`.
 
 ## Проверки
 `node --test ../tests/payments.test.cjs` и `node --test ../tests/worker.test.mjs` (нужна сборка `build/shop-worker.mjs`).
