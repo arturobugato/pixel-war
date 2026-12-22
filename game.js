@@ -3520,13 +3520,13 @@
   function ac0() { try { AC = AC || new (window.AudioContext || window.webkitAudioContext)(); if (AC.state !== 'running') AC.resume(); return AC; } catch (e) { return null; } }
   function ac() { return sndOn ? ac0() : null; }
 
-  // ---------- фоновая музыка: семь треков вперемешку, на штурме — военные ----------
-  const MUS_N = 7, MUS_WAR = [2, 3, 4], MUS_VOL = 0.19;
+  // ---------- фоновая музыка: шесть треков вперемешку, на штурме — военные ----------
+  const MUS_ALL = [1, 2, 3, 4, 6, 7], MUS_N = MUS_ALL.length, MUS_WAR = [2, 3, 4], MUS_VOL = 0.19;
   let musOn = true; try { musOn = localStorage.getItem('pixwar-music') !== '0'; } catch (e) { /* */ }
   let mus = null, musG = null, musBag = [], musCur = 0, musBad = 0, touched = false;
   function musPick() {
     if (typeof stormOn === 'function' && LIVE && season && (stormOn(Date.now()) || warOn())) { const l = MUS_WAR.filter(x => x !== musCur); return l[(Math.random() * l.length) | 0]; }
-    if (!musBag.length) { musBag = Array.from({ length: MUS_N }, (_, i) => i + 1); for (let i = MUS_N - 1; i > 0; i--) { const j = (Math.random() * (i + 1)) | 0; [musBag[i], musBag[j]] = [musBag[j], musBag[i]]; } if (musBag[MUS_N - 1] === musCur) musBag.unshift(musBag.pop()); }
+    if (!musBag.length) { musBag = MUS_ALL.slice(); for (let i = MUS_N - 1; i > 0; i--) { const j = (Math.random() * (i + 1)) | 0; [musBag[i], musBag[j]] = [musBag[j], musBag[i]]; } if (musBag[MUS_N - 1] === musCur) musBag.unshift(musBag.pop()); }
     return musBag.pop();
   }
   function musVol(v, sec) { if (!musG) return; const t = AC.currentTime, g = musG.gain; g.cancelScheduledValues(t); g.setValueAtTime(Math.max(0.0001, g.value), t); g.linearRampToValueAtTime(v, t + sec); }
