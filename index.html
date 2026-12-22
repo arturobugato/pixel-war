@@ -111,6 +111,7 @@ td.ff img,td.ff .chip{outline:2px solid #C9971E;outline-offset:1px}
 #zfocus[aria-pressed=true],#zmark[aria-pressed=true]{color:var(--gold);border-color:var(--gold)}
 #more,#marks{position:absolute;right:64px;display:flex;flex-direction:column;min-width:210px;max-height:calc(100vh - 40px);overflow-y:auto;background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:6px;box-shadow:0 10px 30px rgba(29,34,36,.18)}
 #more{top:0}#marks{bottom:0}
+#stage .ctl:has(#more:not([hidden])),#stage .ctl:has(#marks:not([hidden])){z-index:12}
 #more button,#marks button{width:100%;min-height:40px;border:0;background:none;border-radius:8px;text-align:left;font-size:14px;font-weight:600;padding:6px 10px;display:flex;justify-content:space-between;align-items:center;gap:10px;color:var(--ink)}
 #more button:hover,#marks button:hover{background:rgba(36,87,166,.1);color:var(--gold)}
 #more button span{color:var(--muted);font-weight:500;font-size:13px}
@@ -135,6 +136,7 @@ td.ff img,td.ff .chip{outline:2px solid #C9971E;outline-offset:1px}
     <button type="button" role="menuitem" data-open="legend">Условные знаки</button>
     <button type="button" role="menuitem" data-open="rules">Как играть</button>
     <button type="button" role="menuitem" id="emode">Вид энергии <span id="emoden">сегменты</span></button>
+    <button type="button" role="menuitemcheckbox" id="sndm" aria-checked="true">Звук</button>
     <div class="mh">Части света</div>
     <div class="touchzoom"><button data-act="plus" aria-label="Приблизить">＋ Масштаб</button><button data-act="minus" aria-label="Отдалить">− Масштаб</button></div><div id="parts"></div>
   </div>
@@ -987,13 +989,14 @@ img.flag{display:inline-block;vertical-align:-1px;margin-right:5px;border-radius
 </style>
 <script src="config.js?v=0a202165"></script>
 <script src="fb.js?v=4f364539"></script>
-<script src="en.js?v=06f972b7"></script>
+<script src="en.js?v=025d9d7a"></script>
 <script src="news.js?v=fedb48b4"></script>
 <script src="qr.js?v=d894840b"></script>
 <script src="payments/catalog.js?v=972ee272"></script>
 <script src="store.js?v=e3ada4cc"></script>
 <script src="quiz.js?v=47ebf696"></script>
-<script src="game.js?v=d6e6870c"></script>
+<script src="pen.js?v=b648e7cd"></script>
+<script src="game.js?v=917153b9"></script>
 <script defer src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{"token": "6522be9a87e2496f9dbbe8e3305462b7"}'></script>
 </body>
 </html>

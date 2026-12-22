@@ -3472,6 +3472,20 @@
     const v = a.createGain(); v.gain.setValueAtTime(0.0001, t); v.gain.exponentialRampToValueAtTime(o.g || 0.2, t + (o.att || 0.01)); v.gain.exponentialRampToValueAtTime(0.0001, t + d);
     src.connect(lp).connect(hp).connect(v).connect(a.destination); src.start(t); src.stop(t + d + 0.05);
   }
+  // закраска клетки: настоящий штрих маркера, каждый раз другой; серия подряд чуть быстрее, по крепкой клетке — короткое тихое касание
+  let PEN = null, penLast = -1, penRun = 0, penT = 0;
+  function penSound(soft) {
+    const a = ac(), src = window.PIXWAR_PEN; if (!a || !src) return;
+    try {
+      if (!PEN) PEN = src.map(b => { const r = atob(b), n = r.length >> 1, buf = a.createBuffer(1, n, 22050), x = buf.getChannelData(0); for (let i = 0; i < n; i++) { let v = r.charCodeAt(2 * i) | r.charCodeAt(2 * i + 1) << 8; if (v > 32767) v -= 65536; x[i] = v / 32768; } return buf; });
+      let k; do k = (Math.random() * PEN.length) | 0; while (PEN.length > 1 && k === penLast); penLast = k;
+      const now = performance.now(); penRun = now - penT < 900 ? Math.min(8, penRun + 1) : 0; penT = now;
+      const s = a.createBufferSource(), g = a.createGain(), t = a.currentTime; s.buffer = PEN[k];
+      s.playbackRate.value = (soft ? 0.85 : 1 + penRun * 0.025) * (0.96 + Math.random() * 0.08); g.gain.setValueAtTime(soft ? 0.45 : 0.8, t);
+      if (soft) { g.gain.setValueAtTime(0.45, t + 0.045); g.gain.linearRampToValueAtTime(0.0001, t + 0.09); }
+      s.connect(g).connect(a.destination); s.start(t); if (soft) s.stop(t + 0.1);
+    } catch (e) { /* звук не должен мешать ходу */ }
+  }
   // звуки «посылки из штаба»: дерево, сургуч, бумага, штамп и короткий горн
   const SFX = {
     drop() { noise(0.25, { g: 0.06, lp: 2500, f2: 500, att: 0.2 }); tone(120, 0.32, { f2: 48, g: 0.6, at: 0.3 }); noise(0.16, { g: 0.32, lp: 900, hp: 120, at: 0.3 }); noise(0.05, { g: 0.12, lp: 2200, hp: 700, at: 0.42 }); noise(0.05, { g: 0.08, lp: 2200, hp: 700, at: 0.5 }); },
@@ -3584,10 +3598,14 @@
     SFX.fanfare(); crLater(() => SFX.stamp(), 700); sparks(el.querySelector('.sparks'), 20);
     setTimeout(() => { const b = sum.querySelector('.btn'); if (b) b.focus({ preventScroll: true }); }, 60);
   }
+  function sndLabel() { const b = $('#sndm'); if (b) { b.setAttribute('aria-checked', String(sndOn)); b.innerHTML = T('Звук') + ' <span>' + (sndOn ? T('включён') : T('выключен')) + '</span>'; } }
+  $('#sndm').onclick = () => { crSound(); penSound(false); };
+  sndLabel();
   function crSound() {
     sndOn = !sndOn; try { localStorage.setItem('pixwar-sound', sndOn ? '1' : '0'); } catch (e) { /* */ }
+    sndLabel();
     const b = $('#chestov .crsnd'); if (b) { b.innerHTML = sndOn ? SND_ON : SND_OFF; b.setAttribute('aria-pressed', String(sndOn)); b.setAttribute('aria-label', sndOn ? T('Выключить звук') : T('Включить звук')); }
-    if (sndOn) SFX.tick(1);
+    if (sndOn && b) SFX.tick(1);
   }
   // ---------- предметы ----------
   function useItem(k) {
@@ -4316,6 +4334,7 @@
     }
   }
   function battleResult(res,j,area){
+    penSound(!res.taken.length);
     if(area)toast(T('Взято: ')+res.taken.length+T(' · повреждено: ')+res.hits.length);
     else if(res.hits.length)toast(T('Осталось ударов: ')+(hpOf(j)-dmgOf(j))+T(' · восстановление через 60 с'));
     else if(!res.pocket.length)toast(T('Клетка перешла к тебе'));
@@ -4820,7 +4839,7 @@
     if (!LIVE) return;
     // до сезона: запись за страну считается как «выбрал страну»
     if (!season) { track('open'); try { const f = (new URLSearchParams(location.search).get('from') || '').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 12); if (f) track('src_' + f); } catch (e) { /* */ } const A = window.PIXWAR_AUTH; if (A && A.member && A.member()) track('login'); try { if (signOpen() && mySign()) track('pick'); } catch (e) { /* */ } return; }
-    if (!goDone && !liveLoading) { goDone = true; try { const g = Number(new URLSearchParams(location.search).get('go')); if (Number.isInteger(g) && g >= 0 && g < own.length) setTimeout(() => gotoCell(g), 600); } catch (e) { /* */ } }
+    if (!goDone && !liveLoading) { goDone = true; try { const gs = new URLSearchParams(location.search).get('go'), g = gs === null || gs === '' ? -1 : Number(gs); if (Number.isInteger(g) && g >= 0 && g < own.length) setTimeout(() => gotoCell(g), 600); } catch (e) { /* */ } }
     track('open');
     try { const f = (new URLSearchParams(location.search).get('from') || '').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 12); if (f) track('src_' + f); } catch (e) { /* */ }
     const A = window.PIXWAR_AUTH; if (A && A.member && A.member()) track('login');
@@ -5551,7 +5570,7 @@
     late: (u, cid, dt) => { const c = C.findIndex(x => x && x.id === cid), p = players.get(safeId(u)); if (!p) return 'no player'; let j = -1; for (const i of cellsOf[c]) { for (const m of nbs(i)) if (land(own[m]) && own[m] !== c && !canPaint(c, m)) { j = m; break; } if (j >= 0) break; } const t = timeNow() - dt; const e = { op: 'hit', c, i: j, owner: own[j], sig: '', t, pid: safeId(u), u, id: 'late' + rnd(8) }; addEvent(e); const t0 = performance.now(); applyStream(); return { ms: Math.round(performance.now() - t0), res: typeof results.get(e.id) === 'string' ? results.get(e.id) : 'ok' }; },
     fullReplay: () => { const t0 = performance.now(); dirtyHistory = true; applyStream(); return Math.round(performance.now() - t0); },
     seqN: () => seq.length,
-    quiz: quiz._t, bagRaw: () => B,
+    pen: penSound, quiz: quiz._t, bagRaw: () => B,
     shopInject: (u, b) => store.inject(u, b), shopReady: () => store.ready(), season0: () => season && season.start,
     bombsOf: u => { const p = players.get(safeId(u)); const t = season.start + timeNow(); return p ? [p.bombs, capacity(p, t), interval(p, t)] : null; },
     supWrite: (id, d) => db.collection('supportersV2').doc(id).set(d), donAt: (u, t) => donAt(u, t || Date.now()), capOf: u => { const p = players.get(safeId(u)); return p ? [capacity(p, Date.now()), Math.round(interval(p, Date.now())), p.rank, p.bombs] : null; }, openPanel: k => openPanel(k),
