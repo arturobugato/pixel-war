@@ -37,15 +37,23 @@ export function makeHandler(deps = {}) {
     const sk = (env.STRIPE_SECRET_KEY || '').trim();
     const ready = ['live', 'test'].includes(mode) && sk.startsWith(live ? 'sk_live_' : 'sk_test_') && !!env.SA_JSON;
     const testers = String(env.TEST_UID || '').split(',').map(s => s.trim()).filter(Boolean);
+    const mkdb = () => deps.db || createFirestore(env.SA_JSON, { fetch: fetcher });
+    // Настоящие продажи открыты только в сезоне с лимитом взрывов (shopRules). Проверяющий может купить раньше.
+    const saleOpen = async uid => {
+      if (testers.includes(uid)) return true;
+      if (!live) return false;
+      const s = (await mkdb().doc('game/pixelV2').get()).data();
+      return !!s && s.shopRules === 1;
+    };
     // сайт спрашивает, включена ли оплата: кнопки «Купить» оживают сами, как только ключи Stripe введены
     if (url.pathname === '/status' && req.method === 'GET') {
       const u = url.searchParams.get('u') || '';
-      return json({ ready: ready && !!env.STRIPE_WEBHOOK_SECRET, live, open: ready && !!env.STRIPE_WEBHOOK_SECRET && (live || testers.includes(u)) }, 200, cors);
+      return json({ ready: ready && !!env.STRIPE_WEBHOOK_SECRET, live, open: ready && !!env.STRIPE_WEBHOOK_SECRET && await saleOpen(u).catch(() => false) }, 200, cors);
     }
     if (req.method !== 'POST') return new Response(null, { status: 405 });
     if (!ready) return json({ error: 'config' }, 503, cors);
     const stripe = deps.stripe || createStripe(sk, { fetch: fetcher });
-    const db = deps.db || createFirestore(env.SA_JSON, { fetch: fetcher });
+    const db = mkdb();
     const api = createService(db, stripe, env.SITE, live, deps.clock);
 
     if (url.pathname === '/webhook') {
@@ -79,6 +87,7 @@ export function makeHandler(deps = {}) {
     try {
       if (url.pathname === '/checkout') {
         if (body.live !== live) return json({ error: 'config' }, 409, cors);
+        if (!await saleOpen(user.uid)) return json({ error: 'config' }, 409, cors);
         return json(await api.checkout(user.uid, body.id, body.nonce), 200, cors);
       }
       if (url.pathname === '/verify') return json(await api.verify(user.uid, body.order, body.cancel === true), 200, cors);
