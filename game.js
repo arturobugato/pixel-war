@@ -1565,7 +1565,7 @@
       const by = {}; for (const [, v] of lostRecent) by[v] = (by[v] || 0) + 1;
       const top = Object.keys(by).sort((a, b) => by[b] - by[a])[0];
       msg = T('Атака! ') + C[top].n + ': −' + by[top] + ' ' + plural(by[top], T('клетка'), T('клетки'), T('клеток')) + T(' за 30 с — отбивай!');
-    } else if (wLast && now - wLast.at < 120000) {
+    } else if (wLast && now - wLast.at < 10000) {
       msg = WICON[wLast.e.k] + ' ' + wText(wLast.e);
     } else if (snaps.length > 6) {
       const a = snaps[snaps.length - 7].cnt, b = snaps[snaps.length - 1].cnt; let best = 0, bd = 0;
@@ -4170,7 +4170,7 @@
       if (panel === 'tools') renderPanel();
     } catch (e) { toast(T('Не получилось объявить сбор'), true); }
   }
-  let wLast = null;
+  let wLast = null, wLastT = 0;
   // кто взял страну: держит больше всех её родной земли (при капитуляции последнюю клетку может получить посторонний)
   function conqueror(c) {
     const n = new Map(); let best = 0, bn = 0;
@@ -4179,6 +4179,7 @@
   }
   function wfeedLive(e) {
     wLast = { e, at: Date.now() };
+    clearTimeout(wLastT); wLastT = setTimeout(feedTick, 10100); // строка новости уходит ровно через 10 секунд
     if (e.k === 'fall' && me) { if (e.a === me) jingle('country-lost'); else if (conqueror(e.a) === me || (e.b === me && orig[e.i] === e.a)) jingle('country-won'); }
     if (e.k === 'brk') sendAlert('brk', e.b, e.a, e.n, e.i); else if (e.k === 'cap' || e.k === 'fall') sendAlert(e.k, e.a, e.b, 0, e.i);
     if (me && (e.a === me || e.b === me) && (e.k === 'brk' || e.k === 'pocket')) toast(WICON[e.k] + ' ' + wText(e), e.b === me, 5000);
