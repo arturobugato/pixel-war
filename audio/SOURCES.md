@@ -11,3 +11,40 @@
 - country-won.mp3: https://opengameart.org/content/victory-fanfare-short
 - city-lost.mp3: https://opengameart.org/content/lose-game-short-music-clip
 - country-lost.mp3: https://opengameart.org/content/game-over-theme
+
+## Народные мелодии (f-*.mp3)
+Аранжировки сделаны для игры, звук — банк FluidR3 (лицензия MIT). Мелодии народные или с истёкшим авторским правом; ноты — архив trillian.mit.edu/~jc/music/abc. С пометкой «своя» — сочинены для игры.
+
+- f-rus1.mp3: Коробейники
+- f-rus2.mp3: Калинка
+- f-ukr.mp3: Гопак
+- f-arm.mp3: Амби такиц
+- f-geo.mp3: Лезгинка
+- f-jpn.mp3: Сакура
+- f-kor.mp3: Ариран
+- f-chn.mp3: Мо ли хуа
+- f-fra.mp3: Auprès de ma blonde
+- f-deu.mp3: Muss i denn
+- f-ita.mp3: Tarantella napoletana
+- f-esp.mp3: Фанданго (своя)
+- f-gbr1.mp3: Scotland the Brave
+- f-gbr2.mp3: Greensleeves
+- f-irl.mp3: The Irish Washerwoman
+- f-usa.mp3: Yankee Doodle + Oh! Susanna
+- f-mex.mp3: La Raspa
+- f-bra.mp3: Pezinho
+- f-arg.mp3: El Choclo
+- f-grc.mp3: Yerakina
+- f-tur.mp3: Ağır Halay
+- f-srb.mp3: Ajde Jano
+- f-rou.mp3: Ciocârlanul
+- f-hun.mp3: Чардаш
+- f-pol.mp3: Krakowiak
+- f-fin.mp3: Säkkijärven polkka
+- f-swe.mp3: Äppelbo gånglåt
+- f-isr.mp3: Hava Nagila
+- f-ara.mp3: Хиджаз (своя)
+- f-ind.mp3: Рага (своя)
+- f-irn.mp3: Ренг (своя)
+- f-kaz.mp3: Степной кюй (своя)
+- f-afr.mp3: Калимба (своя)

@@ -2240,6 +2240,7 @@
     season = null; $('#load').hidden = true; me = 0; hideHUD(); renderSeason(); openStart();
   }
   function setMe(ci, fly) {
+    setTimeout(folkCue, 0);
     me = ci; myDirty = true; st.me = C[ci].id;
     closeStart(); showHUD(); capTick(true); focusTick(true); renderMarkBtn(); renderFocusBtn();
     if(room?.presence)try{Promise.resolve(room.presence({c:ci})).catch(()=>{})}catch{}
@@ -3534,13 +3535,28 @@
   const MUS_ALL = [1, 2, 3, 4, 6, 7], MUS_N = MUS_ALL.length, MUS_WAR = [2, 3, 4], MUS_VOL = 0.19;
   let musOn = true; try { musOn = localStorage.getItem('pixwar-music') !== '0'; } catch (e) { /* */ }
   let mus = null, musG = null, musBag = [], musCur = 0, musBad = 0, touched = false;
+  // народные мелодии: звучат через раз с общими, у каждого — своей страны (файлы audio/f-*.mp3)
+  const FOLK = {}; for (const [t, ids] of Object.entries({
+    'rus1 rus2': 'RUS BLR', ukr: 'UKR', arm: 'ARM', geo: 'GEO AZE', jpn: 'JPN', kor: 'KOR PRK', chn: 'CHN TWN', fra: 'FRA BEL LUX', deu: 'DEU AUT CHE NLD', ita: 'ITA', esp: 'ESP PRT',
+    'gbr1 gbr2': 'GBR', 'gbr2 irl': 'AUS NZL', irl: 'IRL', usa: 'USA', 'irl usa': 'CAN', mex: 'MEX GTM HND SLV NIC CRI', bra: 'BRA', arg: 'ARG URY PRY', grc: 'GRC CYP', tur: 'TUR CYN', srb: 'SRB BIH HRV MNE MKD SVN UNK ALB BGR',
+    rou: 'ROU MDA', hun: 'HUN', pol: 'POL CZE SVK LTU LVA', fin: 'FIN EST', swe: 'SWE NOR DNK ISL', isr: 'ISR', ara: 'EGY SAU ARE IRQ SYR JOR LBN PSE KWT QAT OMN YEM LBY TUN DZA MAR SDN MRT ESH', ind: 'IND PAK BGD NPL LKA BTN', irn: 'IRN AFG TJK', kaz: 'KAZ UZB KGZ TKM MNG',
+    afr: 'NGA GHA CIV SEN MLI NER BFA BEN TGO GIN SLE LBR GMB GNB CMR GAB GNQ COG COD CAF TCD SSD ETH ERI DJI SOM SOL KEN UGA TZA RWA BDI AGO ZMB MWI MOZ ZWE BWA NAM ZAF LSO SWZ MDG' })) for (const id of ids.split(' ')) FOLK[id] = t.split(' ');
+  let folkOn = true, folkTurn = true, folkN = 0, folkFor = ''; try { folkOn = localStorage.getItem('pixwar-folk') !== '0'; } catch (e) { /* */ }
+  const folkOf = () => (folkOn && me && C[me] && FOLK[C[me].id]) || null;
+  // выбрал или сменил страну — музыка плавно переходит на её мелодию
+  function folkCue() {
+    const id = me && C[me] ? C[me].id : ''; if (id === folkFor) return; folkFor = id; folkTurn = true; folkN = 0;
+    if (!mus || mus.paused || !folkOf() || !musG) return; musSwap();
+  }
+  function musSwap() { musVol(0.0001, 1.1); setTimeout(() => { if (!mus || !musOn) return; musNext(); musVol(musLvl(), 1.6); }, 1200); }
   function musPick() {
     if (typeof stormOn === 'function' && LIVE && season && (stormOn(Date.now()) || warOn())) { const l = MUS_WAR.filter(x => x !== musCur); return l[(Math.random() * l.length) | 0]; }
+    const fk = folkOf(); if (fk && folkTurn) { folkTurn = false; return 'f-' + fk[folkN++ % fk.length]; } folkTurn = true;
     if (!musBag.length) { musBag = MUS_ALL.slice(); for (let i = MUS_N - 1; i > 0; i--) { const j = (Math.random() * (i + 1)) | 0; [musBag[i], musBag[j]] = [musBag[j], musBag[i]]; } if (musBag[MUS_N - 1] === musCur) musBag.unshift(musBag.pop()); }
     return musBag.pop();
   }
   function musVol(v, sec) { if (!musG) return; const t = AC.currentTime, g = musG.gain; g.cancelScheduledValues(t); g.setValueAtTime(Math.max(0.0001, g.value), t); g.linearRampToValueAtTime(v, t + sec); }
-  function musNext() { if (!mus) return; musCur = musPick(); mus.src = 'audio/m' + musCur + '.mp3'; musPlay(); }
+  function musNext() { if (!mus) return; musCur = musPick(); mus.src = 'audio/' + (typeof musCur === 'number' ? 'm' + musCur : musCur) + '.mp3'; musPlay(); }
   function musPlay() { if (!mus || !musOn || !VOL.m || document.hidden) return; const p = mus.play(); if (p) p.catch(() => { /* браузер ждёт касания — попробуем на следующем */ }); }
   function musStart() {
     if (!musOn || !VOL.m || !$('#load').hidden) return;
@@ -3801,7 +3817,7 @@
     const sw = (k, t, on) => '<label class="sbsw"><b>' + esc(t) + '</b><input type="checkbox" role="switch" data-sw="' + k + '"' + (on ? ' checked' : '') + '><i aria-hidden="true"></i></label>';
     const sl = (k, t) => '<label class="sbr"><span>' + esc(t) + '</span><output>' + VOL[k] + '%</output><input type="range" min="0" max="100" step="5" value="' + VOL[k] + '" data-v="' + k + '" style="--p:' + VOL[k] + '%"></label>';
     el.innerHTML = '<div class="sb"><h2 id="sbh">' + esc(T('Настройки звука')) + '</h2>' +
-      '<section data-g="m">' + sw('m', T('Музыка'), musOn) + sl('m', T('Громкость музыки')) + '</section>' +
+      '<section data-g="m">' + sw('m', T('Музыка'), musOn) + sl('m', T('Громкость музыки')) + sw('f', T('Народные мелодии моей страны'), folkOn).replace('sbsw', 'sbsw sub') + '</section>' +
       '<section data-g="s">' + sw('s', T('Звуки игры'), sndOn) + sl('pen', T('Фломастер')) + sl('jing', T('Города и столицы')) + sl('fx', T('Ящики и прочее')) + '</section>' +
       '<button type="button" class="btn gold" data-sb="ok">' + esc(T('Готово')) + '</button></div>';
     const gate = () => { for (const [g, on] of [['m', musOn], ['s', sndOn]]) { const s = el.querySelector('[data-g=' + g + ']'); s.classList.toggle('off', !on); s.querySelectorAll('[type=range]').forEach(x => { x.disabled = !on; }); } };
@@ -3809,7 +3825,8 @@
     el.addEventListener('input', e => { const k = e.target.dataset.v; if (!k) return; volSet(k, +e.target.value); e.target.style.setProperty('--p', VOL[k] + '%'); e.target.parentNode.querySelector('output').textContent = VOL[k] + '%'; });
     el.addEventListener('change', e => {
       const k = e.target.dataset.v, w = e.target.dataset.sw;
-      if (w === 'm') musSet(e.target.checked); else if (w === 's') { sndSet(e.target.checked); if (sndOn) penSound(false); }
+      if (w === 'm') musSet(e.target.checked); else if (w === 'f') { folkOn = e.target.checked; try { localStorage.setItem('pixwar-folk', folkOn ? '1' : '0'); } catch (x) { /* */ } folkTurn = true; if (mus && !mus.paused && (folkOn ? folkOf() : String(musCur).startsWith('f-'))) musSwap(); }
+      else if (w === 's') { sndSet(e.target.checked); if (sndOn) penSound(false); }
       if (w) gate(); if (!k || !VOL[k]) return;
       if (k === 'pen') penSound(false); else if (k === 'jing') jingle('city-won'); else if (k === 'fx') SFX.stamp();
     });
@@ -5841,6 +5858,7 @@
     cerOpen: n => { startCeremony(hall.get('s' + n), { replay: true }); return !!CER; },
     cerStep: () => CER ? CER.steps[CER.i] : null, cerSteps: () => CER ? CER.steps.join(',') : null, cerGo: () => cerNext(),
     crate: (k, f) => f ? crateFall(k) : (B.ch[k]++, bagTouch(), crateArrive(k, null)), bagSet: o => { Object.assign(B, o); bagTouch(); },
+    folkDbg: () => ({ cur: musCur, t: mus && mus.currentTime, src: mus && mus.src, paused: !mus || mus.paused, folk: FOLK }), musNext,
     bagInfo: () => B && { cer: B.cer, sord: B.sord, rw: B.rw, ch: B.ch, coins: B.coins, szn: B.szn },
     hallKeys: () => [...hall.keys()], nextAt: () => nextSeasonAt(), seasonN: () => season && season.n, sealedNow: () => sealed,
     fakePeers: m => { const l = []; let k = 0; for (const [id, n] of Object.entries(m)) { const c = C.findIndex(x => x && x.id === id); for (let j = 0; j < n; j++) l.push({ kind: 'viewer', by: 'fake' + (k++), presence: { c } }); } countPeers(l); return viewers; },
