@@ -3282,7 +3282,7 @@
     lang: LANG, esc, today: () => today(), world: () => ({ C, orig, cols: COLS }), flag: (c, h) => flagImg(c, h),
     bag: () => (bagReady ? B : null), save: () => bagTouch(), earn: n => earn(n), track: k => track(k), qr: qrDraw,
     member: () => !LIVE || !!(window.PIXWAR_AUTH && window.PIXWAR_AUTH.member && window.PIXWAR_AUTH.member()),
-    pid: () => (LIVE && me ? myPid : ''), closed: () => { if (panel === 'bag') renderPanel(); }
+    pid: () => (LIVE && me ? myPid : ''), closed: () => { if (panel === 'bag') renderPanel(); quizDot(); }
   });
   let B = null, bagReady = false, bagDirtyF = false, bagBusy = false, bagRemoteT = 0, bagTab = 'q', shieldArmed = false;
   const shields = new Map(); // клетка → [страна, до какого времени сезона]
@@ -3747,7 +3747,10 @@
     const [k, cnt, c] = pick(pool); B.q[n] = { k, n: cnt, c, p: 0, done: 0 }; B.qr = 1; bagTouch(); toast(T('Задание заменено'));
   }
   const bagAlert = () => !!B && (B.ch.c + B.ch.r + B.ch.g + (B.ch.s || 0) > 0);
-  function renderBagBadge() { const el = $('#bd-bag'); if (el) el.hidden = !bagAlert(); }
+  // красная точка на кнопке викторины, пока сегодняшняя разведка не сыграна
+  function quizDot() { const el = $('#bd-quiz'); if (el) el.hidden = quiz._t.state().a.length >= 3; }
+  setInterval(quizDot, 60000);
+  function renderBagBadge() { quizDot(); const el = $('#bd-bag'); if (el) el.hidden = !bagAlert(); }
   // ---------- панель «Обоз» ----------
   const fmtLeft = ms => { const m = Math.ceil(ms / 6e4); return m >= 60 ? Math.floor(m / 60) + T(' ч ') + (m % 60) + T(' мин') : m + T(' мин'); };
   function bagView() {

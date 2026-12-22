@@ -90,7 +90,7 @@ td.ff img,td.ff .chip{outline:2px solid #C9971E;outline-offset:1px}
 <div class="trow">
 <button id="goFront" data-act="front" title="Следующая цель (J)">К фронту</button>
 <button id="inspect" data-act="look" aria-pressed="false" title="Переключить быстрый ход и осмотр (I)">Быстрый ход</button>
-<button id="goPrev" data-act="prev" title="Назад по карте" aria-label="Назад по карте">↶</button>
+<button id="goPrev" data-act="prev" title="Назад по карте" aria-label="Назад по карте">↶</button><button type="button" id="qzbtn" data-qz="open" aria-label="Угадай страну" title="Угадай страну"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path fill="currentColor" d="M7 2h7v3h4v3h4v8h-4v3h-3v3H8v-4H5v-3H2V8h2V5h3z"/><text x="12" y="16.6" text-anchor="middle" font-family="system-ui,sans-serif" font-size="13" font-weight="800" fill="#194F93">?</text></svg><span class="dot" id="bd-quiz" hidden></span></button>
 </div>
 <span id="linkState" role="status"></span><div id="orders" hidden></div></section>
 <section class="hud" id="target" aria-label="Выбранная клетка" aria-live="polite" hidden></section>
@@ -857,6 +857,8 @@ img.flag{display:inline-block;vertical-align:-1px;margin-right:5px;border-radius
 #tactics .trow button+button{border-left:1px solid var(--line)}
 #tactics [aria-pressed=true],#tactics button:hover,.route button:hover,.event:hover{background:#e2ebf5}
 #tactics #goPrev{min-width:42px;font-size:19px}
+#tactics #qzbtn{position:relative;display:inline-flex;align-items:center;justify-content:center;min-width:50px;padding:4px 10px;background:#194F93;color:#fff}#tactics #qzbtn:hover{background:#123B70}#qzbtn .dot{position:absolute;top:5px;right:6px;width:9px;height:9px;border-radius:50%;background:#D23A2E;border:1.5px solid #fff;box-sizing:border-box}#qzbtn .dot[hidden]{display:none}
+@media(min-width:761px) and (max-width:1000px){#stage #storm{left:auto;right:84px;transform:none;top:80px}}
 #goPrev:disabled{opacity:.42}
 #linkState,#orders{display:block;font-size:12px;color:var(--muted);background:#eff2ed;border-top:1px solid var(--line);padding:4px 10px}
 #orders{padding:0 5px}
@@ -990,14 +992,14 @@ img.flag{display:inline-block;vertical-align:-1px;margin-right:5px;border-radius
 </style>
 <script src="config.js?v=0a202165"></script>
 <script src="fb.js?v=4f364539"></script>
-<script src="en.js?v=2b2b7b12"></script>
+<script src="en.js?v=f5e36d11"></script>
 <script src="news.js?v=fedb48b4"></script>
 <script src="qr.js?v=d894840b"></script>
 <script src="payments/catalog.js?v=972ee272"></script>
 <script src="store.js?v=e3ada4cc"></script>
 <script src="quiz.js?v=47ebf696"></script>
 <script src="pen.js?v=b648e7cd"></script>
-<script src="game.js?v=8b5c88e2"></script>
+<script src="game.js?v=1fe759ed"></script>
 <script defer src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{"token": "6522be9a87e2496f9dbbe8e3305462b7"}'></script>
 </body>
 </html>
