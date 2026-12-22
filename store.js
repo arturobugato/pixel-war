@@ -286,8 +286,10 @@ window.createPWStore=function(host){
       }
       if(!g.live||!window.PIXWAR_AUTH?.member()){window.PIXWAR_AUTH?.gate({reason:'pay'});throw Error('login')}
       if(!readyForPayments)throw Error('config');
+      host.toast(t('Открываю страницу оплаты…','Opening the payment page…'),false,6000);
       if(wallet.pending){
-        const status=await request('verify',{order:wallet.pending,cancel:false});
+        // ушёл со страницы Stripe без оплаты: прежний заказ закрываем и сразу открываем новый (оплаченный сервер не отменит)
+        const status=await request('verify',{order:wallet.pending,cancel:true});
         if(status.status==='paid'||status.status==='review'){
           tab='reserve';
           notice=status.status==='paid'?t('Предыдущий заказ оплачен.','Previous order paid.'):errors.review;
@@ -314,7 +316,7 @@ window.createPWStore=function(host){
   async function perform(task){
     if(busy)return;
     busy=true;notice='';rerender();
-    try{await task()}catch(e){notice=errors[e.message]||errors.failed}
+    try{await task()}catch(e){notice=errors[e.message]||errors.failed;host.toast(notice,true,6000)}
     finally{busy=false;rerender()}
   }
   document.addEventListener('click',e=>{
