@@ -3276,12 +3276,19 @@
     shield: '<svg viewBox="0 0 24 24"><path d="M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6z"/><path d="M9 12l2 2 4-4"/></svg>',
     coins: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 7.5l1.3 2.8 3 .4-2.2 2 .6 3-2.7-1.5-2.7 1.5.6-3-2.2-2 3-.4z"/></svg>'
   };
+  // «Разведка дня»: викторина «угадай страну» (quiz.js); награда — только жетоны и ящик
+  const quiz = window.createPWQuiz({
+    lang: LANG, esc, today: () => today(), world: () => ({ C, orig, cols: COLS }), flag: (c, h) => flagImg(c, h),
+    bag: () => (bagReady ? B : null), save: () => bagTouch(), earn: n => earn(n), track: k => track(k), qr: qrDraw,
+    member: () => !LIVE || !!(window.PIXWAR_AUTH && window.PIXWAR_AUTH.member && window.PIXWAR_AUTH.member()),
+    pid: () => (LIVE && me ? myPid : ''), closed: () => { if (panel === 'bag') renderPanel(); }
+  });
   let B = null, bagReady = false, bagDirtyF = false, bagBusy = false, bagRemoteT = 0, bagTab = 'q', shieldArmed = false;
   const shields = new Map(); // клетка → [страна, до какого времени сезона]
   const shieldHP = i => { const s = shields.get(i); return s && s[0] === own[i] && seasonT() < s[1] ? 1 : 0; };
   function newBag() {
     return { v: 1, t: 0, pass:{}, coins: 0, it: { bomb: 0, ration: 0, march: 0, shield: 0 }, ch: { c: 0, r: 0, g: 0, s: 0 }, dd: '', q: [], qr: 0, qChest: 0, rd: '', h: {},
-      tot: { p: 0, r: 0, f: 0, hits: 0, cap: 0, b: 0, q: 0, best: 0, sm: 0, ch: 0, inv: 0 }, ord: {}, cc: { d: '', n: 0, a: 0 }, invS: '', buy: { d: '', n: {} }, szn: [], szl: [], caps: [], skd: '', inv0: 0, march: 0, snap: null, cer: [], sord: [], rw: {} };
+      tot: { p: 0, r: 0, f: 0, hits: 0, cap: 0, b: 0, q: 0, best: 0, sm: 0, ch: 0, inv: 0 }, ord: {}, cc: { d: '', n: 0, a: 0 }, invS: '', buy: { d: '', n: {} }, szn: [], szl: [], caps: [], skd: '', inv0: 0, march: 0, snap: null, qz: {}, cer: [], sord: [], rw: {} };
   }
   // старые сохранения дополняем недостающими полями
   function fixBag(o) {
@@ -3313,7 +3320,7 @@
       }, fin);
     } catch (e) { fin(); }
   }
-  function bagStart() { bagDay(); ordTick(true); seasonRewards(); renderBagBadge(); setTimeout(() => { if (!liveLoading) cerCheck(); }, 1500); }
+  function bagStart() { bagDay(); quiz.claim(); ordTick(true); seasonRewards(); renderBagBadge(); setTimeout(() => { if (!liveLoading) cerCheck(); }, 1500); }
   function bagTouch() { if (!B) return; B.t = Date.now(); bagDirtyF = true; bagSaveLocal(); renderBagBadge(); if (panel === 'bag') renderPanel(); }
   function bagFlush() {
     if (!LIVE || !uid || !db || !bagReady || !bagDirtyF || bagBusy || !canWrite) return;
@@ -3661,8 +3668,8 @@
     return h + ({ q: questView, i: kitView, s: shopView, h: serviceView, o: ordersView }[bagTab] || questView)();
   }
   function questView() {
-    if (!B.q.length) return T('<p class="mute">Задания появятся, когда выберешь страну.</p>');
-    let h = T('<div class="box"><h3>Задания дня</h3><p class="mute" style="margin:0 0 6px;font-size:13px">Обновляются в 00:00 по UTC. Выполни все три — получишь редкий ящик.</p>');
+    if (!B.q.length) return quiz.card() + T('<p class="mute">Задания появятся, когда выберешь страну.</p>');
+    let h = quiz.card() + T('<div class="box"><h3>Задания дня</h3><p class="mute" style="margin:0 0 6px;font-size:13px">Обновляются в 00:00 по UTC. Выполни все три — получишь редкий ящик.</p>');
     B.q.forEach((q, n) => {
       const pct = Math.round(q.p / q.n * 100);
       h += '<div class="quest' + (q.done ? ' done' : '') + '"><div class="qt"><span>' + (q.done ? TICK + ' ' : '') + esc(qText(q.k, q.n)) + '</span><b>' + COIN + q.c + '</b></div>' +
@@ -3943,6 +3950,7 @@
     for (let i = 0; i < own.length; i++) pix(gimg, i, own[i]);
     CW = stage.clientWidth || 1; CH = stage.clientHeight || 1;
     view.w = W.W; resize(); fitWorld(0); computeLabels();
+    quiz.fromUrl();
     $('#load').textContent = T('Подключаюсь к общей карте…');
     const live = await capP;
     new ResizeObserver(() => resize()).observe(stage);
@@ -5543,6 +5551,7 @@
     late: (u, cid, dt) => { const c = C.findIndex(x => x && x.id === cid), p = players.get(safeId(u)); if (!p) return 'no player'; let j = -1; for (const i of cellsOf[c]) { for (const m of nbs(i)) if (land(own[m]) && own[m] !== c && !canPaint(c, m)) { j = m; break; } if (j >= 0) break; } const t = timeNow() - dt; const e = { op: 'hit', c, i: j, owner: own[j], sig: '', t, pid: safeId(u), u, id: 'late' + rnd(8) }; addEvent(e); const t0 = performance.now(); applyStream(); return { ms: Math.round(performance.now() - t0), res: typeof results.get(e.id) === 'string' ? results.get(e.id) : 'ok' }; },
     fullReplay: () => { const t0 = performance.now(); dirtyHistory = true; applyStream(); return Math.round(performance.now() - t0); },
     seqN: () => seq.length,
+    quiz: quiz._t, bagRaw: () => B,
     shopInject: (u, b) => store.inject(u, b), shopReady: () => store.ready(), season0: () => season && season.start,
     bombsOf: u => { const p = players.get(safeId(u)); const t = season.start + timeNow(); return p ? [p.bombs, capacity(p, t), interval(p, t)] : null; },
     supWrite: (id, d) => db.collection('supportersV2').doc(id).set(d), donAt: (u, t) => donAt(u, t || Date.now()), capOf: u => { const p = players.get(safeId(u)); return p ? [capacity(p, Date.now()), Math.round(interval(p, Date.now())), p.rank, p.bombs] : null; }, openPanel: k => openPanel(k),
