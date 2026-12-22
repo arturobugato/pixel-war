@@ -3748,7 +3748,13 @@
   }
   const bagAlert = () => !!B && (B.ch.c + B.ch.r + B.ch.g + (B.ch.s || 0) > 0);
   // красная точка на кнопке викторины, пока сегодняшняя разведка не сыграна
-  function quizDot() { const el = $('#bd-quiz'); if (el) el.hidden = quiz._t.state().a.length >= 3; }
+  // и сама кнопка мигает, пока в викторину сегодня не заходили
+  let quizSeen = ''; try { quizSeen = localStorage.getItem('pixwar-quiz-seen') || ''; } catch (e) { /* */ }
+  function quizDot() {
+    const n = quiz._t.state().a.length, el = $('#bd-quiz'); if (el) el.hidden = n >= 3;
+    $('#qzbtn').classList.toggle('blink', !n && quizSeen !== today());
+  }
+  document.addEventListener('click', e => { if (e.target.closest('[data-qz=open]')) { quizSeen = today(); try { localStorage.setItem('pixwar-quiz-seen', quizSeen); } catch (x) { /* */ } quizDot(); } });
   setInterval(quizDot, 60000);
   function renderBagBadge() { quizDot(); const el = $('#bd-bag'); if (el) el.hidden = !bagAlert(); }
   // ---------- панель «Обоз» ----------

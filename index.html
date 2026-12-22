@@ -858,6 +858,11 @@ img.flag{display:inline-block;vertical-align:-1px;margin-right:5px;border-radius
 #tactics [aria-pressed=true],#tactics button:hover,.route button:hover,.event:hover{background:#e2ebf5}
 #tactics #goPrev{min-width:42px;font-size:19px}
 #tactics #qzbtn{position:relative;display:inline-flex;align-items:center;justify-content:center;min-width:50px;padding:4px 10px;background:#194F93;color:#fff}#tactics #qzbtn:hover{background:#123B70}#qzbtn .dot{position:absolute;top:5px;right:6px;width:9px;height:9px;border-radius:50%;background:#D23A2E;border:1.5px solid #fff;box-sizing:border-box}#qzbtn .dot[hidden]{display:none}
+@keyframes qzBlink{0%,55%,100%{background:#194F93;color:#fff}20%,35%{background:#F2B632;color:#172531}}
+#tactics #qzbtn.blink{animation:qzBlink 1.6s ease-in-out infinite}#qzbtn.blink svg{animation:qzPop 1.6s ease-in-out infinite}
+@keyframes qzQ{0%,55%,100%{fill:#194F93}20%,35%{fill:#F2B632}}#qzbtn.blink text{animation:qzQ 1.6s ease-in-out infinite}
+@keyframes qzPop{0%,55%,100%{transform:none}27%{transform:scale(1.18)}}
+@media(prefers-reduced-motion:reduce){#tactics #qzbtn.blink,#qzbtn.blink svg,#qzbtn.blink text{animation:none}#qzbtn.blink text{fill:#F2B632}#tactics #qzbtn.blink{background:#F2B632;color:#172531}}
 @media(min-width:761px) and (max-width:1000px){#stage #storm{left:auto;right:84px;transform:none;top:80px}}
 #goPrev:disabled{opacity:.42}
 #linkState,#orders{display:block;font-size:12px;color:var(--muted);background:#eff2ed;border-top:1px solid var(--line);padding:4px 10px}
@@ -999,7 +1004,7 @@ img.flag{display:inline-block;vertical-align:-1px;margin-right:5px;border-radius
 <script src="store.js?v=74b6a92d"></script>
 <script src="quiz.js?v=47ebf696"></script>
 <script src="pen.js?v=b648e7cd"></script>
-<script src="game.js?v=f68b64d8"></script>
+<script src="game.js?v=828fdc70"></script>
 <script defer src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{"token": "6522be9a87e2496f9dbbe8e3305462b7"}'></script>
 </body>
 </html>
