@@ -13,12 +13,16 @@ window.createPWStore=function(host){
   let playing=0,readyForPayments=false,effectsReady=false,unsubs=[];const waiters=[];
   // включена ли оплата на сервере (ключи Stripe введены) и можно ли платить этому игроку
   let pay={open:false,live:false},walletOn=false,lastDb=null,lastU=null;
+  let probed=0;
   async function probe(u){
     if(!endpoint||demo)return;
+    probed=Date.now();
     try{const r=await fetch(endpoint+'/status?u='+encodeURIComponent(u||''),{signal:AbortSignal.timeout(10000)});const j=await r.json();pay={open:j.open===true,live:j.live===true}}
     catch{pay={open:false,live:false}}
     rerender();
   }
+  // продажи открываются на сервере вместе с сезоном: пока закрыто, переспрашиваем раз в минуту
+  setInterval(()=>{if(lastDb&&!pay.open&&!document.hidden&&Date.now()-probed>55000)probe(lastU)},60000);
   // эффекты покупок нужны каждому, кто пересчитывает карту (в том числе гостям), поэтому их читаем всегда,
   // а кошелёк — только свой и только когда оплата настроена
   const markReady=()=>{if(effectsReady)return;effectsReady=true;while(waiters.length)try{waiters.shift()()}catch{}};
