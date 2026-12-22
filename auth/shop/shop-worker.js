@@ -35,7 +35,7 @@ export function makeHandler(deps = {}) {
     if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
     const mode = env.PAYMENTS_MODE, live = mode === 'live';
     const sk = (env.STRIPE_SECRET_KEY || '').trim();
-    const ready = ['live', 'test'].includes(mode) && sk.startsWith(live ? 'sk_live_' : 'sk_test_') && !!env.SA_JSON;
+    const ready = ['live', 'test'].includes(mode) && (live ? /^[sr]k_live_/ : /^[sr]k_test_/).test(sk) && !!env.SA_JSON;
     const testers = String(env.TEST_UID || '').split(',').map(s => s.trim()).filter(Boolean);
     const mkdb = () => deps.db || createFirestore(env.SA_JSON, { fetch: fetcher });
     // Настоящие продажи открыты только в сезоне с лимитом взрывов (shopRules). Проверяющий может купить раньше.
