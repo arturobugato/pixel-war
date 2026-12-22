@@ -388,6 +388,7 @@
       else if (cellsOf[me].length && !homeless) toast(T('Выход к морю потерян: боты твоей страны больше не получают +10%'), true, 5000);
     }
     seaFor = me; seaHas = has;
+    cityTick(quiet);
   }
   let seaFor = -1, seaHas = false;
   const CAP_ATK_MS = 60000;
@@ -1518,7 +1519,7 @@
     let txt = '', cls = '';
     if (live && on) { txt = '<b>' + T('⚡ ШТУРМ') + '</b> · ' + T('опыт ×2 · клетки вдвое слабее') + ' · ' + mmss(at + STORM_LEN - now); cls = 'on'; }
     else if (live && at - now <= 36e5) txt = T('⚡ Штурм через ') + mmss(at - now) + T(' · опыт ×2, клетки вдвое слабее');
-    if (live && on && !stormWas && me) toast(T('Штурм начался! 30 минут: опыт ×2, вражеские клетки вдвое слабее.'), false, 6000);
+    if (live && on && !stormWas && me) { toast(T('Штурм начался! 30 минут: опыт ×2, вражеские клетки вдвое слабее.'), false, 6000); if (mus && !mus.paused) musNext(); }
     stormWas = live && on;
     if (txt === stormTxt) return;
     stormTxt = txt; el.innerHTML = txt; el.className = cls; el.hidden = !txt;
@@ -3456,7 +3457,79 @@
   // Награды уже лежат в обозе до анимации: закрыть можно в любой момент, ничего не пропадёт.
   let sndOn = true; try { sndOn = localStorage.getItem('pixwar-sound') !== '0'; } catch (e) { /* */ }
   let AC = null;
-  function ac() { if (!sndOn) return null; try { AC = AC || new (window.AudioContext || window.webkitAudioContext)(); if (AC.state === 'suspended') AC.resume(); return AC; } catch (e) { return null; } }
+  function ac0() { try { AC = AC || new (window.AudioContext || window.webkitAudioContext)(); if (AC.state !== 'running') AC.resume(); return AC; } catch (e) { return null; } }
+  function ac() { return sndOn ? ac0() : null; }
+
+  // ---------- фоновая музыка: восемь треков вперемешку, на штурме — военные ----------
+  const MUS_N = 8, MUS_WAR = [2, 3, 4], MUS_VOL = 0.19;
+  let musOn = true; try { musOn = localStorage.getItem('pixwar-music') !== '0'; } catch (e) { /* */ }
+  let mus = null, musG = null, musBag = [], musCur = 0, musBad = 0, touched = false;
+  function musPick() {
+    if (typeof stormOn === 'function' && LIVE && season && stormOn(Date.now())) { const l = MUS_WAR.filter(x => x !== musCur); return l[(Math.random() * l.length) | 0]; }
+    if (!musBag.length) { musBag = Array.from({ length: MUS_N }, (_, i) => i + 1); for (let i = MUS_N - 1; i > 0; i--) { const j = (Math.random() * (i + 1)) | 0; [musBag[i], musBag[j]] = [musBag[j], musBag[i]]; } if (musBag[MUS_N - 1] === musCur) musBag.unshift(musBag.pop()); }
+    return musBag.pop();
+  }
+  function musVol(v, sec) { if (!musG) return; const t = AC.currentTime, g = musG.gain; g.cancelScheduledValues(t); g.setValueAtTime(Math.max(0.0001, g.value), t); g.linearRampToValueAtTime(v, t + sec); }
+  function musNext() { if (!mus) return; musCur = musPick(); mus.src = 'audio/m' + musCur + '.mp3'; musPlay(); }
+  function musPlay() { if (!mus || !musOn || document.hidden) return; const p = mus.play(); if (p) p.catch(() => { /* браузер ждёт касания — попробуем на следующем */ }); }
+  function musStart() {
+    if (!musOn || !$('#load').hidden) return;
+    const a = ac0(); if (!a) return;
+    if (!mus) {
+      mus = new Audio(); mus.preload = 'auto'; musG = a.createGain(); musG.gain.value = 0.0001; a.createMediaElementSource(mus).connect(musG).connect(a.destination);
+      mus.addEventListener('ended', musNext); mus.addEventListener('playing', () => { musBad = 0; });
+      mus.addEventListener('error', () => { if (++musBad < 4) setTimeout(musNext, 5000 * musBad); });
+      musNext(); musVol(MUS_VOL, 4);
+    } else if (mus.paused) musPlay();
+  }
+  function musToggle() { musOn = !musOn; try { localStorage.setItem('pixwar-music', musOn ? '1' : '0'); } catch (e) { /* */ } musLabel(); if (musOn) { musStart(); musVol(MUS_VOL, 1); } else if (mus) mus.pause(); }
+  function musLabel() { const b = $('#musm'); if (b) { b.setAttribute('aria-checked', String(musOn)); b.innerHTML = T('Музыка') + ' <span>' + (musOn ? T('включена') : T('выключена')) + '</span>'; } }
+  for (const ev of ['pointerup', 'keydown']) window.addEventListener(ev, () => { if (!touched) { touched = true; setTimeout(() => { if (sndOn) for (const k in JING) jingLoad(k); }, 8000); } if (musOn && (!mus || mus.paused)) musStart(); }, true);
+  document.addEventListener('visibilitychange', () => { if (!mus) return; if (document.hidden) mus.pause(); else { ac0(); musPlay(); } });
+
+  // ---------- судьба городов и стран: слышат только проигравшая и победившая стороны ----------
+  const JING = { 'city-won': 1, 'city-lost': 1, 'country-won': 2, 'country-lost': 2 }, jingBuf = {};
+  let jing = null;
+  function jingLoad(k) {
+    return jingBuf[k] = jingBuf[k] || fetch('audio/' + k + '.mp3').then(r => { if (!r.ok) throw Error(r.status); return r.arrayBuffer(); }).then(b => new Promise((ok, no) => ac0().decodeAudioData(b, ok, no))).catch(e => { delete jingBuf[k]; throw e; });
+  }
+  function jingle(k) {
+    if (!touched || !sndOn || document.hidden) return;
+    // страна важнее города; одинаковые по важности не накладываются друг на друга
+    if (jing && jing.p >= JING[k]) return;
+    if (jing && jing.s) { try { jing.s.stop(); } catch (e) { /* */ } }
+    const me0 = jing = { p: JING[k], s: null, k }; jingLog.push(k); if (jingLog.length > 20) jingLog.shift();
+    jingLoad(k).then(buf => {
+      const a = ac(); if (jing !== me0) return; if (!a || document.hidden) { jing = null; return; }
+      const s = me0.s = a.createBufferSource(), g = a.createGain(); g.gain.value = 0.6; s.buffer = buf; s.connect(g).connect(a.destination);
+      musVol(MUS_VOL * 0.15, 0.3); s.onended = () => { if (jing === me0) { jing = null; musVol(MUS_VOL, 2); } }; s.start();
+    }).catch(() => { if (jing === me0) jing = null; });
+  }
+  const jingLog = [];
+  // города: чья клетка города (у столиц — кто держит зону); первый проход и загрузка только запоминают
+  let cityAt = null, cityWas = null, cityFor = 0; const cityT = new Map();
+  function cityTick(quiet) {
+    if (!cityAt) {
+      cityAt = cities.map(ct => {
+        if (ct.cap && capOf[ct.ci]) return -1 - ct.ci;
+        const c = Math.floor(ct.x / S), r = Math.floor(ct.y / S);
+        for (const [dr, dc] of [[0, 0], [0, 1], [0, -1], [1, 0], [-1, 0], [1, 1], [1, -1], [-1, 1], [-1, -1]]) { if (r + dr < 0 || r + dr >= ROWS) continue; const i = (r + dr) * COLS + wrapX(c + dc); if (orig[i] === ct.ci) return i; }
+        return null;
+      });
+    }
+    const now = cityAt.map(i => i === null ? 0 : i < 0 ? (capOf[-1 - i].by || -1 - i) : own[i]);
+    if (!quiet && !lapse && !liveLoading && me && cityFor === me && cityWas) {
+      let won = null, lost = null; const t = Date.now();
+      for (let k = 0; k < now.length; k++) {
+        const a = cityWas[k], b = now[k]; if (a === b || (a !== me && b !== me)) continue;
+        const key = k + (b === me ? '+' : '-'); if (t - (cityT.get(key) || 0) < 60000) continue; // город на линии боя не трубит без конца
+        cityT.set(key, t); if (b === me) won = won || cities[k]; else lost = lost || cities[k];
+      }
+      if (lost) { jingle('city-lost'); if (!lost.cap) toast(T('Город потерян: ') + lost.n, true, 5000); }
+      else if (won) { jingle('city-won'); if (!won.cap) toast(T('Город взят: ') + won.n, false, 5000); }
+    }
+    cityWas = now; cityFor = me;
+  }
   function tone(f, d, o = {}) {
     const a = ac(); if (!a) return; const t = a.currentTime + (o.at || 0), osc = a.createOscillator(), v = a.createGain();
     osc.type = o.type || 'sine'; osc.frequency.setValueAtTime(f, t); if (o.f2) osc.frequency.exponentialRampToValueAtTime(o.f2, t + d);
@@ -3600,7 +3673,8 @@
   }
   function sndLabel() { const b = $('#sndm'); if (b) { b.setAttribute('aria-checked', String(sndOn)); b.innerHTML = T('Звук') + ' <span>' + (sndOn ? T('включён') : T('выключен')) + '</span>'; } }
   $('#sndm').onclick = () => { crSound(); penSound(false); };
-  sndLabel();
+  $('#musm').onclick = musToggle;
+  sndLabel(); musLabel();
   function crSound() {
     sndOn = !sndOn; try { localStorage.setItem('pixwar-sound', sndOn ? '1' : '0'); } catch (e) { /* */ }
     sndLabel();
@@ -4094,8 +4168,15 @@
     } catch (e) { toast(T('Не получилось объявить сбор'), true); }
   }
   let wLast = null;
+  // кто взял страну: держит больше всех её родной земли (при капитуляции последнюю клетку может получить посторонний)
+  function conqueror(c) {
+    const n = new Map(); let best = 0, bn = 0;
+    for (let i = 0; i < orig.length; i++) if (orig[i] === c && land(own[i]) && own[i] !== c) { const k = (n.get(own[i]) || 0) + 1; n.set(own[i], k); if (k > bn) { bn = k; best = own[i]; } }
+    return best;
+  }
   function wfeedLive(e) {
     wLast = { e, at: Date.now() };
+    if (e.k === 'fall' && me) { if (e.a === me) jingle('country-lost'); else if (conqueror(e.a) === me || (e.b === me && orig[e.i] === e.a)) jingle('country-won'); }
     if (e.k === 'brk') sendAlert('brk', e.b, e.a, e.n, e.i); else if (e.k === 'cap' || e.k === 'fall') sendAlert(e.k, e.a, e.b, 0, e.i);
     if (me && (e.a === me || e.b === me) && (e.k === 'brk' || e.k === 'pocket')) toast(WICON[e.k] + ' ' + wText(e), e.b === me, 5000);
     if (panel === 'rank' && rankTab === 'e') renderPanel();
@@ -5570,7 +5651,7 @@
     late: (u, cid, dt) => { const c = C.findIndex(x => x && x.id === cid), p = players.get(safeId(u)); if (!p) return 'no player'; let j = -1; for (const i of cellsOf[c]) { for (const m of nbs(i)) if (land(own[m]) && own[m] !== c && !canPaint(c, m)) { j = m; break; } if (j >= 0) break; } const t = timeNow() - dt; const e = { op: 'hit', c, i: j, owner: own[j], sig: '', t, pid: safeId(u), u, id: 'late' + rnd(8) }; addEvent(e); const t0 = performance.now(); applyStream(); return { ms: Math.round(performance.now() - t0), res: typeof results.get(e.id) === 'string' ? results.get(e.id) : 'ok' }; },
     fullReplay: () => { const t0 = performance.now(); dirtyHistory = true; applyStream(); return Math.round(performance.now() - t0); },
     seqN: () => seq.length,
-    pen: penSound, quiz: quiz._t, bagRaw: () => B,
+    cellsOfC: c => cellsOf[c].slice(), jingLog, mus: () => mus && { n: musCur, paused: mus.paused, t: mus.currentTime, g: musG.gain.value }, musNext, cityCells: () => cityAt.map((i, k) => [i, cities[k].n, cities[k].ci, cities[k].cap]), pen: penSound, quiz: quiz._t, bagRaw: () => B,
     shopInject: (u, b) => store.inject(u, b), shopReady: () => store.ready(), season0: () => season && season.start,
     bombsOf: u => { const p = players.get(safeId(u)); const t = season.start + timeNow(); return p ? [p.bombs, capacity(p, t), interval(p, t)] : null; },
     supWrite: (id, d) => db.collection('supportersV2').doc(id).set(d), donAt: (u, t) => donAt(u, t || Date.now()), capOf: u => { const p = players.get(safeId(u)); return p ? [capacity(p, Date.now()), Math.round(interval(p, Date.now())), p.rank, p.bombs] : null; }, openPanel: k => openPanel(k),
