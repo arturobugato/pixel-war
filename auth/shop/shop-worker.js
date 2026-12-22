@@ -82,6 +82,7 @@ export function makeHandler(deps = {}) {
         return json(await api.checkout(user.uid, body.id, body.nonce), 200, cors);
       }
       if (url.pathname === '/verify') return json(await api.verify(user.uid, body.order, body.cancel === true), 200, cors);
+      if (url.pathname === '/accept') return json(await api.accept(user.uid, body.order, body.start, body.keep === true), 200, cors);
       if (url.pathname === '/use') return json(await api.use(user.uid, body.kind, body.nonce, body.start), 200, cors);
       return new Response(null, { status: 404, headers: cors });
     } catch (e) {

@@ -93,6 +93,7 @@ function createService(db,stripe,site,live,clock=Date.now){
           return {status:'review'};
         }
         S.grant(w,b,order,now);
+        w.inbox=[...(w.inbox||[]),{k,id:order.id}].slice(-20);
         if(order.days||order.id==='upgrade'||order.id==='founder'){
           b.periods.at(-1).ref=grantRef;
           tx.set(effectRef(order.u),b);
@@ -143,6 +144,28 @@ function createService(db,stripe,site,live,clock=Date.now){
       return {qty};
     });
   }
-  return {checkout,verify,use,settle};
+  // игрок нажал «Принять» (или «Оставить в запасе», keep) в окне покупки; повтор безопасен
+  async function accept(u,k,expectedStart,keep){
+    if(!valid(k))throw Error('request');
+    return db.runTransaction(async tx=>{
+      const order=(await tx.get(orderRef(k))).data();
+      if(!order||order.u!==u||order.live!==live||order.status!=='paid')throw Error('request');
+      if(order.accepted)return {bombs:0,energy:0};
+      let season=null;
+      if(!keep){
+        season=(await tx.get(db.doc('game/pixelV2'))).data();
+        if(!season||season.start!==expectedStart)throw Error('season');
+        if((await tx.get(db.doc('hallV2/s'+season.n))).exists)throw Error('season');
+      }
+      const [w,b]=await docs(tx,u),at=clock();
+      const out=keep?{bombs:0,energy:0}:S.accept(w,b,order.id,season,at);
+      w.inbox=(w.inbox||[]).filter(x=>x.k!==k);
+      tx.set(walletRef(u),w);
+      if(out.bombs||out.energy)tx.set(effectRef(u),b);
+      tx.update(orderRef(k),{accepted:at,kept:!!keep});
+      return out;
+    });
+  }
+  return {checkout,verify,use,accept,settle};
 }
 module.exports={createService,matches,valid};

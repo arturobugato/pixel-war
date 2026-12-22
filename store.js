@@ -350,21 +350,64 @@ window.createPWStore=function(host){
   function subscribeWallet(){
     walletOn=true;
     try{unsubs.push(lastDb.doc('shopWalletV1/'+lastU).onSnapshot(doc=>{
-      wallet=doc.exists?doc.data():S.initial();readyForPayments=true;rerender();
+      wallet=doc.exists?doc.data():S.initial();readyForPayments=true;rerender();inboxTick();
     },()=>{readyForPayments=false;rerender()}))}catch{}
   }
   const whenReady=fn=>{if(effectsReady)fn();else waiters.push(fn)};
   // для проверок: подложить книгу эффектов игрока
   function inject(u,b){const old=books.get(u);if(b)books.set(u,b);else books.delete(u);host.changed(earliest(old,b))}
+  // ---------- окно «Ты купил…»: появляется, пока покупка не принята, даже если вкладку закрыли сразу после оплаты ----------
+  let box=null,boxT=0,boxSince=0;const boxDone=new Set();
+  const bombsTxt=n=>n+' '+t(n%10===1&&n%100!==11?'бомба':n%10>1&&n%10<5&&(n%100<10||n%100>20)?'бомбы':'бомб',n===1?'bomb':'bombs');
+  const nextBuy=()=>(wallet.inbox||[]).find(x=>x&&S.catalog[x.id]&&!boxDone.has(x.k));
+  function inboxTick(){
+    clearTimeout(boxT);if(box||demo)return;
+    const it=nextBuy();if(!it){boxSince=0;return}
+    boxSince=boxSince||Date.now();
+    // ждём, пока загрузится карта и закроются викторина, ящик и вход
+    if((!host.state().active&&Date.now()-boxSince<12000)||document.querySelector('#quiz,#namebox,#chestov:not([hidden])')){boxT=setTimeout(inboxTick,700);return}
+    showBuy(it);
+  }
+  function showBuy(it){
+    const item=S.catalog[it.id],g=host.state(),stuff=item.bombs||item.energy,icon=/^don/.test(it.id)?(host.donStar?host.donStar(Number(it.id.slice(3))):'★'):host.icons()[item.bombs?'bomb':'ration'];
+    const got=[item.bombs?'+'+bombsTxt(item.bombs):'',item.energy?'+'+item.energy+' '+t('энергии','energy'):''].filter(Boolean).join(' · ');
+    const el=box=document.createElement('div');el.id='pwbuy';el.setAttribute('role','dialog');el.setAttribute('aria-modal','true');el.setAttribute('aria-labelledby','pwbuyh');
+    el.innerHTML=`<div class="pwb"><small>${t('Оплата прошла','Payment received')}</small><i>${icon||'★'}</i><h2 id="pwbuyh">${t('Ты купил: ','You bought: ')}${product(it.id)}</h2>${got&&!/^(bombs|refill)/.test(it.id)?`<b class="pwn">${got}</b>`:''}
+      <p>${!stuff?t('Уже действует. Спасибо за поддержку!','Already active. Thank you for the support!'):g.active?t('Прими, и они сразу появятся на карте. Действуют до конца сезона.','Accept and they appear on the map right away. Valid until the season ends.'):t('Сезон сейчас не идёт. Покупка подождёт в резерве.','No season is running. Your purchase will wait in Reserve.')}</p>
+      <p class="pwe" role="alert"></p><button type="button" class="btn gold" data-pwb="ok">${t('Принять','Accept')}</button>${stuff&&g.active?`<button type="button" class="btn" data-pwb="keep">${t('Оставить в резерве','Keep in Reserve')}</button>`:''}</div>`;
+    document.body.append(el);setTimeout(()=>el.querySelector('[data-pwb=ok]')?.focus({preventScroll:true}),50);
+    el.addEventListener('keydown',e=>{e.stopPropagation();if(e.key==='Tab'){const f=[...el.querySelectorAll('button')],i=f.indexOf(document.activeElement);e.preventDefault();f[(i+(e.shiftKey?-1:1)+f.length)%f.length].focus()}});
+    el.addEventListener('click',async e=>{
+      const b=e.target.closest('[data-pwb]');if(!b||b.disabled)return;
+      const keep=b.dataset.pwb==='keep'||!stuff||!g.active,all=el.querySelectorAll('button');all.forEach(x=>x.disabled=true);el.querySelector('.pwe').textContent='';
+      try{
+        const r=await request('accept',{order:it.k,start:host.state().season?.start||0,keep});
+        boxDone.add(it.k);el.remove();box=null;boxSince=0;
+        if(host.cheer)host.cheer();
+        const n=[r.bombs?bombsTxt(r.bombs):'',r.energy?r.energy+' '+t('энергии','energy'):''].filter(Boolean).join(' · ');
+        host.toast(n?t('На карте: +','On the map: +')+n:stuff?t('Покупка лежит в резерве','Your purchase is in Reserve'):product(it.id)+t(' — действует',' is active'),false,5000);
+        rerender();inboxTick();
+      }catch(x){all.forEach(y=>y.disabled=false);el.querySelector('.pwe').textContent=(x.message!=='failed'&&errors[x.message])||t('Не получилось. Проверь связь и нажми ещё раз — покупка не пропадёт.','That didn’t work. Check your connection and try again — your purchase is safe.')}
+    });
+  }
   function start(){
     if(!endpoint||demo||!params.has('order')||!['success','cancel'].includes(params.get('shop')))return;
     const next=new URL(location.href);
     next.searchParams.delete('order');next.searchParams.delete('shop');
     history.replaceState(null,'',next.href);
-    window.PIXWAR_AUTH?.ready.then(()=>{tab='reserve';host.open();perform(()=>verify(params.get('order'),params.get('shop')==='cancel'))});
+    window.PIXWAR_AUTH?.ready.then(async()=>{
+      if(params.get('shop')==='cancel'){tab='reserve';host.open();perform(()=>verify(params.get('order'),true));return}
+      host.toast(t('Проверяю оплату…','Checking your payment…'),false,8000);
+      // оплачено — откроется окно «Ты купил…»; Stripe ещё думает — показываем резерв с заказом
+      for(let i=0;i<4;i++){
+        try{const r=await request('verify',{order:params.get('order'),cancel:false});if(r.status==='paid'){inboxTick();return}if(r.status!=='pending')break}catch(e){if(i===3)break}
+        await new Promise(r=>setTimeout(r,2500));
+      }
+      tab='reserve';host.open();perform(()=>verify(params.get('order'),false));
+    });
   }
   function link(){
     return `<button type="button" class="btn" data-open="sup">${t('Пропуск и снабжение','Pass and supplies')}<small>${t('Прогресс, резерв и боевой отчёт','Progress, reserve and battle report')}</small></button>`;
   }
-  return {watch,start,book,view,link,move,name,whenReady,ready:()=>effectsReady,inject,limitText:capText};
+  return {_wallet:w=>{wallet=w;inboxTick()},watch,start,book,view,link,move,name,whenReady,ready:()=>effectsReady,inject,limitText:capText};
 };

@@ -80,6 +80,18 @@
     book.drops.push({kind,qty,at:Math.max(season.start,t-30000),start:season.start,n:season.n});
     return qty;
   }
+  // «Принять» после покупки: всё купленное этим заказом сразу попадает в сезон, без дневного лимита переносов
+  function accept(wallet,book,id,season,t){
+    if (!Number.isSafeInteger(season?.start)||!Number.isInteger(season.n)||t<season.start||t>=season.start+7*DAY) throw Error('season');
+    const item=catalog[id],out={bombs:0,energy:0};
+    if (!item) throw Error('unknown');
+    for (const kind of ['bombs','energy']) {
+      const qty=Math.min(item[kind],wallet[kind]||0); if(!qty) continue;
+      wallet[kind]-=qty; out[kind]=qty;
+      book.drops.push({kind,qty,at:Math.max(season.start,t-30000),start:season.start,n:season.n});
+    }
+    return out;
+  }
   function drops(book,season,t){
     const v={bombs:0,energy:0};
     for(const d of book?.drops||[]) if(d.at<=t&&d.n===season.n&&d.start===season.start) v[d.kind]+=d.qty;
@@ -131,6 +143,6 @@
     }
     return list;
   }
-  const api=Object.freeze({DAY,LIMIT,catalog,amount,initial,empty,perks,quote,grant,redeem,drops,boundaries,reward,goals,track,advance,claim,iso});
+  const api=Object.freeze({DAY,LIMIT,catalog,amount,initial,empty,perks,quote,grant,redeem,accept,drops,boundaries,reward,goals,track,advance,claim,iso});
   if(typeof module==='object'&&module.exports)module.exports=api;else root.PWStore=api;
 })(globalThis);

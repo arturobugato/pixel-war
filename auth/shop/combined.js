@@ -3,7 +3,7 @@
 import auth from '../worker.js';
 import { makeHandler } from './shop-worker.js';
 const shop = makeHandler();
-const SHOP = new Set(['/checkout', '/verify', '/use', '/webhook', '/status']);
+const SHOP = new Set(['/checkout', '/verify', '/use', '/accept', '/webhook', '/status']);
 export default {
   fetch(req, env, ctx) {
     return SHOP.has(new URL(req.url).pathname) ? shop(req, env) : auth.fetch(req, env, ctx);

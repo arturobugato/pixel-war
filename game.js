@@ -3103,7 +3103,7 @@
     // изменилась книга покупок: пересчитать карту с первого затронутого момента (как при опоздавшем ходе)
     changed:(from)=>{refreshNames();if(LIVE&&season&&!liveLoading&&!sealed){if(!(from>-Infinity)||from<=season.start)dirtyHistory=true;else if(from!==Infinity)dirtyFrom=Math.min(dirtyFrom,from-season.start);applyStream(timeNow())}
       if(st){renderEnergy();renderMe()}if(panel==='sup'||panel==='rank')renderPanel();req()},
-    save:()=>{bagTouch();saveSoon()},
+    save:()=>{bagTouch();saveSoon()}, cheer:()=>jingle('city-won'),
     point:i=>{const [x,y]=xyOf(i);return [sx(x+S/2),sy(y+S/2)]}
   });
   shopBookOf=u=>store.book(u);
@@ -5662,7 +5662,7 @@
     fullReplay: () => { const t0 = performance.now(); dirtyHistory = true; applyStream(); return Math.round(performance.now() - t0); },
     seqN: () => seq.length,
     cellsOfC: c => cellsOf[c].slice(), jingLog, mus: () => mus && { n: musCur, paused: mus.paused, t: mus.currentTime, g: musG.gain.value }, musNext, cityCells: () => cityAt.map((i, k) => [i, cities[k].n, cities[k].ci, cities[k].cap]), pen: penSound, quiz: quiz._t, bagRaw: () => B,
-    shopInject: (u, b) => store.inject(u, b), shopReady: () => store.ready(), season0: () => season && season.start,
+    shopWallet: w => store._wallet(w), shopInject: (u, b) => store.inject(u, b), shopReady: () => store.ready(), season0: () => season && season.start,
     bombsOf: u => { const p = players.get(safeId(u)); const t = season.start + timeNow(); return p ? [p.bombs, capacity(p, t), interval(p, t)] : null; },
     supWrite: (id, d) => db.collection('supportersV2').doc(id).set(d), donAt: (u, t) => donAt(u, t || Date.now()), capOf: u => { const p = players.get(safeId(u)); return p ? [capacity(p, Date.now()), Math.round(interval(p, Date.now())), p.rank, p.bombs] : null; }, openPanel: k => openPanel(k),
     wfeed: () => wfeed.map(e => [e.k, e.a, e.b, e.n]), wtext: () => wfeed.slice(-8).map(wText), panel: (k, t) => { if (t) rankTab = t; openPanel(k); },
