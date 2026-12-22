@@ -161,7 +161,8 @@ window.createPWStore=function(host){
     <div class="pw-tabs">${Object.entries(names).map(([k,label])=>button('tab-'+k,label,tab===k?'chosen':'')).join('')}</div>
     <div class="pw-status" role="status">${esc(busy?t('Подожди…','Please wait…'):notice||disclaimer)}</div>
     ${tab==='offers'?offers(a):tab==='reserve'?inventory(g,a):tab==='pass'?progress(g,a):report(g,a)}
-    ${notice?`<small>${disclaimer}</small>`:''}</div>`;
+    ${notice?`<small>${disclaimer}</small>`:''}
+    <p class="pw-law"><a href="terms/" target="_blank" rel="noopener">${t('Условия и возврат','Terms and refunds')}</a> · <a href="privacy/" target="_blank" rel="noopener">${t('Конфиденциальность','Privacy')}</a> · <a href="mailto:support@pixelwargame.com">support@pixelwargame.com</a></p></div>`;
   }
   function collect(){
     const g=host.state(); if(!g.ready||!g.bag)return;

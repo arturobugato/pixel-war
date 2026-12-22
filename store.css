@@ -54,3 +54,5 @@
 #pwbuy h2{margin:0;font-family:var(--disp);font-weight:400;font-size:25px;line-height:1.15}#pwbuy .pwn{font-size:22px;color:#1D7F52}#pwbuy p{margin:0;font-size:14.5px}#pwbuy .pwe{color:#A3241B;font-weight:600}#pwbuy .pwe:empty{display:none}
 #pwbuy .btn{min-height:48px;text-align:center}#pwbuy .btn:disabled{opacity:.55}
 @media(prefers-reduced-motion:reduce){#pwbuy .pwb{animation:none}}
+
+.pw-law{font-size:14px;line-height:1.6;margin:16px 0 4px;color:#56626A}.pw-law a{color:#194f93;overflow-wrap:anywhere}
