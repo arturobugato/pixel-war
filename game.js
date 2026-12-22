@@ -3519,6 +3519,16 @@
   let AC = null;
   function ac0() { try { AC = AC || new (window.AudioContext || window.webkitAudioContext)(); if (AC.state !== 'running') AC.resume(); return AC; } catch (e) { return null; } }
   function ac() { return sndOn ? ac0() : null; }
+  // громкость по видам звука: музыка, маркер, сигналы городов и стран, ящики и прочее; 100 — как задумано
+  const VOL = { m: 100, pen: 100, jing: 100, fx: 100 }, BUS = {};
+  try { const v = JSON.parse(localStorage.getItem('pixwar-vol') || '{}'); for (const k in VOL) if (v && Number.isFinite(v[k])) VOL[k] = Math.max(0, Math.min(100, v[k])); } catch (e) { /* */ }
+  const volK = k => Math.pow(VOL[k] / 100, 1.6);
+  function bus(k) { const a = ac0(); if (!BUS[k]) { BUS[k] = a.createGain(); BUS[k].gain.value = volK(k); BUS[k].connect(a.destination); } return BUS[k]; }
+  function volSet(k, v) {
+    VOL[k] = Math.max(0, Math.min(100, Math.round(v) || 0)); try { localStorage.setItem('pixwar-vol', JSON.stringify(VOL)); } catch (e) { /* */ }
+    if (k === 'm') { if (!VOL.m) { if (mus) mus.pause(); } else if (musOn) { musStart(); musVol(musLvl(), 0.15); } } else if (BUS[k]) BUS[k].gain.value = volK(k);
+  }
+  const musLvl = () => MUS_VOL * volK('m');
 
   // ---------- фоновая музыка: шесть треков вперемешку, на штурме — военные ----------
   const MUS_ALL = [1, 2, 3, 4, 6, 7], MUS_N = MUS_ALL.length, MUS_WAR = [2, 3, 4], MUS_VOL = 0.19;
@@ -3531,19 +3541,18 @@
   }
   function musVol(v, sec) { if (!musG) return; const t = AC.currentTime, g = musG.gain; g.cancelScheduledValues(t); g.setValueAtTime(Math.max(0.0001, g.value), t); g.linearRampToValueAtTime(v, t + sec); }
   function musNext() { if (!mus) return; musCur = musPick(); mus.src = 'audio/m' + musCur + '.mp3'; musPlay(); }
-  function musPlay() { if (!mus || !musOn || document.hidden) return; const p = mus.play(); if (p) p.catch(() => { /* браузер ждёт касания — попробуем на следующем */ }); }
+  function musPlay() { if (!mus || !musOn || !VOL.m || document.hidden) return; const p = mus.play(); if (p) p.catch(() => { /* браузер ждёт касания — попробуем на следующем */ }); }
   function musStart() {
-    if (!musOn || !$('#load').hidden) return;
+    if (!musOn || !VOL.m || !$('#load').hidden) return;
     const a = ac0(); if (!a) return;
     if (!mus) {
       mus = new Audio(); mus.preload = 'auto'; musG = a.createGain(); musG.gain.value = 0.0001; a.createMediaElementSource(mus).connect(musG).connect(a.destination);
       mus.addEventListener('ended', musNext); mus.addEventListener('playing', () => { musBad = 0; });
       mus.addEventListener('error', () => { if (++musBad < 4) setTimeout(musNext, 5000 * musBad); });
-      musNext(); musVol(MUS_VOL, 4);
+      musNext(); musVol(musLvl(), 4);
     } else if (mus.paused) musPlay();
   }
-  function musToggle() { musOn = !musOn; try { localStorage.setItem('pixwar-music', musOn ? '1' : '0'); } catch (e) { /* */ } musLabel(); if (musOn) { musStart(); musVol(MUS_VOL, 1); } else if (mus) mus.pause(); }
-  function musLabel() { const b = $('#musm'); if (b) { b.setAttribute('aria-checked', String(musOn)); b.innerHTML = T('Музыка') + ' <span>' + (musOn ? T('включена') : T('выключена')) + '</span>'; } }
+  function musSet(on) { musOn = on; try { localStorage.setItem('pixwar-music', on ? '1' : '0'); } catch (e) { /* */ } if (on) { musStart(); musVol(musLvl(), 1); } else if (mus) mus.pause(); }
   for (const ev of ['pointerup', 'keydown']) window.addEventListener(ev, () => { if (!touched) { touched = true; setTimeout(() => { if (sndOn) for (const k in JING) jingLoad(k); }, 8000); } if (musOn && (!mus || mus.paused)) musStart(); }, true);
   document.addEventListener('visibilitychange', () => { if (!mus) return; if (document.hidden) mus.pause(); else { ac0(); musPlay(); } });
 
@@ -3561,8 +3570,8 @@
     const me0 = jing = { p: JING[k], s: null, k }; jingLog.push(k); if (jingLog.length > 20) jingLog.shift();
     jingLoad(k).then(buf => {
       const a = ac(); if (jing !== me0) return; if (!a || document.hidden) { jing = null; return; }
-      const s = me0.s = a.createBufferSource(), g = a.createGain(); g.gain.value = 0.6; s.buffer = buf; s.connect(g).connect(a.destination);
-      musVol(MUS_VOL * 0.15, 0.3); s.onended = () => { if (jing === me0) { jing = null; musVol(MUS_VOL, 2); } }; s.start();
+      const s = me0.s = a.createBufferSource(), g = a.createGain(); g.gain.value = 0.6; s.buffer = buf; s.connect(g).connect(bus('jing'));
+      musVol(musLvl() * 0.15, 0.3); s.onended = () => { if (jing === me0) { jing = null; musVol(musLvl(), 2); } }; s.start();
     }).catch(() => { if (jing === me0) jing = null; });
   }
   const jingLog = [];
@@ -3594,7 +3603,7 @@
     const a = ac(); if (!a) return; const t = a.currentTime + (o.at || 0), osc = a.createOscillator(), v = a.createGain();
     osc.type = o.type || 'sine'; osc.frequency.setValueAtTime(f, t); if (o.f2) osc.frequency.exponentialRampToValueAtTime(o.f2, t + d);
     v.gain.setValueAtTime(0.0001, t); v.gain.exponentialRampToValueAtTime(o.g || 0.2, t + (o.att || 0.005)); v.gain.exponentialRampToValueAtTime(0.0001, t + d);
-    osc.connect(v).connect(a.destination); osc.start(t); osc.stop(t + d + 0.05);
+    osc.connect(v).connect(bus('fx')); osc.start(t); osc.stop(t + d + 0.05);
   }
   let NOISE = null;
   function noise(d, o = {}) {
@@ -3603,7 +3612,7 @@
     const src = a.createBufferSource(); src.buffer = NOISE; const lp = a.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.setValueAtTime(o.lp || 2000, t); if (o.f2) lp.frequency.exponentialRampToValueAtTime(o.f2, t + d);
     const hp = a.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = o.hp || 20;
     const v = a.createGain(); v.gain.setValueAtTime(0.0001, t); v.gain.exponentialRampToValueAtTime(o.g || 0.2, t + (o.att || 0.01)); v.gain.exponentialRampToValueAtTime(0.0001, t + d);
-    src.connect(lp).connect(hp).connect(v).connect(a.destination); src.start(t); src.stop(t + d + 0.05);
+    src.connect(lp).connect(hp).connect(v).connect(bus('fx')); src.start(t); src.stop(t + d + 0.05);
   }
   // закраска клетки: настоящий штрих маркера, каждый раз другой; серия подряд чуть быстрее, по крепкой клетке — короткое тихое касание
   let PEN = null, penLast = -1, penRun = 0, penT = 0;
@@ -3616,7 +3625,7 @@
       const s = a.createBufferSource(), g = a.createGain(), t = a.currentTime; s.buffer = PEN[k];
       s.playbackRate.value = (soft ? 0.85 : 1 + penRun * 0.025) * (0.96 + Math.random() * 0.08); g.gain.setValueAtTime(soft ? 0.45 : 0.8, t);
       if (soft) { g.gain.setValueAtTime(0.45, t + 0.045); g.gain.linearRampToValueAtTime(0.0001, t + 0.09); }
-      s.connect(g).connect(a.destination); s.start(t); if (soft) s.stop(t + 0.1);
+      s.connect(g).connect(bus('pen')); s.start(t); if (soft) s.stop(t + 0.1);
     } catch (e) { /* звук не должен мешать ходу */ }
   }
   // звуки «посылки из штаба»: дерево, сургуч, бумага, штамп и короткий горн
@@ -3649,7 +3658,7 @@
   const CHUTE = '<svg class="chute" viewBox="0 0 220 150" aria-hidden="true"><path class="ln" d="M12 74L88 148M66 74L98 148M110 70V148M154 74L122 148M208 74L132 148"/><path class="cn" d="M8 76C8 30 52 4 110 4s102 26 102 72c-14-12-36-12-50 0-14-12-36-12-52 0-16-12-38-12-52 0-14-12-36-12-50 0z"/><path class="cs" d="M58 76C58 34 78 8 110 4c32 4 52 30 52 72-14-12-36-12-52 0-16-12-38-12-52 0z"/><path class="ln" d="M58 76C58 34 78 8 110 4M162 76C162 34 142 8 110 4M110 4v72"/></svg>';
   let CR = null, ARR = null, crThen = null, arrT = [];
   // занят ли экран окном, поверх которого ящик показывать нельзя
-  const crBusy = () => !$('#chestov').hidden || !!document.querySelector('#namebox,#quiz,#pwbuy') || !$('#news').hidden || !$('#cer').hidden || !$('#start').hidden || !$('#over').hidden;
+  const crBusy = () => !$('#chestov').hidden || !!document.querySelector('#namebox,#quiz,#pwbuy,#sndbox') || !$('#news').hidden || !$('#cer').hidden || !$('#start').hidden || !$('#over').hidden;
   // ящик спускается на парашюте поверх карты и ждёт, пока его вскроют; then — что показать после
   function crateArrive(k, then) {
     const ov = $('#chestov'), day = k === 'c';
@@ -3784,13 +3793,37 @@
     SFX.fanfare(); crLater(() => SFX.stamp(), 700); sparks(el.querySelector('.sparks'), 20);
     setTimeout(() => { const b = sum.querySelector('.btn'); if (b) b.focus({ preventScroll: true }); }, 60);
   }
-  function sndLabel() { const b = $('#sndm'); if (b) { b.setAttribute('aria-checked', String(sndOn)); b.innerHTML = T('Звук') + ' <span>' + (sndOn ? T('включён') : T('выключен')) + '</span>'; } }
-  $('#sndm').onclick = () => { crSound(); penSound(false); };
-  $('#musm').onclick = musToggle;
-  sndLabel(); musLabel();
+  function sndSet(on) { sndOn = on; try { localStorage.setItem('pixwar-sound', on ? '1' : '0'); } catch (e) { /* */ } }
+  // окно «Настройки звука»: два выключателя и ползунки; отпустил ползунок — слышишь пример
+  function sndBox() {
+    if ($('#sndbox')) return; closeMenus();
+    const el = document.createElement('div'), from = document.activeElement; el.id = 'sndbox'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-labelledby', 'sbh');
+    const sw = (k, t, on) => '<label class="sbsw"><b>' + esc(t) + '</b><input type="checkbox" role="switch" data-sw="' + k + '"' + (on ? ' checked' : '') + '><i aria-hidden="true"></i></label>';
+    const sl = (k, t) => '<label class="sbr"><span>' + esc(t) + '</span><output>' + VOL[k] + '%</output><input type="range" min="0" max="100" step="5" value="' + VOL[k] + '" data-v="' + k + '" style="--p:' + VOL[k] + '%"></label>';
+    el.innerHTML = '<div class="sb"><h2 id="sbh">' + esc(T('Настройки звука')) + '</h2>' +
+      '<section data-g="m">' + sw('m', T('Музыка'), musOn) + sl('m', T('Громкость музыки')) + '</section>' +
+      '<section data-g="s">' + sw('s', T('Звуки игры'), sndOn) + sl('pen', T('Фломастер')) + sl('jing', T('Города и столицы')) + sl('fx', T('Ящики и прочее')) + '</section>' +
+      '<button type="button" class="btn gold" data-sb="ok">' + esc(T('Готово')) + '</button></div>';
+    const gate = () => { for (const [g, on] of [['m', musOn], ['s', sndOn]]) { const s = el.querySelector('[data-g=' + g + ']'); s.classList.toggle('off', !on); s.querySelectorAll('[type=range]').forEach(x => { x.disabled = !on; }); } };
+    const close = () => { el.remove(); if (from && from.isConnected && from.focus) from.focus({ preventScroll: true }); };
+    el.addEventListener('input', e => { const k = e.target.dataset.v; if (!k) return; volSet(k, +e.target.value); e.target.style.setProperty('--p', VOL[k] + '%'); e.target.parentNode.querySelector('output').textContent = VOL[k] + '%'; });
+    el.addEventListener('change', e => {
+      const k = e.target.dataset.v, w = e.target.dataset.sw;
+      if (w === 'm') musSet(e.target.checked); else if (w === 's') { sndSet(e.target.checked); if (sndOn) penSound(false); }
+      if (w) gate(); if (!k || !VOL[k]) return;
+      if (k === 'pen') penSound(false); else if (k === 'jing') jingle('city-won'); else if (k === 'fx') SFX.stamp();
+    });
+    el.addEventListener('click', e => { if (e.target === el || e.target.closest('[data-sb=ok]')) close(); });
+    el.addEventListener('keydown', e => {
+      e.stopPropagation(); if (e.key === 'Escape') { e.preventDefault(); close(); return; }
+      if (e.key !== 'Tab') return; const f = [...el.querySelectorAll('input:not([disabled]),button')], i = f.indexOf(document.activeElement);
+      if (e.shiftKey ? i <= 0 : i === f.length - 1) { e.preventDefault(); f[e.shiftKey ? f.length - 1 : 0].focus(); }
+    });
+    document.body.appendChild(el); gate(); el.querySelector('input').focus({ preventScroll: true });
+  }
+  $('#sndm').onclick = sndBox;
   function crSound() {
-    sndOn = !sndOn; try { localStorage.setItem('pixwar-sound', sndOn ? '1' : '0'); } catch (e) { /* */ }
-    sndLabel();
+    sndSet(!sndOn);
     const b = $('#chestov .crsnd'); if (b) { b.innerHTML = sndOn ? SND_ON : SND_OFF; b.setAttribute('aria-pressed', String(sndOn)); b.setAttribute('aria-label', sndOn ? T('Выключить звук') : T('Включить звук')); }
     if (sndOn && b) SFX.tick(1);
   }
