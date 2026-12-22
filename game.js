@@ -3411,7 +3411,7 @@
     if (LIVE && !liveLoading && myTier() >= 3 && B.rkd !== d) { B.rkd = d; earn(5); bagTouch(); }
     const sd = st && st.streak ? st.streak.days || 0 : 0;
     if (sd > B.tot.sm) { B.tot.sm = sd; bagTouch(); }
-    if (sd >= 7 && sd % 7 === 0 && B.skd !== d) { B.skd = d; B.ch.g++; stamp(T('Генеральский ящик'), sd + T(' дней подряд')); bagTouch(); }
+    if (sd >= 7 && sd % 7 === 0 && B.skd !== d) { B.skd = d; B.ch.g++; stamp(T('Генеральский ящик'), sd + T(' дней подряд')); bagTouch(); setTimeout(() => crateFall('g'), 2600); }
     const inv = st ? st.invites || 0 : 0;
     if (LIVE && inv > (B.inv0 || 0) && B.invS === seasonTag()) { B.tot.inv += inv - B.inv0; B.inv0 = inv; bagTouch(); }
     else if (LIVE && B.invS !== seasonTag()) { B.invS = seasonTag(); B.inv0 = inv; bagTouch(); }
@@ -3424,7 +3424,7 @@
       q.p = Math.min(q.n, q.p + n);
       if (q.p >= q.n) { q.done = 1; B.tot.q++; earn(q.c); stamp(T('Задание выполнено'), qText(q.k, q.n) + ' · +' + q.c); }
     }
-    if (B.q.length && B.q.every(q => q.done) && !B.qChest) { B.qChest = 1; B.ch.r++; setTimeout(() => stamp(T('Все задания дня'), T('редкий ящик ждёт в обозе')), 2900); }
+    if (B.q.length && B.q.every(q => q.done) && !B.qChest) { B.qChest = 1; B.ch.r++; setTimeout(() => stamp(T('Все задания дня'), T('редкий ящик ждёт в обозе')), 2900); setTimeout(() => crateFall('r'), 3600); }
   }
   // сыгранный ход: история дня, итоги, задания, жетоны за захваты
   function onMyMove(op, c, res, ownerBefore) {
@@ -3504,13 +3504,13 @@
     else { out.coins = 100; add('bomb', 3); add('shield', 2); add('march', 1); }
     return out;
   }
-  function openChest(k) {
+  function openChest(k, hit) {
     if (!B || !CHESTS[k] || B.ch[k] < 1) return;
     B.ch[k]--; B.tot.ch++;
     const got = rollChest(k);
     B.coins += got.coins; hist(today())[4] += got.coins;
     for (const i in got.it) B.it[i] += got.it[i];
-    ordTick(false); bagTouch(); showChest(k, got);
+    ordTick(false); bagTouch(); showChest(k, got, hit);
   }
   // ---------- вскрытие ящика в духе Clash Royale ----------
   // Ящик падает, по нажатию трясётся и взрывается светом; награды вылетают по одной — каждая по нажатию; в конце сводка.
@@ -3622,6 +3622,8 @@
   // звуки «посылки из штаба»: дерево, сургуч, бумага, штамп и короткий горн
   const SFX = {
     drop() { noise(0.25, { g: 0.06, lp: 2500, f2: 500, att: 0.2 }); tone(120, 0.32, { f2: 48, g: 0.6, at: 0.3 }); noise(0.16, { g: 0.32, lp: 900, hp: 120, at: 0.3 }); noise(0.05, { g: 0.12, lp: 2200, hp: 700, at: 0.42 }); noise(0.05, { g: 0.08, lp: 2200, hp: 700, at: 0.5 }); },
+    drop0() { tone(120, 0.32, { f2: 48, g: 0.6 }); noise(0.16, { g: 0.32, lp: 900, hp: 120 }); noise(0.05, { g: 0.12, lp: 2200, hp: 700, at: 0.12 }); noise(0.05, { g: 0.08, lp: 2200, hp: 700, at: 0.2 }); },
+    hit(q) { noise(0.04, { g: 0.3, lp: 5200 + q * 900, hp: 1600 }); tone(150 + q * 26, 0.13, { f2: 70, g: 0.42 }); noise(0.09, { g: 0.16, lp: 1500, hp: 240 }); for (let k = 0; k < 2 + q * 2; k++) noise(0.02, { g: 0.06, lp: 8000, hp: 2600, at: 0.06 + k * 0.035 }); },
     wobble() { noise(0.05, { g: 0.07, lp: 1600, hp: 500 }); tone(150, 0.08, { type: 'triangle', g: 0.04 }); },
     rattle(q) { noise(0.045, { g: 0.13, lp: 1900 + q * 120, hp: 600 }); tone(140 + q * 12, 0.06, { type: 'triangle', g: 0.07 }); },
     burst() { noise(0.03, { g: 0.3, lp: 9000, hp: 3000 }); noise(0.06, { g: 0.2, lp: 7000, hp: 2500, at: 0.04 }); tone(90, 0.45, { f2: 40, g: 0.5, at: 0.02 }); tone(70, 0.5, { type: 'sawtooth', f2: 45, g: 0.03, at: 0.05 }); noise(0.5, { g: 0.12, lp: 4000, f2: 800, hp: 900, at: 0.1, att: 0.08 }); },
@@ -3642,9 +3644,50 @@
     '<rect class="band" x="40" y="66" width="18" height="90"/><rect class="band" x="140" y="66" width="18" height="90"/><g class="rv"><circle cx="49" cy="74" r="2"/><circle cx="49" cy="148" r="2"/><circle cx="149" cy="74" r="2"/><circle cx="149" cy="148" r="2"/></g>' +
     '<text class="st" x="99" y="119" text-anchor="middle">' + esc(T('ОБОЗ')) + '</text><text class="no" x="99" y="141" text-anchor="middle">№ ' + no + '</text></g>' +
     '<g class="lid"><rect class="bx" x="10" y="40" width="180" height="28" rx="2"/><rect class="hz" x="168" y="42" width="20" height="24"/><path class="pl" d="M10 54h180"/><rect class="band" x="38" y="40" width="18" height="28"/><rect class="band" x="144" y="40" width="18" height="28"/></g>' +
-    '<g class="seal"><path d="M100 51c6 0 9 2 11.5 5 3.5 1 6 4.5 5.5 9 1.5 3.5 0 8-3.5 10-1.5 4-6 6-10 5-3 2-8 1.5-10-1-4.5-.5-7.5-4-7-8.5-2-3.5-.5-8 3-10 1-4 5.5-7 10.5-9.5z"/><path class="sv" d="M100 58l2.6 5.4 5.9.8-4.3 4.1 1 5.8-5.2-2.8-5.2 2.8 1-5.8-4.3-4.1 5.9-.8z"/></g></svg>';
-  let CR = null;
-  function showChest(k, got) {
+    '<g class="seal"><path d="M100 51c6 0 9 2 11.5 5 3.5 1 6 4.5 5.5 9 1.5 3.5 0 8-3.5 10-1.5 4-6 6-10 5-3 2-8 1.5-10-1-4.5-.5-7.5-4-7-8.5-2-3.5-.5-8 3-10 1-4 5.5-7 10.5-9.5z"/><path class="sv" d="M100 58l2.6 5.4 5.9.8-4.3 4.1 1 5.8-5.2-2.8-5.2 2.8 1-5.8-4.3-4.1 5.9-.8z"/><path class="ck" d="M101 50l-3 7 4 4-5 6 4 5-2 8"/></g></svg>';
+  // парашют ящика: купол полосами цвета ящика и стропы
+  const CHUTE = '<svg class="chute" viewBox="0 0 220 150" aria-hidden="true"><path class="ln" d="M12 74L88 148M66 74L98 148M110 70V148M154 74L122 148M208 74L132 148"/><path class="cn" d="M8 76C8 30 52 4 110 4s102 26 102 72c-14-12-36-12-50 0-14-12-36-12-52 0-16-12-38-12-52 0-14-12-36-12-50 0z"/><path class="cs" d="M58 76C58 34 78 8 110 4c32 4 52 30 52 72-14-12-36-12-52 0-16-12-38-12-52 0z"/><path class="ln" d="M58 76C58 34 78 8 110 4M162 76C162 34 142 8 110 4M110 4v72"/></svg>';
+  let CR = null, ARR = null, crThen = null, arrT = [];
+  // занят ли экран окном, поверх которого ящик показывать нельзя
+  const crBusy = () => !$('#chestov').hidden || !!document.querySelector('#namebox,#quiz,#pwbuy') || !$('#news').hidden || !$('#cer').hidden || !$('#start').hidden || !$('#over').hidden;
+  // ящик спускается на парашюте поверх карты и ждёт, пока его вскроют; then — что показать после
+  function crateArrive(k, then) {
+    const ov = $('#chestov'), day = k === 'c';
+    ov.innerHTML = '<div class="arr" data-k="' + k + '" role="dialog" aria-modal="true" aria-labelledby="arrn" style="--cc:' + CHESTS[k].col + '"><div class="arrays" aria-hidden="true"></div>' +
+      '<div class="arhead"><b id="arrn">' + esc(day ? T('Ящик дня') : CHESTS[k].n) + '</b><span>' + esc(day ? T('Награда за сегодняшний вход') : CHESTS[k].how) + '</span></div>' +
+      '<div class="crchest">' + CHUTE + crateSvg(String(((B && B.tot.ch) || 0) + 1).padStart(4, '0')) + '<div class="sparks" aria-hidden="true"></div></div>' +
+      '<div class="arbtn"><button type="button" class="btn gold" data-bag="arropen">' + esc(T('Вскрыть ящик')) + '</button><button type="button" class="arlater" data-bag="arrlater">' + esc(T('Потом, убрать в обоз')) + '</button></div></div>';
+    ov.hidden = false; ov.classList.remove('open'); ARR = { k, t: Date.now() }; crThen = then || null;
+    $('#away').hidden = true; $('#why').hidden = true; closeMenus();
+    const el = ov.querySelector('.arr'), land = calm() ? 0 : 1500;
+    arrT = [setTimeout(() => { if (!ARR) return; el.classList.add('land'); SFX.drop0(); sparks(el.querySelector('.sparks'), 14); }, land),
+      setTimeout(() => { if (!ARR) return; el.classList.add('wait'); const b = el.querySelector('.btn'); if (b) b.focus({ preventScroll: true }); }, land + 450)];
+  }
+  function arrEnd() { for (const t of arrT) clearTimeout(t); arrT = []; ARR = null; }
+  function arrOpen() {
+    if (!ARR || Date.now() - ARR.t < 350) return;
+    const k = ARR.k; arrEnd(); if (!B || B.ch[k] < 1) { closeChest(); return; }
+    openChest(k, true);
+  }
+  // «Потом»: ящик улетает на кнопку «Обоз» и ждёт там
+  function arrLater() {
+    if (!ARR) return;
+    const c = $('#chestov .crchest .crate2'), b = $('#dock [data-open=bag]'); arrEnd();
+    if (!c || !b || !b.offsetParent || calm()) { closeChest(); return; }
+    const f = c.getBoundingClientRect(), t = b.getBoundingClientRect(), g = c.cloneNode(true);
+    g.setAttribute('class', 'crate2 arfly'); g.style.cssText = 'left:' + f.left + 'px;top:' + f.top + 'px;width:' + f.width + 'px;height:' + f.height + 'px;--cc:' + getComputedStyle(c).getPropertyValue('--cc');
+    document.body.appendChild(g); closeChest(); void g.getBoundingClientRect();
+    g.style.transform = 'translate(' + (t.left + t.width / 2 - f.left - f.width / 2) + 'px,' + (t.top + t.height / 2 - f.top - f.height / 2) + 'px) scale(.14)'; g.style.opacity = '.2';
+    setTimeout(() => { g.remove(); bagBump(); }, 560);
+  }
+  function bagBump() { const b = $('#dock [data-open=bag]'); if (!b) return; b.classList.remove('bump'); void b.offsetWidth; b.classList.add('bump'); SFX.wobble(); setTimeout(() => b.classList.remove('bump'), 700); }
+  // ящик за задания или серию: маленький, падает на кнопку «Обоз» и не мешает играть
+  function crateFall(k) {
+    const b = $('#dock [data-open=bag]'); if (!b || !b.offsetParent || lapse || document.hidden || calm()) { bagBump(); return; }
+    const t = b.getBoundingClientRect(), d = document.createElement('div'); d.className = 'crfall'; d.dataset.k = k; d.style.cssText = '--cc:' + CHESTS[k].col + ';left:' + (t.left + t.width / 2 - 38) + 'px;--to:' + (t.top - 74) + 'px';
+    d.innerHTML = '<div>' + CHUTE + crateSvg('') + '</div>'; document.body.appendChild(d); setTimeout(() => { d.remove(); bagBump(); }, 2350);
+  }
+  function showChest(k, got, hit) {
     const ov = $('#chestov'), C0 = CHESTS[k], no = String((B && B.tot.ch) || 1).padStart(4, '0');
     const list = [];
     if (got.coins) list.push({ ic: 'coins', n: got.coins, t: plural(got.coins, T('жетон'), T('жетона'), T('жетонов')), d: T('тратятся в лавке обоза'), coins: true });
@@ -3654,36 +3697,46 @@
       '<div class="crtop"><button type="button" class="crsnd" data-bag="snd" aria-label="' + (sndOn ? T('Выключить звук') : T('Включить звук')) + '" aria-pressed="' + sndOn + '">' + (sndOn ? SND_ON : SND_OFF) + '</button>' +
       '<div class="crhead"><p class="crname">' + esc(C0.n) + '</p><p class="crsub">' + esc(T('Посылка из штаба')) + ' · № ' + no + ' · ' + dmy(Date.now()) + '</p></div>' +
       '<button type="button" class="crskip" data-bag="chskip">' + esc(T('Пропустить')) + '</button></div>' +
-      '<div class="crstage"><div class="crchest">' + crateSvg(no) + '<div class="crleft" aria-live="polite"><b>' + list.length + '</b></div></div><div class="crcard" hidden></div><div class="sparks" aria-hidden="true"></div></div>' +
+      '<div class="crstage"><div class="beam" aria-hidden="true"></div><div class="crchest">' + crateSvg(no) + '<div class="crleft" aria-live="polite"><b>' + list.length + '</b></div></div><div class="crcard" hidden></div><div class="sparks" aria-hidden="true"></div></div>' +
       '<p class="crhint">' + esc(T('Нажми, чтобы вскрыть печать')) + '</p><div class="crtray" aria-label="' + esc(T('Уже получено')) + '"></div><div class="crsum" hidden></div></div>';
     ov.hidden = false; ov.classList.remove('open');
-    CR = { k, list, i: -1, phase: 'drop', lock: 0, timers: [], no };
-    const el = ov.querySelector('.cr'); void el.offsetWidth; el.classList.add('drop');
-    SFX.drop();
-    crLater(() => { if (!CR) return; CR.phase = 'idle'; el.classList.remove('drop'); el.classList.add('idle'); }, 750);
+    CR = { k, list, i: -1, phase: hit ? 'idle' : 'drop', lock: 0, timers: [], no, hit: 0 };
+    const el = ov.querySelector('.cr'); void el.offsetWidth;
+    if (hit) { el.classList.add('idle', 'from'); crLater(() => crTap(), 260); }
+    else { el.classList.add('drop'); SFX.drop(); }
+    if (!hit) crLater(() => { if (!CR || CR.phase !== 'drop') return; CR.phase = 'idle'; el.classList.remove('drop'); el.classList.add('idle'); }, 750);
     crLater(() => { if (CR && CR.phase === 'idle') SFX.wobble(); }, 1900);
-    setTimeout(() => { const b = ov.querySelector('.crskip'); if (b) b.focus({ preventScroll: true }); }, 60);
+    setTimeout(() => { const b = ov.querySelector('.cr'); if (b) { b.tabIndex = -1; b.style.outline = 'none'; b.focus({ preventScroll: true }); } }, 60);
   }
   function crLater(f, ms) { if (CR) CR.timers.push(setTimeout(f, ms)); }
   function crTap() {
     if (!CR || Date.now() < CR.lock) return;
     const el = $('#chestov .cr'); if (!el) return;
     if (CR.phase === 'idle' || CR.phase === 'drop') {
-      CR.phase = 'opening'; el.classList.remove('idle', 'drop'); el.classList.add('shake');
-      for (let q = 0; q < 6; q++) crLater(() => SFX.rattle(q), q * 80);
-      crLater(() => { el.classList.remove('shake'); el.classList.add('burst'); SFX.burst(CR.k); sparks(el.querySelector('.sparks'), 30); }, 500);
-      crLater(() => crNext(), 950);
+      // три удара: печать треснула, ремни лопнули и из щели бьёт свет, крышка вылетела
+      CR.hit++; el.classList.remove('idle', 'drop', 'from', 'hit'); void el.offsetWidth; el.classList.add('hit', 'h' + CR.hit);
+      const hint = el.querySelector('.crhint');
+      if (CR.hit < 3) {
+        CR.phase = 'idle'; CR.lock = Date.now() + 170; SFX.hit(CR.hit); sparks(el.querySelector('.sparks'), 5 + CR.hit * 5);
+        hint.textContent = CR.hit === 1 ? T('Печать треснула! Ещё удар') : T('Последний удар!');
+        const h = CR.hit; crLater(() => { if (CR && CR.phase === 'idle' && CR.hit === h) { el.classList.remove('hit'); el.classList.add('idle'); } }, 420);
+        return;
+      }
+      CR.phase = 'opening'; el.classList.remove('hit'); el.classList.add('shake'); hint.textContent = '';
+      for (let q = 0; q < 4; q++) crLater(() => SFX.rattle(q + 2), q * 70);
+      crLater(() => { el.classList.remove('shake'); el.classList.add('burst'); SFX.burst(CR.k); sparks(el.querySelector('.sparks'), CR.k === 'c' ? 34 : 64, CR.k !== 'c'); }, 300);
+      crLater(() => crNext(), 780);
       return;
     }
     if (CR.phase === 'card') crNext();
   }
   // клочки бумаги, крошки сургуча и брызги чернил
-  function sparks(host, n) {
+  function sparks(host, n, gold) {
     if (!host) return; host.innerHTML = '';
     for (let q = 0; q < n; q++) {
       const a = Math.random() * Math.PI * 2, r = 90 + Math.random() * 170, kind = q % 4, sp = document.createElement('i');
       const w = kind === 3 ? 5 + Math.random() * 3 : 7 + Math.random() * 10, h = kind === 3 ? w : 5 + Math.random() * 7;
-      sp.className = ['pp', 'pp', 'wx', 'ik'][kind];
+      sp.className = gold && q % 3 ? 'gd' : ['pp', 'pp', 'wx', 'ik'][kind];
       sp.style.cssText = '--dx:' + (Math.cos(a) * r).toFixed(0) + 'px;--dy:' + (Math.sin(a) * r * 0.8 - 60).toFixed(0) + 'px;--r:' + ((Math.random() * 540 - 270) | 0) + 'deg;width:' + w.toFixed(0) + 'px;height:' + h.toFixed(0) + 'px;animation-delay:' + (Math.random() * 0.08).toFixed(2) + 's';
       host.appendChild(sp);
     }
@@ -3816,7 +3869,11 @@
   }
   document.addEventListener('click', e => { if (e.target.closest('[data-qz=open]')) { quizSeen = today(); try { localStorage.setItem('pixwar-quiz-seen', quizSeen); } catch (x) { /* */ } quizDot(); } });
   setInterval(quizDot, 60000);
-  function renderBagBadge() { quizDot(); const el = $('#bd-bag'); if (el) el.hidden = !bagAlert(); }
+  function renderBagBadge() { quizDot(); const el = $('#bd-bag'), n = B ? B.ch.c + B.ch.r + B.ch.g + (B.ch.s || 0) : 0, b = $('#dock [data-open=bag]'); if (el) el.hidden = !n;
+    if (!b) return; b.classList.toggle('hot', n > 0); let m = b.querySelector('.mcr');
+    if (n && !m) { m = document.createElement('span'); m.className = 'mcr'; m.setAttribute('aria-hidden', 'true'); b.prepend(m); m.innerHTML = crateSvg('') + '<i></i>'; }
+    if (m) { m.hidden = !n; m.dataset.k = B.ch.s ? 's' : B.ch.g ? 'g' : B.ch.r ? 'r' : 'c'; m.style.setProperty('--cc', CHESTS[m.dataset.k].col); m.querySelector('i').textContent = n > 1 ? n : ''; }
+  }
   // ---------- панель «Обоз» ----------
   const fmtLeft = ms => { const m = Math.ceil(ms / 6e4); return m >= 60 ? Math.floor(m / 60) + T(' ч ') + (m % 60) + T(' мин') : m + T(' мин'); };
   function bagView() {
@@ -3824,7 +3881,7 @@
     const tabs = [['q', T('Задания')], ['i', T('Ранец')], ['s', T('Лавка')], ['h', T('Служба')], ['o', T('Ордена')]];
     let h = '<div class="wallet">' + COIN + '<b>' + fmt(B.coins) + '</b><span>' + plural(B.coins, T('жетон'), T('жетона'), T('жетонов')) + '</span></div>';
     const cs = Object.keys(CHESTS).filter(k => B.ch[k] > 0);
-    if (cs.length) h += '<div class="chests">' + cs.map(k => '<button type="button" class="chestbtn" data-bag="open" data-k="' + k + '" style="--cc:' + CHESTS[k].col + '"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="9" width="18" height="11" rx="1.5"/><path d="M3 13h18M2.5 6h19v3h-19z"/><circle cx="12" cy="9" r="2.2"/></svg><span><b>' + esc(CHESTS[k].n) + (B.ch[k] > 1 ? ' × ' + B.ch[k] : '') + T('</b>Вскрыть</span></button>')).join('') + '</div>';
+    if (cs.length) h += '<div class="chests">' + cs.map(k => '<button type="button" class="chestbtn" data-bag="open" data-k="' + k + '" style="--cc:' + CHESTS[k].col + '">' + crateSvg('') + '<span><b>' + esc(CHESTS[k].n) + (B.ch[k] > 1 ? ' × ' + B.ch[k] : '') + '</b>' + esc(CHESTS[k].how) + '</span><em>' + esc(T('Вскрыть')) + '</em></button>').join('') + '</div>';
     h += T('<div class="tabs seg" role="group" aria-label="Раздел обоза">') + tabs.map(([k, t]) => '<button type="button" data-bagtab="' + k + '" aria-pressed="' + (bagTab === k) + '">' + t + '</button>').join('') + '</div>';
     return h + ({ q: questView, i: kitView, s: shopView, h: serviceView, o: ordersView }[bagTab] || questView)();
   }
@@ -3911,23 +3968,27 @@
     return h;
   }
   function showReport(awayInner) {
-    if (!reportDue()) return false;
+    if (!reportDue() || crBusy()) return false;
     B.rd = today(); bagTouch();
+    if (B.ch.c > 0) { crateArrive('c', () => reportOpen(awayInner)); return true; }
+    reportOpen(awayInner); return true;
+  }
+  function reportOpen(awayInner) {
+    if (!B || lapse) return;
     const el = $('#away');
     el.innerHTML = reportHtml() + (awayInner ? '<hr class="awsep">' + awayInner : T('<button type="button" class="btn" data-x="awaygo">Показать мою страну</button>'));
     el.hidden = false; clearTimeout(awayT); awayT = setTimeout(() => { el.hidden = true; }, 90000);
-    return true;
   }
   // каждые 2 с: новый день, донесение, отправка обоза в базу
   function bagTick() {
     if (!B || !bagReady) return;
     bagDay();
-    if (reportDue() && (!LIVE || !liveLoading) && $('#away').hidden && $('#start').hidden && $('#over').hidden) setTimeout(() => { if (reportDue() && $('#away').hidden) showReport(''); }, 1500);
+    if (reportDue() && (!LIVE || !liveLoading) && $('#away').hidden && $('#start').hidden && $('#over').hidden && !crBusy()) setTimeout(() => { if (reportDue() && $('#away').hidden && !crBusy()) showReport(''); }, 1500);
     if (shields.size) { for (const [i, s] of shields) if (s[1] <= seasonT() && !LIVE) shields.delete(i); vecDirty = true; req(); }
     bagFlush();
   }
   // щиты на карте: двойная светлая рамка внутри клеток
-  function closeChest() { if (CR) for (const t of CR.timers) clearTimeout(t); CR = null; const ov = $('#chestov'); ov.hidden = true; ov.classList.remove('open'); ov.innerHTML = ''; if (panel === 'bag') renderPanel(); }
+  function closeChest() { if (CR) for (const t of CR.timers) clearTimeout(t); CR = null; arrEnd(); const then = crThen; crThen = null; if (then) setTimeout(then, 250); const ov = $('#chestov'); ov.hidden = true; ov.classList.remove('open'); ov.innerHTML = ''; if (panel === 'bag') renderPanel(); }
   function bagAct(b) {
     const k = b.dataset.k;
     switch (b.dataset.bag) {
@@ -3935,6 +3996,8 @@
       case 'snd': crSound(); break;
       case 'chskip': crSummary(); break;
       case 'chclose': closeChest(); break;
+      case 'arropen': arrOpen(); break;
+      case 'arrlater': arrLater(); break;
       case 'use': useItem(k); break;
       case 'buy': buy(k); break;
       case 'reroll': rerollQuest(+b.dataset.n); break;
@@ -5618,8 +5681,9 @@
     layers[key]=e.target.checked;vecDirty=cellsDirty=myDirty=true;hotTick();options();req();
   });
   // ящик: нажатие по экрану ведёт анимацию дальше; клавиши игры, пока он открыт, не работают
-  document.getElementById('chestov').addEventListener('click', e => { if (!e.target.closest('button')) crTap(); });
+  document.getElementById('chestov').addEventListener('click', e => { if (e.target.closest('button')) return; if (ARR) { if (e.target.closest('.crchest')) arrOpen(); } else crTap(); });
   document.addEventListener('keydown', e => {
+    if (ARR) { if (e.key === 'Tab') return; e.stopImmediatePropagation(); if (e.key === 'Escape') { e.preventDefault(); arrLater(); } else if ((e.key === 'Enter' || e.key === ' ') && !e.target.closest('#chestov button')) { e.preventDefault(); arrOpen(); } return; }
     if (!CR) return;
     if (e.key === 'Tab') return;
     e.stopImmediatePropagation();
@@ -5743,6 +5807,7 @@
     pcOpen: u => { openProfile(u); return !$('#pcard').hidden; }, vsOf: u => { const p = players.get(safeId(u)); return p && p.vs; },
     cerOpen: n => { startCeremony(hall.get('s' + n), { replay: true }); return !!CER; },
     cerStep: () => CER ? CER.steps[CER.i] : null, cerSteps: () => CER ? CER.steps.join(',') : null, cerGo: () => cerNext(),
+    crate: (k, f) => f ? crateFall(k) : (B.ch[k]++, bagTouch(), crateArrive(k, null)), bagSet: o => { Object.assign(B, o); bagTouch(); },
     bagInfo: () => B && { cer: B.cer, sord: B.sord, rw: B.rw, ch: B.ch, coins: B.coins, szn: B.szn },
     hallKeys: () => [...hall.keys()], nextAt: () => nextSeasonAt(), seasonN: () => season && season.n, sealedNow: () => sealed,
     fakePeers: m => { const l = []; let k = 0; for (const [id, n] of Object.entries(m)) { const c = C.findIndex(x => x && x.id === id); for (let j = 0; j < n; j++) l.push({ kind: 'viewer', by: 'fake' + (k++), presence: { c } }); } countPeers(l); return viewers; },
