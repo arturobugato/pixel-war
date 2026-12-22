@@ -3540,6 +3540,7 @@
     'rus1 rus2': 'RUS BLR', ukr: 'UKR', arm: 'ARM', geo: 'GEO AZE', jpn: 'JPN', kor: 'KOR PRK', chn: 'CHN TWN', fra: 'FRA BEL LUX', deu: 'DEU AUT CHE NLD', ita: 'ITA', esp: 'ESP PRT',
     'gbr1 gbr2': 'GBR', 'gbr2 irl': 'AUS NZL', irl: 'IRL', usa: 'USA', 'irl usa': 'CAN', mex: 'MEX GTM HND SLV NIC CRI', bra: 'BRA', arg: 'ARG URY PRY', grc: 'GRC CYP', tur: 'TUR CYN', srb: 'SRB BIH HRV MNE MKD SVN UNK ALB BGR',
     rou: 'ROU MDA', hun: 'HUN', pol: 'POL CZE SVK LTU LVA', fin: 'FIN EST', swe: 'SWE NOR DNK ISL', isr: 'ISR', ara: 'EGY SAU ARE IRQ SYR JOR LBN PSE KWT QAT OMN YEM LBY TUN DZA MAR SDN MRT ESH', ind: 'IND PAK BGD NPL LKA BTN', irn: 'IRN AFG TJK', kaz: 'KAZ UZB KGZ TKM MNG',
+    per: 'PER BOL ECU CHL', cub: 'CUB DOM', col: 'COL PAN', ven: 'VEN', car: 'JAM HTI TTO BHS BLZ GUY SUR', idn: 'IDN MYS BRN TLS', phl: 'PHL', tha: 'THA LAO KHM MMR', vnm: 'VNM', pac: 'FJI PNG SLB VUT',
     afr: 'NGA GHA CIV SEN MLI NER BFA BEN TGO GIN SLE LBR GMB GNB CMR GAB GNQ COG COD CAF TCD SSD ETH ERI DJI SOM SOL KEN UGA TZA RWA BDI AGO ZMB MWI MOZ ZWE BWA NAM ZAF LSO SWZ MDG' })) for (const id of ids.split(' ')) FOLK[id] = t.split(' ');
   let folkOn = true, folkTurn = true, folkN = 0, folkFor = ''; try { folkOn = localStorage.getItem('pixwar-folk') !== '0'; } catch (e) { /* */ }
   const folkOf = () => (folkOn && me && C[me] && FOLK[C[me].id]) || null;
