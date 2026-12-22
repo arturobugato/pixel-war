@@ -34,7 +34,7 @@ export function makeHandler(deps = {}) {
     const cors = req.headers.get('origin') === origin ? { 'access-control-allow-origin': origin, 'access-control-allow-headers': 'authorization,content-type', 'access-control-allow-methods': 'POST,OPTIONS', vary: 'origin' } : {};
     if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
     const mode = env.PAYMENTS_MODE, live = mode === 'live';
-    const sk = env.STRIPE_SECRET_KEY || '';
+    const sk = (env.STRIPE_SECRET_KEY || '').trim();
     const ready = ['live', 'test'].includes(mode) && sk.startsWith(live ? 'sk_live_' : 'sk_test_') && !!env.SA_JSON;
     const testers = String(env.TEST_UID || '').split(',').map(s => s.trim()).filter(Boolean);
     // сайт спрашивает, включена ли оплата: кнопки «Купить» оживают сами, как только ключи Stripe введены
@@ -51,7 +51,7 @@ export function makeHandler(deps = {}) {
     if (url.pathname === '/webhook') {
       const raw = await req.text();
       let event;
-      try { event = await verifyWebhook(raw, req.headers.get('stripe-signature'), env.STRIPE_WEBHOOK_SECRET || '', deps.clock ? deps.clock() : Date.now()); }
+      try { event = await verifyWebhook(raw, req.headers.get('stripe-signature'), (env.STRIPE_WEBHOOK_SECRET || '').trim(), deps.clock ? deps.clock() : Date.now()); }
       catch (e) { return new Response(null, { status: 400 }); }
       if (event.livemode !== live) return new Response(null, { status: 400 });
       const obj = event.data && event.data.object || {};
@@ -86,7 +86,8 @@ export function makeHandler(deps = {}) {
       return new Response(null, { status: 404, headers: cors });
     } catch (e) {
       if (ERRS.includes(e.message)) return json({ error: e.message }, 409, cors);
-      return json({ error: 'failed' }, 500, cors);
+      // в тестовом режиме (его видит только проверяющий) отдаём код причины: db-403, stripe-401…
+      return json({ error: 'failed', ...(live ? {} : { why: String(e.message).slice(0, 80), type: e.type, detail: e.detail }) }, 500, cors);
     }
   };
 }

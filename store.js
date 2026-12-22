@@ -294,7 +294,10 @@ window.createPWStore=function(host){
           return;
         }
       }
-      const result=await request('checkout',{id:k,nonce:retryId('buy-'+k),live:pay.live});
+      const order=()=>request('checkout',{id:k,nonce:retryId('buy-'+k),live:pay.live});
+      let result;
+      // прежний заказ отменён или истёк: его номер больше не годится, берём новый
+      try{result=await order()}catch(e){if(e.message!=='closed')throw e;dropRetry('buy-'+k);result=await order()}
       dropRetry('buy-'+k);
       if(new URL(result.url).origin!=='https://checkout.stripe.com')throw Error('failed');
       location.assign(result.url);return;

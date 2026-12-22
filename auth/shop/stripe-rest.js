@@ -25,7 +25,7 @@ function createStripe(secret, opt = {}) {
     if (idem) headers['idempotency-key'] = idem;
     const r = await fetcher(api + path, { method, headers, body });
     const j = await r.json().catch(() => ({}));
-    if (!r.ok) { const e = Error('stripe-' + r.status); e.type = j.error && j.error.type; throw e; }
+    if (!r.ok) { const e = Error('stripe-' + r.status); e.type = j.error && j.error.type; e.detail = j.error && [j.error.param, j.error.code, j.error.message].filter(Boolean).join(' | ').slice(0, 300); throw e; }
     return j;
   }
   return {

@@ -55,7 +55,7 @@ function createService(db,stripe,site,live,clock=Date.now){
     const base=site+'?order='+order.key;
     let session;
     try {session=await stripe.checkout.sessions.create({
-      mode:'payment',payment_method_types:['card'],client_reference_id:order.key,
+      mode:'payment',payment_method_types:['card'],managed_payments:{enabled:false},client_reference_id:order.key,
       success_url:base+'&shop=success',cancel_url:base+'&shop=cancel',
       expires_at:order.expires/1000,metadata:{order:order.key,sku:order.id},
       payment_intent_data:{metadata:{order:order.key}},
