@@ -277,7 +277,7 @@ window.createPWStore=function(host){
     if(act==='claim')return collect();
     if(verb==='flag'&&g.bag?.pass&&(perks().tier===2||perks().don>=5)&&['navy','amber','green'].includes(k)){g.bag.pass.flag=k;host.save();return}
     if(verb==='buy'){
-      if(!canBuy(k))return;
+      if(!canBuy(k)){host.toast(pay.open?t('Сейчас это купить нельзя','This can’t be bought right now'):t('Оплата скоро откроется','Payments open soon'),true,4000);return}
       if(demo){
         updateDemo((w,b)=>{const now=Date.now();S.grant(w,b,S.quote(k,w,b,now),now)});
         notice=t('Демо · получено · ','Demo · received · ')+product(k);
@@ -409,5 +409,9 @@ window.createPWStore=function(host){
   function link(){
     return `<button type="button" class="btn" data-open="sup">${t('Пропуск и снабжение','Pass and supplies')}<small>${t('Прогресс, резерв и боевой отчёт','Progress, reserve and battle report')}</small></button>`;
   }
-  return {_wallet:w=>{wallet=w;inboxTick()},watch,start,book,view,link,move,name,whenReady,ready:()=>effectsReady,inject,limitText:capText};
+  // запасы и покупка с нижней панели
+  const canUse=k=>!demo&&walletOn&&readyForPayments&&!busy&&(wallet[k]||0)>0&&!(wallet.redeemed?.day===S.iso(Date.now())&&wallet.redeemed[k]>=3);
+  const useKind=k=>perform(async()=>{await action('use-'+k);host.toast(k==='bombs'?t('+1 бомба из резерва','+1 bomb from Reserve'):t('Энергия из резерва добавлена','Energy added from Reserve'),false,3000)});
+  const buyNow=id=>perform(()=>action('buy-'+id));
+  return {canUse,useKind,buyNow,payOpen:()=>pay.open,price,have:k=>wallet[k]||0,_wallet:w=>{wallet=w;inboxTick()},watch,start,book,view,link,move,name,whenReady,ready:()=>effectsReady,inject,limitText:capText};
 };

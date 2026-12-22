@@ -157,6 +157,13 @@ td.ff img,td.ff .chip{outline:2px solid #C9971E;outline-offset:1px}
 #bomb svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 #bomb[aria-pressed=true]{border-color:var(--gold);color:var(--gold);background:rgba(36,87,166,.12)}
 #bomb:disabled{opacity:.4;cursor:not-allowed}
+#refE{min-height:34px;padding:4px 12px;border:0;border-radius:4px;background:#194F93;color:#fff;font:700 13.5px/1.15 var(--ui);text-align:center;cursor:pointer}#refE[hidden]{display:none}
+#energy.dry #segs,#energy.dry #ebar{display:none!important}#stage #energy.dry{padding-top:5px;padding-bottom:5px}
+#bomb.ref{border-color:#194F93;background:#194F93;color:#fff;line-height:1.1}
+#refbox{position:fixed;inset:0;z-index:65;display:flex;align-items:flex-end;justify-content:center;padding:16px 16px calc(96px + env(safe-area-inset-bottom));background:rgba(23,37,49,.45)}
+#refbox>div{width:min(360px,100%);box-sizing:border-box;background:#FBFBF7;color:#172531;border-top:5px solid #194F93;border-radius:4px;box-shadow:0 12px 40px rgba(0,0,0,.35);padding:16px;display:flex;flex-direction:column;gap:8px}
+#refbox h2{margin:0;font:400 23px/1.15 var(--disp)}#refbox p{margin:0;font-size:14px;color:#4c5a64}
+#refbox .btn{display:flex;justify-content:space-between;align-items:center;gap:10px;min-height:52px;cursor:pointer}#refbox .btn small{display:block;font-weight:400;font-size:12.5px;color:#56626A}#refbox .btn b{white-space:nowrap;color:#194F93}#refbox .btn:disabled{opacity:.55;cursor:default}#refbox .btn.x{justify-content:center;min-height:44px}
 #ering{display:none;flex:none;width:48px;height:48px}
 #ering .rt{fill:none;stroke:rgba(29,34,36,.12);stroke-width:5}
 #ering .rf{fill:none;stroke:var(--ink);stroke-width:5;stroke-linecap:round;stroke-dasharray:113.1;stroke-dashoffset:0}
@@ -184,7 +191,7 @@ td.ff img,td.ff .chip{outline:2px solid #C9971E;outline-offset:1px}
 </style>
 <div id="energy" class="hud" hidden data-mode="seg">
   <svg id="ering" viewBox="0 0 44 44" aria-hidden="true"><circle cx="22" cy="22" r="18" class="rt"/><circle cx="22" cy="22" r="18" class="rf" id="ringf" transform="rotate(-90 22 22)"/><text x="22" y="27" id="ringn">10</text></svg>
-  <div class="en"><div class="eh"><span>Энергия <b id="ecount">10/10</b></span><span id="etimer">полный запас</span></div><div id="segs" aria-hidden="true"></div><div id="ebar" aria-hidden="true"><i id="ebarf"></i></div></div>
+  <div class="en"><div class="eh"><span>Энергия <b id="ecount">10/10</b></span><span id="etimer">полный запас</span></div><div id="segs" aria-hidden="true"></div><button type="button" id="refE" hidden></button><div id="ebar" aria-hidden="true"><i id="ebarf"></i></div></div>
   <button type="button" id="bomb" aria-pressed="false" title="Бомба 3×3 · выбери бомбу и нажми на цель для удара"><svg viewBox="0 0 24 24"><circle cx="10" cy="14" r="7" fill="currentColor" stroke="none"/><path d="M14.5 9.5l2.5-2.5"/><path d="M18.5 2.5v2M21.5 5.5h-2M20.6 3.4l-1.3 1.3"/></svg><span id="bombn">0</span></button>
 </div>
 <nav class="dock hud" aria-label="Разделы" hidden id="dock">
@@ -997,14 +1004,14 @@ img.flag{display:inline-block;vertical-align:-1px;margin-right:5px;border-radius
 </style>
 <script src="config.js?v=0a202165"></script>
 <script src="fb.js?v=4f364539"></script>
-<script src="en.js?v=f5e36d11"></script>
+<script src="en.js?v=3d23e807"></script>
 <script src="news.js?v=fedb48b4"></script>
 <script src="qr.js?v=d894840b"></script>
 <script src="payments/catalog.js?v=24ade8e6"></script>
-<script src="store.js?v=c962c2bd"></script>
+<script src="store.js?v=527bc1b8"></script>
 <script src="quiz.js?v=47ebf696"></script>
 <script src="pen.js?v=b648e7cd"></script>
-<script src="game.js?v=40e9e17e"></script>
+<script src="game.js?v=19b81ba0"></script>
 <script defer src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{"token": "6522be9a87e2496f9dbbe8e3305462b7"}'></script>
 </body>
 </html>

@@ -241,6 +241,7 @@
   let fallT = 0;
   function fallen(c, by) {
     if (lapse) return;
+    if (LIVE && warOn() && c !== me && by !== me) return; // в войну чужие падения — только в сводке
     // последние клетки были чужой землёй и их было мало — это капитуляция
     const capit = capitSince.has(c) || Date.now() - (capitDone.get(c) || 0) < 5000;
     if (capit) countryStamp(c, 'capit', T('Земли за границей вернулись хозяевам'));
@@ -415,7 +416,7 @@
         else if (who) { stamp(T('Столица взята'), p.n + T(' · последний удар — ') + who); toast(T('Наша страна взяла столицу ') + p.n + ' (' + cn + T('). Последний удар по городу — ') + who + T('. Её боты сдались, у всей команды +10% к скорости зарядов'), false, 7000); }
         else { stamp(T('Столица взята'), p.n + T(' · +10% к скорости зарядов')); toast(T('Наша страна взяла столицу ') + p.n + ' (' + cn + T('): её боты сдались, у всей команды +10% к скорости зарядов'), false, 6000); }
       }
-      else toast(T('Пала столица ') + p.n + ' (' + cn + T('). Захватчик — ') + C[p.by].n + (who ? T(', последний удар — ') + who : ''), false, 4500);
+      else if (!(LIVE && warOn())) toast(T('Пала столица ') + p.n + ' (' + cn + T('). Захватчик — ') + C[p.by].n + (who ? T(', последний удар — ') + who : ''), false, 4500);
     } else if (was) {
       if(own[p.core]!==p.ci||p.foe*2>=p.zone.length){p.disputed=true;if(p.ci===me||was===me)toast(T('Спорная столица · ')+p.n+T('. Единого захватчика нет.'));return}
       if (p.ci === me) { stamp(T('Столица отбита'), p.n + T(' · боты снова в строю')); }
@@ -1456,7 +1457,8 @@
     $('#ebarf').style.width = (fill * 100).toFixed(1) + '%';
     $('#ringf').style.strokeDashoffset = (113.1 * (1 - fill)).toFixed(1);
     $('#ringn').textContent = unl() ? '∞' : e.n;
-    $('#bombn').textContent = unl() ? '∞' : availableBombs(); $('#bomb').disabled = !unl() && !availableBombs() && !bombArmed;
+    const bn = unl() ? '∞' : String(availableBombs()); if (!(bn === '0' && $('#bomb').classList.contains('ref'))) $('#bombn').textContent = bn; $('#bomb').disabled = !unl() && !availableBombs() && !bombArmed;
+    renderRefill();
   }
   // ---------- ход игрока ----------
   let toastT = 0;
@@ -1469,7 +1471,53 @@
   function applyEmode() { $('#energy').dataset.mode = emode; const nm = EMODES.find(m => m[0] === emode)[1]; $('#emoden').textContent = nm; $('#emode').title = T('Вид шкалы энергии: ') + nm + T(' — нажми, чтобы сменить'); }
   applyEmode();
   $('#emode').onclick = () => { const k2 = EMODES.findIndex(m => m[0] === emode); emode = EMODES[(k2 + 1) % EMODES.length][0]; try { localStorage.setItem('pixwar-emode', emode); } catch (e) { /* */ } applyEmode(); renderEnergy(); toast(T('Вид энергии: ') + EMODES.find(m => m[0] === emode)[1]); };
-  $('#bomb').onclick=()=>{if(!st||lapse||(!availableBombs()&&!unl()&&!bombArmed))return;
+  // ---------- закончилась энергия или бомбы: одна кнопка — взять из запасов, а если их нет — купить ----------
+  const refBusy={};
+  // откуда взять: предмет в обозе (сухпаёк, бомба) → купленный резерв → ничего (тогда покупка)
+  function refFrom(kind){
+    const k=kind==='energy'?'ration':'bomb';
+    if(B&&bagReady&&B.it[k]>0&&usedToday(k)<ITEMS[k].day)return 'item';
+    return store.canUse(kind)?'store':'';
+  }
+  function refCan(){return !!(st&&me&&!lapse&&!unl()&&(LIVE?canWrite&&seasonActive()&&!liveLoading:!st.season.over))}
+  function refill(kind){
+    if(!refCan()||Date.now()-(refBusy[kind]||0)<1200)return;
+    const from=refFrom(kind);
+    if(from==='item'){refBusy[kind]=Date.now();useItem(kind==='energy'?'ration':'bomb')}
+    else if(from==='store'){refBusy[kind]=Date.now();store.useKind(kind)}
+    else refBuy(kind);
+  }
+  function refBuy(kind){
+    $('#refbox')?.remove();
+    const en=kind==='energy',k=en?'ration':'bomb',it=ITEMS[k],d=today(),got=B&&B.buy.d===d?B.buy.n[k]||0:0,use=B?usedToday(k):0;
+    const why=!B||!bagReady?T('Обоз ещё загружается'):use>=it.day?T('Сегодня уже использовано ')+it.day+T(' из ')+it.day:got>=BUY_DAY?T('В лавке на сегодня всё'):B.coins<it.price?T('Не хватает жетонов: у тебя ')+B.coins:'';
+    const el=document.createElement('div');el.id='refbox';el.setAttribute('role','dialog');el.setAttribute('aria-modal','true');el.setAttribute('aria-labelledby','refh');
+    const row=(act,name,sub,price,off)=>'<button type="button" class="btn" data-ref="'+act+'"'+(off?' disabled':'')+'><span>'+esc(name)+'<small>'+esc(sub)+'</small></span><b>'+esc(price)+'</b></button>';
+    let h='<div><h2 id="refh">'+(en?T('Энергия закончилась'):T('Бомб больше нет'))+'</h2><p>'+(en?T('Она восстановится и сама, но можно не ждать.'):T('Запасов нет. Можно взять новые.'))+'</p>'+
+      row('coin',en?T('Сухпаёк · +10 энергии'):T('1 бомба'),why||T('Сразу применится · у тебя ')+B.coins+' '+plural(B.coins,T('жетон'),T('жетона'),T('жетонов')),it.price+' '+T('жет.'),!!why);
+    if(store.payOpen())for(const id of en?['refill']:['bombs3','bombs10'])h+=row(id,(window.PWStore.catalog[id]||{})[LANG==='en'?'en':'ru'],T('Оплата картой'),store.price(id));
+    el.innerHTML=h+'<button type="button" class="btn x" data-ref="x">'+T('Закрыть')+'</button></div>';
+    const close=()=>{el.remove();window.removeEventListener('keydown',key,true)},key=e=>{e.stopPropagation();if(e.key==='Escape')close();if(e.key==='Tab'){const f=[...el.querySelectorAll('button:not([disabled])')],i=f.indexOf(document.activeElement);e.preventDefault();f[(i+(e.shiftKey?-1:1)+f.length)%f.length].focus()}};
+    window.addEventListener('keydown',key,true);document.body.append(el);setTimeout(()=>el.querySelector('button:not([disabled])')?.focus({preventScroll:true}),40);
+    el.addEventListener('click',e=>{
+      if(e.target===el){close();return}
+      const b=e.target.closest('[data-ref]');if(!b||b.disabled)return;const a=b.dataset.ref;close();
+      if(a==='coin'){const n=B.it[k];buy(k);if(B.it[k]>n)useItem(k)}
+      else if(a!=='x')store.buyNow(a);
+    });
+  }
+  $('#refE').onclick=()=>refill('energy');
+  function renderRefill(){
+    const can=refCan(),eDry=can&&st.energy.n===0&&!storeRemaining().energy,bDry=can&&!bombArmed&&!availableBombs();
+    const e=$('#refE'),b=$('#bomb'),ef=eDry&&refFrom('energy'),bf=bDry&&refFrom('bombs');
+    const et=!eDry?'':ef==='item'?T('Восполнить +10'):ef==='store'?T('Восполнить +')+Math.min(10,store.have('energy')):T('Купить энергию');
+    if(e.textContent!==et)e.textContent=et;e.hidden=!eDry;$('#energy').classList.toggle('dry',eDry);
+    b.classList.toggle('ref',bDry);
+    if(bDry){b.disabled=false;const x=bf?T('Взять'):T('Купить');if($('#bombn').textContent!==x)$('#bombn').textContent=x;b.setAttribute('aria-label',bf?T('Взять бомбу из запасов'):T('Купить бомбы'))}
+    else b.removeAttribute('aria-label');
+  }
+  $('#bomb').onclick=()=>{if($('#bomb').classList.contains('ref')){refill('bombs');return}
+    if(!st||lapse||(!availableBombs()&&!unl()&&!bombArmed))return;
     const on=!bombArmed; clearTarget();bombArmed=on;renderBomb();
     if(on)toast(T('Нажми на цель у границы для удара 3×3. Повторное нажатие на бомбу отменит выбор.'),false,3000)};
   // ---------- шапка ----------
@@ -1512,12 +1560,24 @@
   }
   // ---------- ежедневный штурм: плашка с отсчётом за час до начала и во время ----------
   let stormTxt = '', stormWas = false;
+  // начало и конец всемирной войны видят все игроки
+  let warWas=null;
+  function warUI(){
+    if(!LIVE||!season||liveLoading||lapse)return;
+    const on=warOn();
+    if(warWas!==null&&on!==warWas&&me){
+      if(on){stamp(T('Всемирная война'),T('боты всех стран пошли в атаку'),true);if(mus&&!mus.paused)musNext()}
+      else toast(T('Всемирная война окончена'),false,6000);
+    }
+    warWas=on;renderStorm();
+  }
   function renderStorm() {
     const el = $('#storm'); if (!el) return;
     const now = Date.now(), on = stormOn(now), at = stormNext(now), live = LIVE ? !!(season && seasonActive()) : !!(st && !st.season.over);
     const mmss = ms => { const x = Math.max(0, Math.ceil(ms / 1000)); return Math.floor(x / 60) + ':' + String(x % 60).padStart(2, '0'); };
     let txt = '', cls = '';
     if (live && on) { txt = '<b>' + T('⚡ ШТУРМ') + '</b> · ' + T('опыт ×2 · клетки вдвое слабее') + ' · ' + mmss(at + STORM_LEN - now); cls = 'on'; }
+    else if (live && LIVE && warOn()) { txt = '<b>' + T('ВСЕМИРНАЯ ВОЙНА') + '</b> · ' + T('ещё ') + mmss(warOrder.until - timeNow()); cls = 'on'; }
     else if (live && at - now <= 36e5) txt = T('⚡ Штурм через ') + mmss(at - now) + T(' · опыт ×2, клетки вдвое слабее');
     if (live && on && !stormWas && me) { toast(T('Штурм начался! 30 минут: опыт ×2, вражеские клетки вдвое слабее.'), false, 6000); if (mus && !mus.paused) musNext(); }
     stormWas = live && on;
@@ -3465,7 +3525,7 @@
   let musOn = true; try { musOn = localStorage.getItem('pixwar-music') !== '0'; } catch (e) { /* */ }
   let mus = null, musG = null, musBag = [], musCur = 0, musBad = 0, touched = false;
   function musPick() {
-    if (typeof stormOn === 'function' && LIVE && season && stormOn(Date.now())) { const l = MUS_WAR.filter(x => x !== musCur); return l[(Math.random() * l.length) | 0]; }
+    if (typeof stormOn === 'function' && LIVE && season && (stormOn(Date.now()) || warOn())) { const l = MUS_WAR.filter(x => x !== musCur); return l[(Math.random() * l.length) | 0]; }
     if (!musBag.length) { musBag = Array.from({ length: MUS_N }, (_, i) => i + 1); for (let i = MUS_N - 1; i > 0; i--) { const j = (Math.random() * (i + 1)) | 0; [musBag[i], musBag[j]] = [musBag[j], musBag[i]]; } if (musBag[MUS_N - 1] === musCur) musBag.unshift(musBag.pop()); }
     return musBag.pop();
   }
@@ -4056,7 +4116,7 @@
     const live = await capP;
     new ResizeObserver(() => resize()).observe(stage);
     setInterval(simTick, 250);
-    setInterval(() => { renderEnergy(); renderStorm(); onbTick(); }, 250);
+    setInterval(() => { renderEnergy(); warUI(); renderStorm(); onbTick(); }, 250);
     setInterval(() => { if(!LIVE&&st&&!st.season.over)streakTick();dmgTick(); outTick(); markSeen(); capTick(false); capitTick(); focusTick(false); renderMarkBtn(); computeLabels(); renderMe(); renderSeason(); funnelTick(); if(panel==='rank'&&!$('#sbody').contains(document.activeElement))renderPanel(); if (!$('#start').hidden && !pv && !$('#picks').contains(document.activeElement)) renderPicks(); }, 2000);
     setInterval(() => { snap(); feedTick(); integrateTick(); }, 10000);
     setInterval(feedTick, 3000);
@@ -4545,6 +4605,35 @@
   // Номер такта и страна полностью определяют выбор бота. Боты не требуют открытой вкладки владельца.
   // Безлимит игрокам и тестовая атака ботов — события владельца в журнале, у всех считаются одинаково.
   const grantMap=new Map();let atkOrder=null,atkCredit=new Float64Array(1);
+  // ---------- всемирная война: владелец включает, боты всех стран нападают на соседей ----------
+  // Каждый такт берём случайные клетки суши (случай зависит только от номера такта) и, если рядом чужая страна, она бьёт.
+  // Страны с живыми игроками по умолчанию в стороне. У каждой страны раз в час меняется напор — кто-то наступает, кто-то держится.
+  let warOrder=null,landIdx=null,portIdx=null;
+  const WAR_LV=[[30,3000],[80,8000],[160,16000]];
+  const warOn=()=>!!warOrder&&timeNow()<warOrder.until;
+  const warSkip=()=>{const x=new Set();if(warOrder&&!warOrder.p)for(const p of players.values())x.add(p.ci);return x};
+  function warStep(t){
+    const o=warOrder;if(!o)return;
+    if(t>=o.until){warOrder=null;return}
+    if(!landIdx){landIdx=[];for(let i=0;i<orig.length;i++)if(land(orig[i]))landIdx.push(i);portIdx=[...portOf.keys()].sort((a,b)=>a-b)}
+    let x=(Math.imul(Math.floor(t/stepMs)+1,0x9E3779B1)^0x5bd1e995)>>>0||1;
+    const rnd32=()=>{x^=x<<13;x>>>=0;x^=x>>>17;x^=x<<5;x>>>=0;return x};
+    const hour=Math.floor(t/36e5),push=a=>{let h=(Math.imul(a,0x85EBCA6B)^Math.imul(hour+7,0xC2B2AE35))>>>0;h=Math.imul(h^(h>>>15),0x2C1B3C6D)>>>0;h=(h^(h>>>13))>>>0;return 26+Math.floor((h&1023)*(h&1023)*230/1046529)};
+    const skip=warSkip(),[limit,tries]=WAR_LV[o.lv];let budget=limit;
+    const fight=(a,i)=>{
+      const v=own[i];if(!land(a)||!land(v)||a===v||skip.has(a)||skip.has(v)||capFall[a]||(rnd32()&255)>=push(a)||canPaint(a,i))return;
+      for(let k=Math.min(8,Math.max(1,hpOf(i)-dmgOf(i)));k>0&&budget>0&&own[i]!==a;k--){budget--;strike(a,i,false,'','bot')}
+      controlUpdate();
+    };
+    for(let k=0;k<4&&portIdx.length;k++){
+      const i=portIdx[rnd32()%portIdx.length],l=portOf.get(i),to=l[rnd32()%l.length].to.cells;fight(own[to[rnd32()%to.length]],i);
+    }
+    for(let k=0;k<tries&&budget>0;k++){
+      const i=landIdx[rnd32()%landIdx.length],v=own[i];let a=0;
+      for(const n of nbs(i))if(own[n]!==v&&land(own[n])){a=own[n];break}
+      if(a)fight(a,i);
+    }
+  }
   function attackStep(t){
     const o=atkOrder;if(!o||!cellsOf[o.c]||!cellsOf[o.c].length)return;
     const to=o.c,cand=[];
@@ -4569,7 +4658,9 @@
     }
   }
   function defenseStep(t){
+    const war=warOrder&&t<warOrder.until?warSkip():null;
     for(const c of [...activeDefense].sort((a,b)=>a-b)){
+      if(war&&!war.has(c))continue; // во время войны страна-участник отбивается общим боем
       const L=lost[c];if(!L.size){activeDefense.delete(c);defCredit[c]=0;continue}
       if(!cellsOf[c].length||capFall[c]){defCredit[c]=0;activeDefense.delete(c);continue}
       const inc=botPower(c,season.start+t)*stepMs/(LIVE_REGEN*BOT_DEF);
@@ -4592,7 +4683,7 @@
   function advanceTo(t){
     for(;;){
       let due=dueTime();
-      if(!activeDefense.size&&!atkOrder){
+      if(!activeDefense.size&&!atkOrder&&!warOrder){
         const n=Math.floor(Math.min(t,due)/stepMs)*stepMs;
         if(n>=nextDef){nextDef=n+stepMs;modelEdge=Math.max(modelEdge,n)}
       }
@@ -4600,16 +4691,17 @@
       if(time>t)break;
       simClock=time;
       if(due===time){settle(time);controlUpdate()}
-      if(nextDef===time){nextDef+=stepMs;defenseStep(time);attackStep(time)}
+      if(nextDef===time){nextDef+=stepMs;defenseStep(time);attackStep(time);warStep(time)}
       modelEdge=time;
     }
     simClock=t;
   }
   function accept(e){
     const t=season.start+e.t,p=players.get(e.pid),c=e.c;
-    if(e.op==='grant'||e.op==='atk'){
+    if(e.op==='grant'||e.op==='atk'||e.op==='war'){
       if(!season.owner||e.u!==season.owner)return T('Это может только владелец карты');
       if(e.op==='grant'){if(e.on)grantMap.set(e.g,true);else grantMap.delete(e.g);return true}
+      if(e.op==='war'){warOrder=e.on?{lv:Math.max(0,Math.min(2,e.lv|0)),p:e.p===true,until:e.t+Math.max(1,Math.min((e.lv|0)>=2?180:1440,e.m|0))*60000}:null;return true}
       atkOrder=e.on?{c,f:Number.isInteger(e.f)&&e.f>0&&e.f<=N&&e.f!==c?e.f:0}:null;atkCredit.fill(0);return true;
     }
     if(e.op==='join'){
@@ -4687,7 +4779,7 @@
     p.itemN[k]=n+1;return true;
   }
   function rewind(){
-    quietRun=true;playingBack=true;ckpts=[];shields.clear();grantMap.clear();atkOrder=null;atkCredit=new Float64Array(N+1);
+    quietRun=true;playingBack=true;ckpts=[];shields.clear();grantMap.clear();atkOrder=null;warOrder=null;atkCredit=new Float64Array(N+1);
     own=orig.slice();resetCore();indexCells();changed.clear();capitSince.clear();capitDone.clear();capTaker.clear();cuts.clear();cutChk.clear();
     activeDefense.clear();controlDirty.clear();lost=Array.from({length:N+1},()=>new Set());
     capFall.fill(0);cursor=recN=0;nextDef=stepMs;modelEdge=-1;defCredit=new Float64Array(N+1);
@@ -4753,7 +4845,7 @@
       fallAt:fallAt.slice(),backBy:backBy.slice(),changed:[...changed],capitSince:[...capitSince],capitDone:[...capitDone],
       capTaker:[...capTaker].map(([a,b])=>[a,{...b}]),activeDefense:[...activeDefense],controlDirty:[...controlDirty],
       players:structuredClone(players),paintsBy:paintsBy.slice(),caps:caps.map(z=>[z.by,z.hit,z.hold,z.atkT]),
-      grants:[...grantMap],atk:atkOrder&&{...atkOrder},atkCredit:atkCredit.slice(),shields:[...shields].map(([a,b])=>[a,b.slice()]),
+      grants:[...grantMap],atk:atkOrder&&{...atkOrder},war:warOrder&&{...warOrder},atkCredit:atkCredit.slice(),shields:[...shields].map(([a,b])=>[a,b.slice()]),
       cuts:[...cuts].map(([a,b])=>[a,{c:b.c,dl:b.dl,cells:b.cells.slice()}]),cutChk:[...cutChk],
       wf:wfeed.map(e=>({...e})),brk:[...brk].map(([a,b])=>[a,b.slice()]),brkLast:[...brkLast]};
   }
@@ -4772,7 +4864,7 @@
     players.clear();for(const [a,b] of structuredClone(k.players))players.set(a,b);
     xps.clear();for(const q of players.values())xps.set(q.u,q.xpDays);
     paintsBy=k.paintsBy.slice();caps.forEach((z,q)=>{[z.by,z.hit,z.hold,z.atkT]=k.caps[q]});
-    grantMap.clear();for(const [a,b] of k.grants)grantMap.set(a,b);shields.clear();for(const [a,b] of k.shields)shields.set(a,b.slice());atkOrder=k.atk&&{...k.atk};atkCredit=k.atkCredit.slice();
+    grantMap.clear();for(const [a,b] of k.grants)grantMap.set(a,b);shields.clear();for(const [a,b] of k.shields)shields.set(a,b.slice());atkOrder=k.atk&&{...k.atk};warOrder=k.war?{...k.war}:null;atkCredit=k.atkCredit.slice();
     cursor=k.cursor;recN=k.recN;nextDef=k.nextDef;modelEdge=k.modelEdge;
     cuts=new Map(k.cuts.map(([a,b])=>[a,{c:b.c,dl:b.dl,cells:b.cells.slice()}]));cutChk=new Set(k.cutChk);
     wfeed=k.wf.map(e=>({...e}));brk=new Map(k.brk.map(([a,b])=>[a,b.slice()]));brkLast=new Map(k.brkLast);
@@ -4796,8 +4888,8 @@
   }
   function addEvent(e){
     if(ledger.has(e.id)||!Number.isSafeInteger(e.t)||e.t<0||e.t>=closedAt||
-      !['hit','area','join','switch','day','grant','atk','item'].includes(e.op)||typeof e.u!=='string'||!e.u||e.pid!==safeId(e.u)||
-      (e.op==='grant'?typeof e.g!=='string'||!e.g:e.op!=='day'&&(!Number.isInteger(e.c)||e.c<1||e.c>N)))return;
+      !['hit','area','join','switch','day','grant','atk','item','war'].includes(e.op)||typeof e.u!=='string'||!e.u||e.pid!==safeId(e.u)||
+      (e.op==='grant'?typeof e.g!=='string'||!e.g:e.op!=='day'&&e.op!=='war'&&(!Number.isInteger(e.c)||e.c<1||e.c>N)))return;
     ledger.set(e.id,e);
     if(!seq.length||turnOrder(seq[seq.length-1],e)<0)seq.push(e);
     else{
@@ -4817,6 +4909,7 @@
       case 'day':return [e.t,4];
       case 'grant':return [e.t,5,e.g,e.on?1:0];
       case 'atk':return [e.t,6,e.c,e.f||0,e.on?1:0];
+      case 'war':return [e.t,8,e.on?1:0,e.lv|0,e.p?1:0,e.m|0];
       case 'item':return [e.t,7,e.c,ITEM_KEYS.indexOf(e.k),e.i|0];
     }
     const o={...e};delete o.pid;delete o.u;delete o.id;return o;
@@ -4833,6 +4926,7 @@
       case 4:return {op:'day',t,u,pid};
       case 5:return {op:'grant',t,g:String(a[2]||''),on:a[3]===1,u,pid};
       case 6:return {op:'atk',t,c:a[2],f:a[3]|0,on:a[4]===1,u,pid};
+      case 8:return {op:'war',t,on:a[2]===1,lv:a[3]|0,p:a[4]===1,m:a[5]|0,u,pid};
       case 7:return {op:'item',t,c:a[2],k:ITEM_KEYS[a[3]]||'',i:a[4]|0,u,pid};
     }
     return null;
@@ -5484,6 +5578,13 @@
         T('<label class="mute" style="font-size:13px" for="atkfrom">Кто нападает</label><select id="atkfrom" style="width:100%;margin:2px 0 8px"><option value="0">Все соседи</option>')+opt(0,o?o.f:0)+'</select>'+
         T('<label class="mute" style="font-size:13px" for="atkto">На кого</label><select id="atkto" style="width:100%;margin:2px 0 8px">')+opt(0,o?o.c:me)+'</select>'+
         '<button type="button" class="btn'+(o?' gold':'')+'" data-act="atk">'+(o?T('Выключить атаку ботов'):T('Включить атаку ботов'))+'</button></div>';
+      const w=warOn()?warOrder:null,left=w?Math.ceil((w.until-timeNow())/60000):0;
+      h+='<div class="box"><h3>'+T('Всемирная война')+'</h3><p class="mute" style="margin:0 0 6px;font-size:13px">'+T('Боты всех стран нападают на соседей. Идёт у всех игроков, даже если твоя вкладка закрыта. Закончится сама. После войны боты понемногу отбивают свою землю обратно.')+'</p>'+
+        (w?'<p style="margin:0 0 8px"><b>'+T('Идёт, осталось ')+left+T(' мин')+'</b></p>':
+        '<label class="mute" style="font-size:13px" for="warlv">'+T('Сила')+'</label><select id="warlv" style="width:100%;margin:2px 0 8px"><option value="0">'+T('Стычки на границах')+'</option><option value="1" selected>'+T('Большая война')+'</option><option value="2">'+T('Мясорубка (до 3 часов)')+'</option></select>'+
+        '<label class="mute" style="font-size:13px" for="warm">'+T('Сколько идёт')+'</label><select id="warm" style="width:100%;margin:2px 0 8px">'+[[15,T('15 минут')],[60,T('1 час')],[180,T('3 часа')],[720,T('12 часов')]].map(([v,n])=>'<option value="'+v+'"'+(v===60?' selected':'')+'>'+n+'</option>').join('')+'</select>'+
+        '<label style="display:flex;gap:8px;align-items:center;font-size:14px;margin:0 0 10px"><input type="checkbox" id="warp"> '+T('Страны с живыми игроками тоже воюют')+'</label>')+
+        '<button type="button" class="btn'+(w?'':' gold')+'" data-act="war">'+(w?T('Остановить войну'):T('Начать всемирную войну'))+'</button></div>';
     }
     h+=T('<div class="box"><h3>Проверка обоза</h3><p class="mute" style="margin:0 0 6px;font-size:13px">Только тебе: +500 жетонов и по одному ящику каждого вида.</p><button type="button" class="btn" data-bag="test">Выдать себе</button></div>');
     return h+T('<button class="btn" data-open="sup">Оформление профилей</button><button class="btn" data-x="nextseason">Завершить сезон и открыть следующий</button><p>Досрочное завершение сохраняет результаты без призового опыта и начинает новую карту для всех.</p>');
@@ -5540,6 +5641,10 @@
       case 'clear':clearTarget();break;
       case 'practice':if(st&&!LIVE){st.practice=!st.practice;save();renderEnergy();tacticalStatus();renderPanel()}break;
       case 'grant':if(LIVE&&amOwner){const on=b.dataset.on==='1';submit('grant',{g:b.dataset.g,on}).then(()=>{toast(on?T('Безлимит выдан'):T('Безлимит снят'));renderEnergy();renderPanel()})}break;
+      case 'war':if(LIVE&&amOwner){
+        const on=!warOn(),q={on,lv:+($('#warlv')?.value??1),m:+($('#warm')?.value||60),p:!!$('#warp')?.checked};
+        submit('war',on?q:{on:false,lv:0,m:0,p:false}).then(()=>{if(!on)toast(T('Война остановлена'));warUI();renderPanel()});
+      }break;
       case 'atk':if(LIVE&&amOwner){
         const on=!atkOrder,to=+($('#atkto')?.value||0),f=+($('#atkfrom')?.value||0);
         if(on&&!(to>=1&&to<=N))break;
@@ -5593,7 +5698,7 @@
       let small = 0; for (let c = 1; c <= N; c++) if (start0[c] && start0[c] < 20) small++;
       return { routes: routes.length, cells: tot, main: comps[0], outComps: comps.length - 1, outCells: tot - comps[0], shared, cities: cities.length, cityCells: cityCells.size, caps: caps.length, capOff, small20: small };
     },
-    adm: () => ({ grants: [...grantMap], atk: atkOrder, unl: unl(), owner: season && season.owner, canMark: canMark() }),
+    moved: () => { let n = 0; for (let i = 0; i < orig.length; i++) if (land(orig[i]) && own[i] !== orig[i]) n++; return n; }, war: () => warOrder, setWar: q => submit('war', q), adm: () => ({ grants: [...grantMap], atk: atkOrder, unl: unl(), owner: season && season.owner, canMark: canMark() }),
     bag: () => B && JSON.parse(JSON.stringify(B)),
     bagSet: f => { f(B); bagTouch(); return true; },
     shields: () => [...shields].length,
@@ -5661,7 +5766,7 @@
     late: (u, cid, dt) => { const c = C.findIndex(x => x && x.id === cid), p = players.get(safeId(u)); if (!p) return 'no player'; let j = -1; for (const i of cellsOf[c]) { for (const m of nbs(i)) if (land(own[m]) && own[m] !== c && !canPaint(c, m)) { j = m; break; } if (j >= 0) break; } const t = timeNow() - dt; const e = { op: 'hit', c, i: j, owner: own[j], sig: '', t, pid: safeId(u), u, id: 'late' + rnd(8) }; addEvent(e); const t0 = performance.now(); applyStream(); return { ms: Math.round(performance.now() - t0), res: typeof results.get(e.id) === 'string' ? results.get(e.id) : 'ok' }; },
     fullReplay: () => { const t0 = performance.now(); dirtyHistory = true; applyStream(); return Math.round(performance.now() - t0); },
     seqN: () => seq.length,
-    cellsOfC: c => cellsOf[c].slice(), jingLog, mus: () => mus && { n: musCur, paused: mus.paused, t: mus.currentTime, g: musG.gain.value }, musNext, cityCells: () => cityAt.map((i, k) => [i, cities[k].n, cities[k].ci, cities[k].cap]), pen: penSound, quiz: quiz._t, bagRaw: () => B,
+    cellsOfC: c => cellsOf[c].slice(), jingLog, mus: () => mus && { n: musCur, paused: mus.paused, t: mus.currentTime, g: musG.gain.value }, musNext, cityCells: () => cityAt.map((i, k) => [i, cities[k].n, cities[k].ci, cities[k].cap]), setEn: n => { const p = players.get(myPid); if (LIVE && p) { p.energy.n = n; p.energy.f = 0; } st.energy.n = n; renderEnergy(); }, setBombs: n => { const p = players.get(myPid); if (LIVE && p) p.bombs = n; st.bombs = n; renderEnergy(); }, pen: penSound, quiz: quiz._t, bagRaw: () => B,
     shopWallet: w => store._wallet(w), shopInject: (u, b) => store.inject(u, b), shopReady: () => store.ready(), season0: () => season && season.start,
     bombsOf: u => { const p = players.get(safeId(u)); const t = season.start + timeNow(); return p ? [p.bombs, capacity(p, t), interval(p, t)] : null; },
     supWrite: (id, d) => db.collection('supportersV2').doc(id).set(d), donAt: (u, t) => donAt(u, t || Date.now()), capOf: u => { const p = players.get(safeId(u)); return p ? [capacity(p, Date.now()), Math.round(interval(p, Date.now())), p.rank, p.bombs] : null; }, openPanel: k => openPanel(k),
