@@ -8,7 +8,6 @@
 - m5.mp3: https://opengameart.org/content/tension
 - m6.mp3: https://opengameart.org/content/aftermath-0
 - m7.mp3: https://opengameart.org/content/a-sailors-chant
-- m8.mp3: https://opengameart.org/content/galactic-temple
 - city-won.mp3: https://opengameart.org/content/classic-fanfare-lick
 - country-won.mp3: https://opengameart.org/content/victory-fanfare-short
 - city-lost.mp3: https://opengameart.org/content/lose-game-short-music-clip

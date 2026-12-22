@@ -3460,8 +3460,8 @@
   function ac0() { try { AC = AC || new (window.AudioContext || window.webkitAudioContext)(); if (AC.state !== 'running') AC.resume(); return AC; } catch (e) { return null; } }
   function ac() { return sndOn ? ac0() : null; }
 
-  // ---------- фоновая музыка: восемь треков вперемешку, на штурме — военные ----------
-  const MUS_N = 8, MUS_WAR = [2, 3, 4], MUS_VOL = 0.19;
+  // ---------- фоновая музыка: семь треков вперемешку, на штурме — военные ----------
+  const MUS_N = 7, MUS_WAR = [2, 3, 4], MUS_VOL = 0.19;
   let musOn = true; try { musOn = localStorage.getItem('pixwar-music') !== '0'; } catch (e) { /* */ }
   let mus = null, musG = null, musBag = [], musCur = 0, musBad = 0, touched = false;
   function musPick() {
