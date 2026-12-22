@@ -390,8 +390,10 @@ window.createPWStore=function(host){
       }catch(x){all.forEach(y=>y.disabled=false);el.querySelector('.pwe').textContent=(x.message!=='failed'&&errors[x.message])||t('Не получилось. Проверь связь и нажми ещё раз — покупка не пропадёт.','That didn’t work. Check your connection and try again — your purchase is safe.')}
     });
   }
+  let started=false; // возврат со страницы Stripe разбираем один раз за загрузку
   function start(){
-    if(!endpoint||demo||!params.has('order')||!['success','cancel'].includes(params.get('shop')))return;
+    if(started||!endpoint||demo||!params.has('order')||!['success','cancel'].includes(params.get('shop')))return;
+    started=true;
     const next=new URL(location.href);
     next.searchParams.delete('order');next.searchParams.delete('shop');
     history.replaceState(null,'',next.href);

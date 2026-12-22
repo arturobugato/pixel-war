@@ -19,7 +19,7 @@ function createStripe(secret, opt = {}) {
   const fetcher = opt.fetch || ((...a) => fetch(...a));
   const api = 'https://api.stripe.com/v1/';
   async function call(method, path, params, idem) {
-    const headers = { authorization: 'Bearer ' + secret, 'stripe-version': '2024-06-20' };
+    const headers = { authorization: 'Bearer ' + secret, 'stripe-version': '2025-03-31.basil' };
     let body;
     if (params) { headers['content-type'] = 'application/x-www-form-urlencoded'; body = form(params).toString(); }
     if (idem) headers['idempotency-key'] = idem;

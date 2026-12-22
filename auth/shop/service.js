@@ -55,11 +55,17 @@ function createService(db,stripe,site,live,clock=Date.now){
     const base=site+'?order='+order.key;
     let session;
     try {session=await stripe.checkout.sessions.create({
-      mode:'payment',payment_method_types:['card'],managed_payments:{enabled:false},client_reference_id:order.key,
+      // Managed Payments: продавец для покупателя — Stripe (Link), он же считает и платит НДС.
+      // Способы оплаты и местную валюту выбирает Stripe, поэтому payment_method_types здесь передавать нельзя.
+      mode:'payment',managed_payments:{enabled:true},client_reference_id:order.key,
       success_url:base+'&shop=success',cancel_url:base+'&shop=cancel',
       expires_at:order.expires/1000,metadata:{order:order.key,sku:order.id},
       payment_intent_data:{metadata:{order:order.key}},
-      line_items:[{quantity:1,price_data:{currency:'usd',unit_amount:order.price,product_data:{name:label}}}]
+      line_items:[{quantity:1,price_data:{currency:'usd',unit_amount:order.price,
+        // налог уже внутри цены: игрок платит ровно столько, сколько написано в магазине
+        tax_behavior:'inclusive',
+        // видеоигры в браузере, разовая покупка с ограниченным сроком доступа
+        product_data:{name:label,tax_code:'txcd_10201003'}}}]
     },{idempotencyKey:'pw-'+order.key});}
     catch(error){
       // Reusing the order ID retries Stripe with the same idempotency key.

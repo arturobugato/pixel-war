@@ -3050,7 +3050,7 @@
   }
   let supReady = false, supTimer = 0; const supWait = [];
   function watchExtra() {
-    store.watch(db,uid);
+    store.watch(db,uid);store.start();
     supTimer = setTimeout(() => { supReady = true; while (supWait.length) { try { supWait.shift()(); } catch (e) { /* */ } } }, 8000);
     supUnsub = db.collection('supportersV2').onSnapshot(qs => {
       if (qs.metadata?.fromCache && !supReady) return;
