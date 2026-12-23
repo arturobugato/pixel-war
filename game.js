@@ -3910,7 +3910,7 @@
     el.innerHTML = '<div class="pinc"><div class="pnt"><img src="logo.svg" alt="" width="64" height="64"><div><h2 id="invh">' + esc(T('Позови друзей на фронт')) + '</h2><p>' + esc(T('Вместе фронт держать легче. За каждого друга, который захватит 5 клеток, ты получишь:')) + '</p></div></div>' +
       '<ol class="rwl">' + li('+2', T('к запасу энергии на сезон')) + li('+1', T('бомба')) + li('+' + XP_INV, T('опыта к званию')) + '</ol>' +
       '<p class="invn">' + esc(T('Друг начнёт с бонусом: +100 энергии. Награда — до 5 друзей за сезон, сейчас ') + got + T(' из 5.')) + '</p>' +
-      '<div class="pnb"><button type="button" class="btn gold" data-inv="copy">' + esc(T('Скопировать ссылку')) + '</button><button type="button" class="btn" data-inv="x">' + esc(auto ? T('Позже') : T('Закрыть')) + '</button></div>' +
+      '<div class="pnb"><button type="button" class="btn gold" data-inv="copy">' + esc(T('Пригласить друга')) + '</button><button type="button" class="btn" data-inv="x">' + esc(auto ? T('Позже') : T('Закрыть')) + '</button></div>' +
       '<div class="lnk"><a target="_blank" rel="noopener" data-inv="ext" href="https://t.me/share/url?url=' + q(url) + '&text=' + q(text.replace(/:\s*$/, '')) + '">' + tg + 'Telegram</a><a target="_blank" rel="noopener" data-inv="ext" href="https://wa.me/?text=' + q(text + url) + '">' + wa + 'WhatsApp</a></div>' +
       (auto ? '<button type="button" class="pnn" data-inv="off">' + esc(T('Больше не показывать')) + '</button>' : '<div style="height:10px"></div>') + '</div>';
     const close = () => { el.remove(); if (from && from.isConnected && from.focus) from.focus({ preventScroll: true }); };
