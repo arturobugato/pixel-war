@@ -2655,6 +2655,9 @@
     for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (q.isDark(r, c)) g.fillRect(x + off + c * cell, y + off + r * cell, cell, cell);
     return true;
   }
+  // Приглашения всегда на английском, на каком бы языке ни играл сам игрок: их получают друзья из любых стран
+  const RANK_E = [null, "Corporal", "Sergeant", "Lieutenant", "Colonel", "General"], fmtE = n => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ','), cellE = n => n === 1 ? 'cell' : 'cells',
+    ordE = n => n + ((n % 100 >= 11 && n % 100 <= 13) ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th'), nameE = c => C[c].e || C[c].n;
   async function cardPng() {
     try { await Promise.all([document.fonts.load('400 40px Osifont'), document.fonts.load('400 40px "Golos Text"'), document.fonts.load('700 40px "Golos Text"')]); } catch (e) { /* */ }
     const W = 1080, H = 1920, cv = document.createElement('canvas'); cv.width = W; cv.height = H;
@@ -2666,17 +2669,17 @@
     g.strokeStyle = INK; g.lineWidth = 5; g.strokeRect(72, 88, W - 144, H - 176); g.lineWidth = 2; g.strokeRect(86, 102, W - 172, H - 204);
     if (LIVE && supOfU(uid) >= 4) { g.strokeStyle = '#C9971E'; g.lineWidth = 14; g.strokeRect(40, 56, W - 80, H - 112); g.lineWidth = 3; g.strokeRect(62, 78, W - 124, H - 156); }
     g.textAlign = 'center'; g.textBaseline = 'alphabetic'; g.fillStyle = INK;
-    g.font = disp(44); sp((T('Пиксельная война') + T(' · сезон ') + (LIVE && season ? season.n : st.season.n)).toUpperCase(), W / 2, 196, 8);
+    g.font = disp(44); sp(('Pixel War · Season ' + (LIVE && season ? season.n : st.season.n)).toUpperCase(), W / 2, 196, 8);
     g.fillStyle = INK; g.fillRect(150, 236, W - 300, 3);
     if (n > 0) {
-      g.font = disp(84); sp(T('Я захватил').toUpperCase(), W / 2, 360, 6);
-      g.font = golos(800, 260); g.fillStyle = C[c].colFull || C[c].col; g.fillText(fmt(n), W / 2, 610);
-      g.lineWidth = 6; g.strokeStyle = INK; g.strokeText(fmt(n), W / 2, 610); g.fillStyle = INK;
-      g.font = disp(72); sp(plural(n, T('клетку'), T('клетки'), T('клеток')).toUpperCase(), W / 2, 706, 6);
-    } else { g.font = disp(120); sp(T('Я в бою').toUpperCase(), W / 2, 600, 8); }
-    g.font = golos(600, 30); g.fillStyle = MUT; sp(T('Моя страна').toUpperCase(), W / 2, 760, 4); g.fillStyle = INK;
+      g.font = disp(84); sp('I CAPTURED', W / 2, 360, 6);
+      g.font = golos(800, 260); g.fillStyle = C[c].colFull || C[c].col; g.fillText(fmtE(n), W / 2, 610);
+      g.lineWidth = 6; g.strokeStyle = INK; g.strokeText(fmtE(n), W / 2, 610); g.fillStyle = INK;
+      g.font = disp(72); sp(cellE(n).toUpperCase(), W / 2, 706, 6);
+    } else { g.font = disp(120); sp('I\'M IN THE FIGHT', W / 2, 600, 8); }
+    g.font = golos(600, 30); g.fillStyle = MUT; sp('MY COUNTRY', W / 2, 760, 4); g.fillStyle = INK;
     // флаг и страна
-    let cn = C[c].n.toUpperCase(), fs = 92; g.font = disp(fs); while (g.measureText(cn).width + cn.length * 5 > W - 360 && fs > 48) { fs -= 4; g.font = disp(fs); }
+    let cn = nameE(c).toUpperCase(), fs = 92; g.font = disp(fs); while (g.measureText(cn).width + cn.length * 5 > W - 360 && fs > 48) { fs -= 4; g.font = disp(fs); }
     const tw = g.measureText(cn).width + cn.length * 5, fw = 114, fh = 76, x0 = W / 2 - (tw + fw + 30) / 2;
     if (hasFlag(c)) { try { g.drawImage(flagBitmap(C[c].id, 76), x0, 790, fw, fh); } catch (e) { /* */ } } else { g.fillStyle = C[c].col; g.fillRect(x0, 790, fw, fh); }
     g.strokeStyle = INK; g.lineWidth = 3; g.strokeRect(x0, 790, fw, fh);
@@ -2708,13 +2711,13 @@
     // строка: место страны, звание
     const place = ranking().indexOf(c) + 1, r = LIVE ? rankOf(myXp()) : 0;
     g.font = golos(600, 40); g.fillStyle = INK;
-    g.fillText(T('Страна — ') + ord(place) + T(' место') + (r ? ' · ' + RANKS[r].n : '') + ' · ' + fmt(cellsOf[c].length) + ' ' + plural(cellsOf[c].length, T('клетка'), T('клетки'), T('клеток')), W / 2, 1600);
+    g.fillText(ordE(place) + ' in the world' + (r ? ' · ' + (RANK_E[r] || '') : '') + ' · ' + fmtE(cellsOf[c].length) + ' ' + cellE(cellsOf[c].length), W / 2, 1600);
     // QR и ссылка
     const url = inviteUrl(), qs = 220, qx2 = 150, qy2 = 1648;
     const hasQr = qrDraw(g, url, qx2, qy2, qs);
     g.textAlign = hasQr ? 'left' : 'center'; const tx = hasQr ? qx2 + qs + 36 : W / 2;
-    g.font = disp(52); g.fillStyle = INK; sp(T('Вступай в игру').toUpperCase(), tx, qy2 + 70, 4);
-    g.font = golos(500, 34); g.fillStyle = MUT; g.fillText(T('Наведи камеру на код'), tx, qy2 + 128);
+    g.font = disp(52); g.fillStyle = INK; sp('JOIN THE GAME', tx, qy2 + 70, 4);
+    g.font = golos(500, 34); g.fillStyle = MUT; g.fillText('Scan the code', tx, qy2 + 128);
     g.fillText(location.host + location.pathname.replace(/index\.html$/, '').replace(/\/$/, ''), tx, qy2 + 176);
     g.textAlign = 'center';
     return cv;
@@ -2724,7 +2727,7 @@
     try {
       const cv = await cardPng(), blob = await new Promise(r => cv.toBlob(r, 'image/png'));
       if (!blob) throw new Error('png');
-      const pn = st.stats.painted || 0, name = 'pixel-war-' + C[me].id.toLowerCase() + '.png', text = (pn ? T('Я захватил ') + fmt(pn) + ' ' + plural(pn, T('клетку'), T('клетки'), T('клеток')) + T(' в «Пиксельной войне». Моя страна — ') : T('Я воюю в «Пиксельной войне». Моя страна — ')) + C[me].n + T('. Вступай: ') + inviteUrl();
+      const pn = st.stats.painted || 0, name = 'pixel-war-' + C[me].id.toLowerCase() + '.png', text = (pn ? 'I captured ' + fmtE(pn) + ' ' + cellE(pn) + ' in Pixel War. ' : 'I\'m fighting in Pixel War. ') + 'My country: ' + nameE(me) + '. Join me: ' + inviteUrl();
       track('share');
       try {
         const file = new File([blob], name, { type: 'image/png' });
@@ -3971,7 +3974,7 @@
   function invBox(auto) {
     if ($('#invbox') || !me || !LIVE) return; closeMenus();
     const el = document.createElement('div'), from = document.activeElement, url = inviteUrl('pop'), got = Math.min(5, st.invites || 0), can = !!navigator.share && matchMedia('(pointer:coarse)').matches;
-    const text = T('Я воюю в «Пиксельной войне». Моя страна — ') + C[me].n + T('. Помоги мне на карте мира: '), q = encodeURIComponent;
+    const text = 'I\'m fighting in Pixel War. My country: ' + nameE(me) + '. Join me on the world map: ', q = encodeURIComponent;
     el.id = 'invbox'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-labelledby', 'invh');
     const li = (b, t) => '<li><b>' + b + '</b><span>' + esc(t) + '</span></li>';
     const copy = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" aria-hidden="true"><rect x="8.500" y="8.500" width="11" height="11" rx="1.500"/><path d="M15.500 8.500v-4h-11v11h4"/></svg>';
@@ -3991,7 +3994,7 @@
       if (k === 'x') return close();
       track('share');
       if (k === 'ext') { setTimeout(close, 300); return; }
-      if (k === 'share') { try { await navigator.share({ title: T('Пиксельная война'), text: text.replace(/:\s*$/, ''), url }); close(); } catch (x) { /* передумал — окно остаётся */ } return; }
+      if (k === 'share') { try { await navigator.share({ title: 'Pixel War', text: text.replace(/:\s*$/, ''), url }); close(); } catch (x) { /* передумал — окно остаётся */ } return; }
       try { await navigator.clipboard.writeText(url); toast(T('Ссылка скопирована — отправь друзьям'), false, 3500); close(); }
       catch (x) { let f = el.querySelector('input'); if (!f) { f = document.createElement('input'); f.readOnly = true; f.value = url; f.setAttribute('aria-label', T('Ссылка-приглашение')); f.style.cssText = 'width:100%;margin-top:10px;min-height:44px;padding:0 10px;font:14px var(--ui)'; el.querySelector('.lnk').after(f); } f.focus(); f.select(); }
     });
@@ -6148,6 +6151,10 @@
 
   if (/^(localhost|127\.0\.0\.1)(:|$)/.test(location.host)) window.__v2 = {
     state: () => ({ me: me && C[me] && C[me].id, cells: me ? cellsOf[me].length : 0, season, loading: liveLoading, pending, players: players.size, energy: st && st.energy && st.energy.n, bombs: st && st.bombs, net: netState }),
+    cutOff: () => { cuts.clear(); cutChk.clear(); }, layers: o => { Object.assign(layers, o); vecDirty = cellsDirty = myDirty = true; return { ...layers }; },
+    ownAll: () => Array.from(own),
+    ownAt: q => Array.from(ownAtLive(timeNow() * q)), idAt: () => C.map(c => c && c.id),
+    welList: () => [...players.values()].map(p => [names.get(p.u) || p.u.slice(0, 5), C[p.ci].n, p.wel ? p.wel.n : null]),
     welP: () => { const p = players.get(myPid); return p && { wel: p.wel || null, e: { ...p.energy }, cap: capacity(p), ms: interval(p), pid: myPid }; },
     hitN: n => { let k = 0; for (let g = 0; g < 40 && k < n; g++) { buildMine(); for (const i of myFront.slice()) { if (k >= n) break; if (canPaint(me, i)) continue; const o = own[i]; submit('hit', { c: me, i, owner: o, sig: '' }); k++; } } return k; },
     front: n => { if (myDirty) buildMine(); const r = cv.fx.getBoundingClientRect(), out = []; for (const i of myFront) { if (!inView(i)) continue; const [x, y] = xyOf(i); out.push([r.left + sx(x + S / 2), r.top + sy(y + S / 2), i]); if (out.length >= n) break; } return out; },
