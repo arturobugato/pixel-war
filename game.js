@@ -2009,9 +2009,8 @@
     let h = !wn && !wf ? '' : '<div class="box welb"><h3>' + T('Бонус новичка') + '</h3><p style="margin:0">' + (wn ? T('Осталось ') + '<b>' + wn + '</b>' + T(' из 100 бонусных зарядов. Они тратятся первыми, базовый запас остаётся полным. Когда закончатся, энергия 4 часа будет копиться на 300% быстрее.') : T('Энергия копится на 300% быстрее ещё ') + '<b>' + fmtLeft(wp.wel.until - Date.now()) + '</b>.') + '</p></div>';
     h += T('<div class="box"><h3>Серия дней: ') + d + T('</h3><p class="mute" style="margin:0 0 4px">Смена дня в 00:00 UTC. Заходи каждый день — награды копятся. Пропустил день — серия начнётся заново.</p>') +
       rows.map(([n, t]) => '<div class="rw"><span>' + n + ' ' + plural(n, T('день'), T('дня'), T('дней')) + T(' подряд: ') + t + '</span>' + (d >= n ? '<span class="ok">' + TICK + '</span>' : T('<span class="lock">ещё ') + (n - d) + '</span>') + '</div>').join('') + '</div>';
-    if (LIVE) h += T('<div class="box"><h3>Приглашения: ') + st.invites + T('</h3><p class="mute" style="margin:0 0 6px">Друг при входе выбирает, кто его позвал. После захвата 5 разных клеток другом ты получишь +2 к запасу, бомбу и 100 опыта. До 5 друзей за сезон.</p>') +
-      T('<button type="button" class="btn" data-x="copy">Скопировать ссылку на карту</button>') +
-      T('<p class="mute" style="font-size:12.5px;margin:8px 0 0">Красить смогут только те, кого владелец карты пригласил через «Поделиться» по почте с правом редактирования. Остальные по ссылке только смотрят.</p></div>');
+    if (LIVE) h += T('<div class="box"><h3>Приглашения: ') + st.invites + T('</h3><p class="mute" style="margin:0 0 6px">Отправь другу свою ссылку. Когда он захватит 5 разных клеток, ты получишь +2 к запасу, бомбу и 100 опыта. До 5 друзей за сезон.</p>') +
+      '<button type="button" class="btn" data-x="invite">' + T('Позвать друзей') + '</button></div>';
     else h+=T('<div class="box">В локальной игре нет приглашений и общего рейтинга. Включить тренировку можно в разделе «Штаб».</div>');
     h += T('<div class="box"><h3>Сейчас</h3><div class="rw"><span>Запас энергии</span><b>') + maxE() + T('</b></div><div class="rw"><span>Один заряд</span><b>') + (regenMs() / 1000).toFixed(1).replace('.0', '').replace('.', DC) + T(' с</b></div><div class="rw"><span>Бомбы</span><b>') + st.bombs + '</b></div>' + (myTier() ? T('<div class="rw"><span>Звание за игру</span><b style="color:') + RANKS[myTier()].col + '">' + STAR_O + ' ' + RANKS[myTier()].n + '</b></div>' : '') + (paidTier() ? T('<div class="rw"><span>Донатное звание</span><b style="color:') + DONS[paidTier()].col + '">' + STAR + ' ' + DONS[paidTier()].n + '</b></div>' : '') + T('<p class="mute" style="font-size:12.5px;margin:6px 0 0">Бомба наносит по одному удару в области 3×3. Пределы — 30 зарядов, двойная скорость, 10 бомб.') + (LIVE ? '' : T(' В демо заряды идут в разы быстрее, чем в настоящей игре.')) + '</p></div>';
     return store.link()+h;
@@ -2221,7 +2220,8 @@
       if (b.dataset.armed !== '1') { b.dataset.armed = '1'; b.firstChild.textContent = T('Точно? Карта сбросится у всех — нажми ещё раз'); return; }
       panel = null; renderPanel(); startNextSeason(true);
     }
-    else if (x === 'copy') { try { navigator.clipboard.writeText(location.href).then(() => toast(T('Ссылка скопирована — отправь друзьям')), () => toast(T('Не удалось скопировать: скопируй адрес страницы вручную'), true)); } catch (er) { toast(T('Не удалось скопировать: скопируй адрес страницы вручную'), true); } }
+    else if (x === 'invite') invBox(false);
+    else if (x === 'copy') { try { navigator.clipboard.writeText(LIVE && me ? inviteUrl('copy') : location.href).then(() => toast(T('Ссылка скопирована — отправь друзьям')), () => toast(T('Не удалось скопировать: скопируй адрес страницы вручную'), true)); } catch (er) { toast(T('Не удалось скопировать: скопируй адрес страницы вручную'), true); } }
     else if (x === 'reset') {
       if(LIVE)return;
       if (b.dataset.armed !== '1') { b.dataset.armed = '1'; b.firstChild.textContent = T('Точно? Нажми ещё раз'); return; }
@@ -2646,7 +2646,7 @@
     return cv;
   }
   // ---------- карточка для соцсетей 9:16: «Я захватил N клеток за …» со ссылкой-приглашением и QR ----------
-  const inviteUrl = () => location.origin + location.pathname.replace(/index\.html$/, '') + '?by=' + encodeURIComponent(myPid) + '&from=card';
+  const inviteUrl = (from = 'card') => location.origin + location.pathname.replace(/index\.html$/, '') + '?by=' + encodeURIComponent(myPid) + '&from=' + from;
   function qrDraw(g, text, x, y, size) {
     const Q = window.PWQR && (window.PWQR.default || window.PWQR); if (!Q) return false;
     const q = Q(0, 'M'); q.addData(text); q.make();
@@ -3750,7 +3750,7 @@
   const CHUTE = '<svg class="chute" viewBox="0 0 220 150" aria-hidden="true"><path class="ln" d="M12 74L88 148M66 74L98 148M110 70V148M154 74L122 148M208 74L132 148"/><path class="cn" d="M8 76C8 30 52 4 110 4s102 26 102 72c-14-12-36-12-50 0-14-12-36-12-52 0-16-12-38-12-52 0-14-12-36-12-50 0z"/><path class="cs" d="M58 76C58 34 78 8 110 4c32 4 52 30 52 72-14-12-36-12-52 0-16-12-38-12-52 0z"/><path class="ln" d="M58 76C58 34 78 8 110 4M162 76C162 34 142 8 110 4M110 4v72"/></svg>';
   let CR = null, ARR = null, crThen = null, arrT = [];
   // занят ли экран окном, поверх которого ящик показывать нельзя
-  const crBusy = () => !$('#chestov').hidden || !!document.querySelector('#namebox,#quiz,#pwbuy,#sndbox,#pinbox') || !$('#news').hidden || !$('#cer').hidden || !$('#start').hidden || !$('#over').hidden;
+  const crBusy = () => !$('#chestov').hidden || !!document.querySelector('#namebox,#quiz,#pwbuy,#sndbox,#pinbox,#invbox') || !$('#news').hidden || !$('#cer').hidden || !$('#start').hidden || !$('#over').hidden;
   // ящик спускается на парашюте поверх карты и ждёт, пока его вскроют; then — что показать после
   function crateArrive(k, then) {
     const ov = $('#chestov'), day = k === 'c';
@@ -3962,6 +3962,51 @@
     PIN.n++; PIN.t = Date.now(); pinSave(); pinBox();
   }, 5000);
   $('#pinm').onclick = pinBox; $('#pinm').hidden = !pinPhone();
+  // ---------- «Позови друзей» ----------
+  // Всплывает после 5 минут живой игры на любом устройстве; дальше — не чаще раза в 3 дня и всего 4 раза. Открыть самому — «Бусты».
+  const INV_AFTER = 5 * 60, INV_AGAIN = 3 * 864e5, INV_MAX = 4;
+  let INV = { s: 0, n: 0, t: 0, off: 0 }, invHot = 0;
+  try { Object.assign(INV, JSON.parse(localStorage.getItem('pixwar-inv') || '{}')); } catch (e) { /* */ }
+  const invSave = () => { try { localStorage.setItem('pixwar-inv', JSON.stringify(INV)); } catch (e) { /* */ } };
+  function invBox(auto) {
+    if ($('#invbox') || !me || !LIVE) return; closeMenus();
+    const el = document.createElement('div'), from = document.activeElement, url = inviteUrl('pop'), got = Math.min(5, st.invites || 0), can = !!navigator.share && matchMedia('(pointer:coarse)').matches;
+    const text = T('Я воюю в «Пиксельной войне». Моя страна — ') + C[me].n + T('. Помоги мне на карте мира: '), q = encodeURIComponent;
+    el.id = 'invbox'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-labelledby', 'invh');
+    const li = (b, t) => '<li><b>' + b + '</b><span>' + esc(t) + '</span></li>';
+    const copy = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" aria-hidden="true"><rect x="8.500" y="8.500" width="11" height="11" rx="1.500"/><path d="M15.500 8.500v-4h-11v11h4"/></svg>';
+    const tg = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#2A9BD8" d="M21.500 4.200L2.900 11.400c-.9.4-.9 1.100 0 1.400l4.700 1.500 1.800 5.500c.3.700.8.800 1.300.3l2.600-2.400 4.800 3.500c.7.400 1.300.2 1.500-.8l3.100-14.800c.2-1-.4-1.700-1.200-1.400zM9.300 14.600l8.600-6.200-6.900 7.500-.3 3-1.400-4.300z"/></svg>';
+    const wa = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="#1FA855" stroke-width="2" stroke-linejoin="round" d="M4 20l1.200-4.200A8.300 8.300 0 1 1 8.400 19z"/><path fill="#1FA855" d="M9 7.800c.3-.4.900-.3 1.100.1l.7 1.600c.1.300 0 .6-.2.800l-.5.600c.6 1.200 1.500 2.100 2.700 2.700l.7-.6c.2-.2.5-.3.800-.1l1.500.8c.4.200.5.700.3 1.100-.5 1-1.600 1.500-2.700 1.200-2.700-.7-4.800-2.800-5.500-5.500-.2-1 .2-2 1.100-2.700z"/></svg>';
+    el.innerHTML = '<div class="pinc"><div class="pnt"><img src="logo.svg" alt="" width="64" height="64"><div><h2 id="invh">' + esc(T('Позови друзей на фронт')) + '</h2><p>' + esc(T('Вместе фронт держать легче. За каждого друга, который захватит 5 клеток, ты получишь:')) + '</p></div></div>' +
+      '<ol class="rwl">' + li('+2', T('к запасу энергии на сезон')) + li('+1', T('бомба')) + li('+' + XP_INV, T('опыта к званию')) + '</ol>' +
+      '<p class="invn">' + esc(T('Друг начнёт с бонусом: +100 энергии. Награда — до 5 друзей за сезон, сейчас ') + got + T(' из 5.')) + '</p>' +
+      '<div class="pnb"><button type="button" class="btn gold" data-inv="' + (can ? 'share' : 'copy') + '">' + esc(can ? T('Отправить другу') : T('Скопировать ссылку')) + '</button><button type="button" class="btn" data-inv="x">' + esc(auto ? T('Позже') : T('Закрыть')) + '</button></div>' +
+      '<div class="lnk"><a target="_blank" rel="noopener" data-inv="ext" href="https://t.me/share/url?url=' + q(url) + '&text=' + q(text.replace(/:\s*$/, '')) + '">' + tg + 'Telegram</a><a target="_blank" rel="noopener" data-inv="ext" href="https://wa.me/?text=' + q(text + url) + '">' + wa + 'WhatsApp</a>' + (can ? '<button type="button" data-inv="copy">' + copy + esc(T('Ссылка')) + '</button>' : '') + '</div>' +
+      (auto ? '<button type="button" class="pnn" data-inv="off">' + esc(T('Больше не показывать')) + '</button>' : '<div style="height:10px"></div>') + '</div>';
+    const close = () => { el.remove(); if (from && from.isConnected && from.focus) from.focus({ preventScroll: true }); };
+    el.addEventListener('click', async e => {
+      if (e.target === el) return close();
+      const b = e.target.closest('[data-inv]'); if (!b) return; const k = b.dataset.inv;
+      if (k === 'off') { INV.off = 1; invSave(); return close(); }
+      if (k === 'x') return close();
+      track('share');
+      if (k === 'ext') { setTimeout(close, 300); return; }
+      if (k === 'share') { try { await navigator.share({ title: T('Пиксельная война'), text: text.replace(/:\s*$/, ''), url }); close(); } catch (x) { /* передумал — окно остаётся */ } return; }
+      try { await navigator.clipboard.writeText(url); toast(T('Ссылка скопирована — отправь друзьям'), false, 3500); close(); }
+      catch (x) { let f = el.querySelector('input'); if (!f) { f = document.createElement('input'); f.readOnly = true; f.value = url; f.setAttribute('aria-label', T('Ссылка-приглашение')); f.style.cssText = 'width:100%;margin-top:10px;min-height:44px;padding:0 10px;font:14px var(--ui)'; el.querySelector('.lnk').after(f); } f.focus(); f.select(); }
+    });
+    el.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Escape') { e.preventDefault(); close(); return; } if (e.key !== 'Tab') return; const f = [...el.querySelectorAll('a,button,input')], i = f.indexOf(document.activeElement); if (e.shiftKey ? i <= 0 : i === f.length - 1) { e.preventDefault(); f[e.shiftKey ? f.length - 1 : 0].focus(); } });
+    document.body.appendChild(el); el.querySelector('[data-inv]').focus({ preventScroll: true });
+  }
+  for (const ev of ['pointerdown', 'keydown']) addEventListener(ev, () => { invHot = Date.now(); }, true);
+  setInterval(() => {
+    if (!me || !LIVE || !uid || !season || document.hidden || lapse || INV.off || Date.now() - invHot > 60000) return;
+    if (INV.s < INV_AFTER) { INV.s += 5; invSave(); return; }
+    if (INV.n >= INV_MAX || Date.now() - INV.t < INV_AGAIN || (st.invites || 0) >= 5 || !seasonActive()) return;
+    // не посреди хода, не поверх другого окна и не сразу после «Закрепи игру»
+    if (Date.now() - invHot < 2500 || Date.now() - PIN.t < 60000 || crBusy() || panel || targetCell || bombArmed || !$('#away').hidden || !$('#cstamp').hidden || !$('#stamp').hidden) return;
+    INV.n++; INV.t = Date.now(); invSave(); invBox(true);
+  }, 5000);
   function crSound() {
     sndSet(!sndOn);
     const b = $('#chestov .crsnd'); if (b) { b.innerHTML = sndOn ? SND_ON : SND_OFF; b.setAttribute('aria-pressed', String(sndOn)); b.setAttribute('aria-label', sndOn ? T('Выключить звук') : T('Включить звук')); }
