@@ -1619,7 +1619,7 @@
     if (live && on) { txt = '<b>' + T('⚡ ШТУРМ') + '</b> · ' + T('опыт ×2 · клетки вдвое слабее') + ' · ' + mmss(at + STORM_LEN - now); cls = 'on'; }
     else if (live && LIVE && warOn()) { txt = '<i class="wl" aria-hidden="true"><u></u><u></u><u></u></i><b>' + warUi().b + '</b> · <span class="wm">' + T('ещё ') + '</span>' + mmss(warOrder.until - timeNow()); cls = 'on w' + warOrder.lv; }
     else if (live && at - now <= 36e5) txt = T('⚡ Штурм через ') + mmss(at - now) + T(' · опыт ×2, клетки вдвое слабее');
-    if (live && on && !stormWas && me) { toast(T('Штурм начался! 30 минут: опыт ×2, вражеские клетки вдвое слабее.'), false, 6000); if (mus && !mus.paused) musNext(); }
+    if (live && on && !stormWas && me) { toast(T('Штурм начался! 30 минут: опыт ×2, вражеские клетки вдвое слабее.'), false, 6000); jingle('storm'); }
     stormWas = live && on;
     if (txt === stormTxt) return;
     stormTxt = txt; el.innerHTML = txt; el.className = cls; el.hidden = !txt;
@@ -3586,8 +3586,8 @@
   }
   const musLvl = () => MUS_VOL * volK('m');
 
-  // ---------- фоновая музыка: шесть треков вперемешку, на штурме — военные ----------
-  const MUS_ALL = [1, 2, 3, 4, 6, 7], MUS_N = MUS_ALL.length, MUS_WAR = [2, 3, 4], MUS_VOL = 0.19;
+  // ---------- фоновая музыка: шесть треков вперемешку; война и штурм её не переключают, их сигнал звучит поверх ----------
+  const MUS_ALL = [1, 2, 3, 4, 6, 7], MUS_N = MUS_ALL.length, MUS_VOL = 0.19;
   let musOn = true; try { musOn = localStorage.getItem('pixwar-music') !== '0'; } catch (e) { /* */ }
   let mus = null, musG = null, musBag = [], musCur = 0, musBad = 0, touched = false;
   // народные мелодии: звучат через раз с общими, у каждого — своей страны (файлы audio/f-*.mp3)
@@ -3606,7 +3606,6 @@
   }
   function musSwap() { musVol(0.0001, 1.1); setTimeout(() => { if (!mus || !musOn) return; musNext(); musVol(musLvl(), 1.6); }, 1200); }
   function musPick() {
-    if (typeof stormOn === 'function' && LIVE && season && stormOn(Date.now())) { const l = MUS_WAR.filter(x => x !== musCur); return l[(Math.random() * l.length) | 0]; }
     const fk = folkOf(); if (fk && folkTurn) { folkTurn = false; return 'f-' + fk[folkN++ % fk.length]; } folkTurn = true;
     if (!musBag.length) { musBag = MUS_ALL.slice(); for (let i = MUS_N - 1; i > 0; i--) { const j = (Math.random() * (i + 1)) | 0; [musBag[i], musBag[j]] = [musBag[j], musBag[i]]; } if (musBag[MUS_N - 1] === musCur) musBag.unshift(musBag.pop()); }
     return musBag.pop();
@@ -3629,7 +3628,7 @@
   document.addEventListener('visibilitychange', () => { if (!mus) return; if (document.hidden) mus.pause(); else { ac0(); musPlay(); } });
 
   // ---------- судьба городов и стран: слышат только проигравшая и победившая стороны ----------
-  const JING = { 'city-won': 1, 'city-lost': 1, 'country-won': 2, 'country-lost': 2, 'war-0': 3, 'war-1': 3, 'war-2': 3 }, jingBuf = {};
+  const JING = { 'city-won': 1, 'city-lost': 1, 'country-won': 2, 'country-lost': 2, 'war-0': 3, 'war-1': 3, 'war-2': 3, storm: 3 }, jingBuf = {};
   let jing = null;
   function jingLoad(k) {
     return jingBuf[k] = jingBuf[k] || fetch('audio/' + k + '.mp3').then(r => { if (!r.ok) throw Error(r.status); return r.arrayBuffer(); }).then(b => new Promise((ok, no) => ac0().decodeAudioData(b, ok, no))).catch(e => { delete jingBuf[k]; throw e; });

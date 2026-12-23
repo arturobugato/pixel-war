@@ -12,12 +12,13 @@
 - city-lost.mp3: https://opengameart.org/content/lose-game-short-music-clip
 - country-lost.mp3: https://opengameart.org/content/game-over-theme
 
-## Сигналы войны ботов
+## Сигналы войны ботов и штурма
 Сочинены для игры, звук — банк FluidR3 (лицензия MIT).
 
 - war-0.mp3: Пограничные конфликты
 - war-1.mp3: Большая война
 - war-2.mp3: Мясорубка
+- storm.mp3: ежедневный штурм
 
 ## Народные мелодии (f-*.mp3)
 Аранжировки сделаны для игры, звук — банк FluidR3 (лицензия MIT). Мелодии народные или с истёкшим авторским правом; ноты — архив trillian.mit.edu/~jc/music/abc. С пометкой «своя» — сочинены для игры.
