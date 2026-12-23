@@ -145,6 +145,7 @@
       if (byUrl) { if (play) try { sessionStorage.removeItem('pixwar-watch'); } catch (e) { /* */ } location.replace(location.origin + location.pathname); }
     }
 
+    // Всё, что уходит друзьям (картинка и текст), — всегда на английском
     // ---- картинка 9:16 со счётом: страны не показываем, чтобы не подсказывать друзьям ----
     async function png(a, day) {
       try { await Promise.all([document.fonts.load('400 40px Osifont'), document.fonts.load('700 40px "Golos Text"')]); } catch (e) { /* */ }
@@ -152,12 +153,12 @@
       const disp = s => '400 ' + s + 'px Osifont, "Golos Text", sans-serif', ui = (w, s) => w + ' ' + s + 'px "Golos Text", system-ui, sans-serif';
       g.fillStyle = '#E8E2CF'; g.fillRect(0, 0, W, H); g.fillStyle = '#FBF8EE'; g.fillRect(54, 70, W - 108, H - 140);
       g.strokeStyle = INK; g.lineWidth = 5; g.strokeRect(72, 88, W - 144, H - 176); g.lineWidth = 2; g.strokeRect(86, 102, W - 172, H - 204);
-      g.textAlign = 'center'; g.fillStyle = INK; g.font = disp(48); g.fillText(t('ПИКСЕЛЬНАЯ ВОЙНА', 'PIXEL WAR'), W / 2, 210); g.fillRect(150, 250, W - 300, 3);
-      g.font = disp(84); g.fillText(t('УГАДАЙ СТРАНУ', 'GUESS THE COUNTRY'), W / 2, 390, W - 220);
+      g.textAlign = 'center'; g.fillStyle = INK; g.font = disp(48); g.fillText('PIXEL WAR', W / 2, 210); g.fillRect(150, 250, W - 300, 3);
+      g.font = disp(84); g.fillText('GUESS THE COUNTRY', W / 2, 390, W - 220);
       g.font = ui(500, 36); g.fillStyle = MUT; g.fillText(day.split('-').reverse().join('.'), W / 2, 455);
-      g.font = ui(800, 380); g.fillStyle = '#194F93'; g.fillText(String(sum(a)), W / 2, 850); g.font = ui(700, 64); g.fillStyle = INK; g.fillText(t('из 9 очков', 'out of 9 points'), W / 2, 950);
+      g.font = ui(800, 380); g.fillStyle = '#194F93'; g.fillText(String(sum(a)), W / 2, 850); g.font = ui(700, 64); g.fillStyle = INK; g.fillText('out of 9 points', W / 2, 950);
       a.forEach((p, i) => { const x = W / 2 - 330 + i * 230; g.fillStyle = p ? '#1D7F52' : '#C9CCC6'; g.fillRect(x, 1040, 200, 200); g.fillStyle = '#fff'; g.font = ui(800, 110); g.fillText(String(p), x + 100, 1180); });
-      g.fillStyle = INK; g.font = disp(80); g.fillText(t('А СКОЛЬКО У ТЕБЯ?', 'CAN YOU BEAT IT?'), W / 2, 1400, W - 220);
+      g.fillStyle = INK; g.font = disp(80); g.fillText('CAN YOU BEAT IT?', W / 2, 1400, W - 220);
       const ok = host.qr(g, link('quizcard'), W / 2 - 150, 1450, 300);
       g.font = ui(500, 34); g.fillStyle = MUT; g.fillText(location.host + location.pathname.replace(/index\.html$/, '').replace(/\/$/, ''), W / 2, ok ? 1795 : 1560);
       return cv;
@@ -168,7 +169,7 @@
       if (busy || !G) return; busy = true; const a = G.a.slice(), url = link('quizcard');
       try {
         const cv = await png(a, G.day), blob = await new Promise(r => cv.toBlob(r, 'image/png')); if (!blob) throw Error('png'); host.track('share');
-        const text = t('Угадай страну: у меня ', 'Guess the country: I scored ') + sum(a) + t(' из 9. А у тебя? ', ' out of 9. Can you beat it? ') + url;
+        const text = 'Guess the country in Pixel War: I scored ' + sum(a) + ' out of 9. Can you beat it? ' + url;
         try { const f = new File([blob], 'pixel-war-quiz.png', { type: 'image/png' }); if (navigator.canShare && navigator.canShare({ files: [f] })) { await navigator.share({ files: [f], text }); return; } } catch (e) { if (e && e.name === 'AbortError') return; }
         const u = URL.createObjectURL(blob), l = document.createElement('a'); l.href = u; l.download = 'pixel-war-quiz.png'; document.body.appendChild(l); l.click(); l.remove(); setTimeout(() => URL.revokeObjectURL(u), 30000);
         let cp = false; try { await navigator.clipboard.writeText(url); cp = true; } catch (e) { /* */ }
