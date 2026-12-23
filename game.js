@@ -4511,7 +4511,7 @@
       capitSince.delete(old);wEvent('fall',old,v,i);
     }
     if(cellsOf[v].length===1 && fallAt[v]!=null && !backBy[v])wEvent('back',v,old,i);
-    brkNote(v,old,i,t);
+    if(who!=='rev')brkNote(v,old,i,t);
     if(cellsOf[v].length===1 && fallAt[v]!=null && !backBy[v]){
       const phase=Math.max(0,t-fallAt[v])%CYCLE;
       if(phase>=OUT_MS)backBy[v]=t-phase+CYCLE;
@@ -4528,8 +4528,9 @@
     if(old===me||v===me)myDirty=true;
     if(!quietRun){
       if(!cellsOf[old].length&&!backBy[old])fallen(old,v);
-      if(cellsOf[v].length===1)risen(v);
-      if(old===me){
+      if(cellsOf[v].length===1&&who!=='rev')risen(v);
+      if(who==='rev'){}
+      else if(old===me){
         lostRecent.push([Date.now(),v]);lossLog.push([Date.now(),i]);
         if(who!=='cut')eventNote(T('Потеря · ')+C[v].n,i);
       }else if(v===me&&who!=='cut')eventNote(T('Занята клетка · ')+C[old].n,i);
@@ -4564,6 +4565,42 @@
     }
     fallAt[c]=t;backBy[c]=0;capitSince.delete(c);
   }
+  // ---------- владелец возвращает страну на карту ----------
+  // Родные клетки страны по порядку от столицы: ими и возвращаем, поэтому «половина» — это сплошной кусок вокруг столицы.
+  const revCache = new Map();
+  function revHome(c) {
+    if (revCache.has(c)) return revCache.get(c);
+    const all = []; for (let i = 0; i < orig.length; i++) if (orig[i] === c) all.push(i);
+    const s = capOf[c] ? capOf[c].core : all[0], sx = s % COLS, sy = Math.floor(s / COLS), seen = new Set(), q = [];
+    const far = i => { let dx = Math.abs(i % COLS - sx); dx = Math.min(dx, COLS - dx); const dy = Math.floor(i / COLS) - sy; return dx * dx + dy * dy; };
+    for (const b of [s, ...all.slice().sort((a, d) => far(a) - far(d) || a - d)]) {
+      if (b == null || seen.has(b)) continue;
+      seen.add(b); let k = q.length; q.push(b);
+      for (; k < q.length; k++) for (const n of nbs(q[k])) if (orig[n] === c && !seen.has(n)) { seen.add(n); q.push(n); }
+    }
+    revCache.set(c, q); return q;
+  }
+  // что забрать и у кого. Чужую страну этим не добиваем: у неё остаётся не меньше порога капитуляции
+  function revPlan(c, m) {
+    const all = revHome(c), n = m >= 100 ? all.length : Math.min(all.length, Math.max(20, Math.ceil(all.length * m / 100))), left = new Map(), cells = [], from = new Map();
+    for (let k = 0; k < n; k++) {
+      const i = all[k], o = own[i]; if (o === c || !land(o)) continue;
+      const l = left.has(o) ? left.get(o) : cellsOf[o].length; if (l <= Math.max(pctLim(o), CAPIT_MAX + 1)) continue;
+      left.set(o, l - 1); cells.push(i); from.set(o, (from.get(o) || 0) + 1);
+    }
+    return { cells, from, all: all.length };
+  }
+  function revive(c, m, one) {
+    if (!C[c] || !cellsOf[c]) return 0;
+    const { cells } = revPlan(c, m), was = !cellsOf[c].length; if (!cells.length) return 0;
+    fallAt[c] = null; backBy[c] = 0; capitSince.delete(c);
+    for (const i of cells) setCell(i, c, 'rev');
+    spared.add(c); controlUpdate();
+    if (was) wEvent('back', c, 0, cells[0]);
+    if (was && one && !quietRun && !lapse) countryStamp(c, 'rise', T('Вернул владелец карты'));
+    return cells.length;
+  }
+  const fallenList = () => { const a = []; for (let c = 1; c <= N; c++) if (start0[c] && !cellsOf[c].length) a.push(c); return a; };
   // ---------- отрезанные участки ----------
   // Захваченная (не родная) земля, которая потеряла связь с родной землёй страны и со своим портом на другом
   // конце морского пути, мигает 60 с. Не восстановили связь — участок до 50 клеток возвращается хозяевам земли.
@@ -4997,9 +5034,15 @@
   }
   function accept(e){
     const t=season.start+e.t,p=players.get(e.pid),c=e.c;
-    if(e.op==='grant'||e.op==='atk'||e.op==='war'){
+    if(e.op==='grant'||e.op==='atk'||e.op==='war'||e.op==='rev'){
       if(!season.owner||e.u!==season.owner)return T('Это может только владелец карты');
       if(e.op==='grant'){if(e.on)grantMap.set(e.g,true);else grantMap.delete(e.g);return true}
+      if(e.op==='rev'){
+        const m=Math.max(1,Math.min(100,e.m|0)),list=c?[c]:fallenList();let n=0,k=0;
+        for(const x of list){const got=revive(x,m,!!c);if(got){n+=got;k++}}
+        if(k&&!c&&!quietRun)stamp(T('Страны вернулись'),k+' '+plural(k,T('страна'),T('страны'),T('стран'))+T(' снова на карте'));
+        return n?{rev:n,k}:T('Возвращать нечего');
+      }
       if(e.op==='war'){warOrder=e.on?{lv:Math.max(0,Math.min(2,e.lv|0)),p:e.p===true,until:e.t+Math.max(1,Math.min((e.lv|0)>=2?180:1440,e.m|0))*60000}:null;return true}
       atkOrder=e.on?{c,f:Number.isInteger(e.f)&&e.f>0&&e.f<=N&&e.f!==c?e.f:0}:null;atkCredit.fill(0);return true;
     }
@@ -5187,8 +5230,8 @@
   }
   function addEvent(e){
     if(ledger.has(e.id)||!Number.isSafeInteger(e.t)||e.t<0||e.t>=closedAt||
-      !['hit','area','join','switch','day','grant','atk','item','war'].includes(e.op)||typeof e.u!=='string'||!e.u||e.pid!==safeId(e.u)||
-      (e.op==='grant'?typeof e.g!=='string'||!e.g:e.op!=='day'&&e.op!=='war'&&(!Number.isInteger(e.c)||e.c<1||e.c>N)))return;
+      !['hit','area','join','switch','day','grant','atk','item','war','rev'].includes(e.op)||typeof e.u!=='string'||!e.u||e.pid!==safeId(e.u)||
+      (e.op==='grant'?typeof e.g!=='string'||!e.g:e.op!=='day'&&e.op!=='war'&&!(e.op==='rev'&&e.c===0)&&(!Number.isInteger(e.c)||e.c<1||e.c>N)))return;
     ledger.set(e.id,e);
     if(!seq.length||turnOrder(seq[seq.length-1],e)<0)seq.push(e);
     else{
@@ -5208,6 +5251,7 @@
       case 'day':return [e.t,4];
       case 'grant':return [e.t,5,e.g,e.on?1:0];
       case 'atk':return [e.t,6,e.c,e.f||0,e.on?1:0];
+      case 'rev':return [e.t,9,e.c,e.m|0];
       case 'war':return [e.t,8,e.on?1:0,e.lv|0,e.p?1:0,e.m|0];
       case 'item':return [e.t,7,e.c,ITEM_KEYS.indexOf(e.k),e.i|0];
     }
@@ -5225,6 +5269,7 @@
       case 4:return {op:'day',t,u,pid};
       case 5:return {op:'grant',t,g:String(a[2]||''),on:a[3]===1,u,pid};
       case 6:return {op:'atk',t,c:a[2],f:a[3]|0,on:a[4]===1,u,pid};
+      case 9:return {op:'rev',t,c:a[2]|0,m:a[3]|0,u,pid};
       case 8:return {op:'war',t,on:a[2]===1,lv:a[3]|0,p:a[4]===1,m:a[5]|0,u,pid};
       case 7:return {op:'item',t,c:a[2],k:ITEM_KEYS[a[3]]||'',i:a[4]|0,u,pid};
     }
@@ -5268,7 +5313,7 @@
     emitTurn(w.name,k,e);
     const ok=results.get(id);
     if(typeof ok==='string'){if(op!=='item')toast(ok+T(' · ресурс сохранён'),true);else toast(ok,true)}
-    else if(ok&&ok!==true){battleResult(ok,e.i,op==='area');onMyMove(op,e.c,ok,e.owner)}
+    else if(ok&&ok!==true&&op!=='rev'){battleResult(ok,e.i,op==='area');onMyMove(op,e.c,ok,e.owner)}
     if(ok===true&&(op==='join'||op==='switch')){refreshNames();closeStart();showHUD();flushTurns()}
     saveLive();renderAll();tacticalStatus();
     if(w.list.length-w.saved>=25)flushTurns();
@@ -5861,6 +5906,32 @@
       (src.size?'<p class="mute" style="font-size:12.5px;margin:6px 0 0">'+esc(T('Откуда пришли (?from=…): '))+[...src].sort((a,b)=>b[1]-a[1]).map(([k,n])=>esc(k)+' '+n).join(' · ')+'</p>':'')+
       '<p class="mute" style="font-size:12.5px;margin:6px 0 0">'+esc(T('Посещения, страны и устройства — в Cloudflare Web Analytics.'))+'</p>';
   }
+  // «Вернуть страну»: только в админке владельца
+  let revC=0,revM=100;
+  function revBox(){
+    const out=fallenList(),byN=(a,b)=>C[a].n.localeCompare(C[b].n,LANG);out.sort(byN);
+    const weak=[];for(let c=1;c<=N;c++)if(start0[c]&&cellsOf[c].length&&homeN[c]<start0[c])weak.push(c);weak.sort(byN);
+    if(!(revC===-1&&out.length>1||out.includes(revC)||weak.includes(revC)))revC=out[0]||weak[0]||0;
+    const op=(v,n)=>'<option value="'+v+'"'+(v===revC?' selected':'')+'>'+esc(n)+'</option>';
+    let h='<div class="box" id="revbox"><h3>'+T('Вернуть страну')+'</h3><p class="mute" style="margin:0 0 6px;font-size:13px">'+T('Родная земля сразу возвращается стране, где бы она сейчас ни была. Ждать 12 часов не нужно, её игроки могут воевать сразу. Отменить нельзя.')+'</p>';
+    if(!revC)return h+'<p class="mute" style="margin:0">'+T('Все страны держат свою землю целиком.')+'</p></div>';
+    h+='<label class="mute" style="font-size:13px" for="revc">'+T('Страна')+'</label><select id="revc" style="width:100%;margin:2px 0 8px">'+
+      (out.length?'<optgroup label="'+esc(T('Выбыли: ')+out.length)+'">'+(out.length>1?op(-1,T('Все выбывшие сразу')):'')+out.map(c=>op(c,C[c].n)).join('')+'</optgroup>':'')+
+      '<optgroup label="'+esc(T('На карте, но потеряли землю'))+'">'+weak.map(c=>op(c,C[c].n+' · '+Math.floor(homeN[c]/start0[c]*100)+'%')).join('')+'</optgroup></select>'+
+      '<label class="mute" style="font-size:13px" for="revm">'+T('Сколько земли')+'</label><select id="revm" style="width:100%;margin:2px 0 8px">'+[[100,T('Всю родную землю')],[50,T('Половину, вокруг столицы')],[25,T('Четверть, вокруг столицы')]].map(([v,n])=>'<option value="'+v+'"'+(v===revM?' selected':'')+'>'+n+'</option>').join('')+'</select>';
+    return h+'<p id="revinfo" style="margin:0 0 8px;font-size:13px">'+revInfo()+'</p><button type="button" class="btn gold" data-act="rev">'+(revC===-1?T('Вернуть все страны'):T('Вернуть страну'))+'</button></div>';
+  }
+  function revInfo(){
+    const list=revC===-1?fallenList():[revC],from=new Map();let n=0;
+    for(const c of list){const p=revPlan(c,revM);n+=p.cells.length;for(const [o,k] of p.from)from.set(o,(from.get(o)||0)+k)}
+    if(!n)return T('Эта часть земли уже у страны. Выбери больше.');
+    const top=[...from].sort((a,b)=>b[1]-a[1]),live=new Set([...players.values()].map(p=>p.ci));
+    return T('Вернётся ')+'<b>'+fmt(n)+'</b> '+plural(n,T('клетка'),T('клетки'),T('клеток'))+'. '+T('Отдадут: ')+top.slice(0,5).map(([o,k])=>esc(C[o].n)+' '+fmt(k)+(live.has(o)?' ('+T('есть игроки')+')':'')).join(', ')+(top.length>5?T('; остальных стран: ')+(top.length-5):'')+'.';
+  }
+  document.addEventListener('change',e=>{
+    if(e.target.id!=='revc'&&e.target.id!=='revm')return;
+    revC=+$('#revc').value;revM=+$('#revm').value;const b=$('#revbox');if(b)b.outerHTML=revBox();
+  });
   function adminView(){
     if(!amOwner||!canWrite)return T('<p>Требуется доступ владельца.</p>');
     let h=window.PIXWAR_AUTH&&window.PIXWAR_AUTH.stats?'<div class="box" id="funnel"><h3>'+esc(T('Воронка · 7 дней'))+'</h3><p class="mute">'+esc(T('Загрузка…'))+'</p></div>':'';
@@ -5878,6 +5949,7 @@
         T('<label class="mute" style="font-size:13px" for="atkfrom">Кто нападает</label><select id="atkfrom" style="width:100%;margin:2px 0 8px"><option value="0">Все соседи</option>')+opt(0,o?o.f:0)+'</select>'+
         T('<label class="mute" style="font-size:13px" for="atkto">На кого</label><select id="atkto" style="width:100%;margin:2px 0 8px">')+opt(0,o?o.c:me)+'</select>'+
         '<button type="button" class="btn'+(o?' gold':'')+'" data-act="atk">'+(o?T('Выключить атаку ботов'):T('Включить атаку ботов'))+'</button></div>';
+      h+=revBox();
       const w=warOn()?warOrder:null,left=w?Math.ceil((w.until-timeNow())/60000):0;
       h+='<div class="box"><h3>'+T('Война ботов')+'</h3><p class="mute" style="margin:0 0 6px;font-size:13px">'+T('Боты всех стран нападают на соседей. Идёт у всех игроков, даже если твоя вкладка закрыта. Закончится сама. После войны боты понемногу отбивают свою землю обратно.')+'</p>'+
         (w?'<p style="margin:0 0 8px"><b>'+T('Идёт: ')+warUi().n+T(', осталось ')+left+T(' мин')+'</b></p>':
@@ -5942,6 +6014,11 @@
       case 'clear':clearTarget();break;
       case 'practice':if(st&&!LIVE){st.practice=!st.practice;save();renderEnergy();tacticalStatus();renderPanel()}break;
       case 'grant':if(LIVE&&amOwner){const on=b.dataset.on==='1';submit('grant',{g:b.dataset.g,on}).then(()=>{toast(on?T('Безлимит выдан'):T('Безлимит снят'));renderEnergy();renderPanel()})}break;
+      case 'rev':if(LIVE&&amOwner&&revC){
+        const all=revC===-1,c=revC,was=!!cellsOf[c]?.length;
+        if(all&&!b.dataset.sure){b.dataset.sure='1';b.textContent=T('Точно вернуть все? Нажми ещё раз');break}
+        submit('rev',{c:all?0:c,m:revM}).then(x=>{if(x&&x.rev){toast((all?T('Вернулось стран: ')+x.k:C[c].n+(was?T(': земля вернулась'):T(' снова на карте')))+' · '+fmt(x.rev)+' '+plural(x.rev,T('клетка'),T('клетки'),T('клеток')),false,5000);if(!all)centerOn(c,900)}revC=0;renderPanel()});
+      }break;
       case 'war':if(LIVE&&amOwner){
         const on=!warOn(),q={on,lv:+($('#warlv')?.value??1),m:+($('#warm')?.value||60),p:!!$('#warp')?.checked};
         submit('war',on?q:{on:false,lv:0,m:0,p:false}).then(()=>{if(!on)toast(T('Война остановлена'));warUI();renderPanel()});
