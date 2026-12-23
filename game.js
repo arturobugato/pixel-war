@@ -4007,12 +4007,18 @@
   }
   // ---------- панель «Обоз» ----------
   const fmtLeft = ms => { const m = Math.ceil(ms / 6e4); return m >= 60 ? Math.floor(m / 60) + T(' ч ') + (m % 60) + T(' мин') : m + T(' мин'); };
+  // отсчёт до ящика дня: новый день наступает в 00:00 UTC, время показываем местное
+  const nextDayT = () => (Math.floor(Date.now() / KDAY) + 1) * KDAY;
+  const cdTxt = ms => { const s = Math.max(0, Math.ceil(ms / 1000)), p = x => String(x).padStart(2, '0'); return Math.floor(s / 3600) + ':' + p(Math.floor(s % 3600 / 60)) + ':' + p(s % 60); };
+  const nextCrate = () => { const t = nextDayT(); return '<div class="nextc" style="--cc:' + CHESTS.c.col + '">' + crateSvg('') + '<span><b>' + esc(T('Следующий ящик дня')) + '</b>' + esc(T('Можно забрать с ') + new Date(t).toLocaleTimeString(LOC, { hour: '2-digit', minute: '2-digit' })) + '</span><time role="timer" id="nextct">' + cdTxt(t - Date.now()) + '</time></div>'; };
+  setInterval(() => { const el = document.getElementById('nextct'); if (el) el.textContent = cdTxt(nextDayT() - Date.now()); }, 1000);
   function bagView() {
     if (!B) return T('<p class="mute">Обоз загружается…</p>');
     const tabs = [['q', T('Задания')], ['i', T('Ранец')], ['s', T('Лавка')], ['h', T('Служба')], ['o', T('Ордена')]];
     let h = '<div class="wallet">' + COIN + '<b>' + fmt(B.coins) + '</b><span>' + plural(B.coins, T('жетон'), T('жетона'), T('жетонов')) + '</span></div>';
     const cs = Object.keys(CHESTS).filter(k => B.ch[k] > 0);
     if (cs.length) h += '<div class="chests">' + cs.map(k => '<button type="button" class="chestbtn" data-bag="open" data-k="' + k + '" style="--cc:' + CHESTS[k].col + '">' + crateSvg('') + '<span><b>' + esc(CHESTS[k].n) + (B.ch[k] > 1 ? ' × ' + B.ch[k] : '') + '</b>' + esc(CHESTS[k].how) + '</span><em>' + esc(T('Вскрыть')) + '</em></button>').join('') + '</div>';
+    if (B.dd === today()) h += nextCrate();
     h += T('<div class="tabs seg" role="group" aria-label="Раздел обоза">') + tabs.map(([k, t]) => '<button type="button" data-bagtab="' + k + '" aria-pressed="' + (bagTab === k) + '">' + t + '</button>').join('') + '</div>';
     return h + ({ q: questView, i: kitView, s: shopView, h: serviceView, o: ordersView }[bagTab] || questView)();
   }
