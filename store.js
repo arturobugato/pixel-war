@@ -135,7 +135,7 @@ window.createPWStore=function(host){
         return `<div class="pw-line${ok?' ok':''}"><span>${id==='quiz'&&!ok?`<button type="button" class="linkbtn" data-qz="open">${goals[id]}</button>`:goals[id]}</span><b>${ok?'✓':(d[id]||0)+' / '+n}</b></div>`;
       }).join('')}
       ${g.lost||g.capital?'':`<p class="pw-note">${t('Твоя земля цела, поэтому заданий на её защиту сегодня нет.','Your home land is whole, so there are no missions to defend it.')}</p>`}
-      <p class="pw-note">${t('За удар по клетке +2 к прогрессу, за захват +3, до 10 за ход. Задания обновляются в 00:00 UTC. Энергия выдаётся сухпайками по 10, остаток сохраняется.','Each tile hit gives +2 progress and each capture +3, up to 10 per move. Missions reset at 00:00 UTC. Energy becomes 10-unit rations. Remaining units carry over.')}</p>
+      <p class="pw-note">${g.unlim?`<b>${t('Включён безлимит:','Unlimited mode is on:')}</b> ${t('задания дня засчитываются, а очков за отдельные удары и захваты нет.','daily missions count, but single hits and captures give no progress.')}`:t('За удар по клетке +2 к прогрессу, за захват +3, до 10 за ход.','Each tile hit gives +2 progress and each capture +3, up to 10 per move.')} ${t('Задания обновляются в 00:00 UTC. Энергия выдаётся сухпайками по 10, остаток сохраняется.','Missions reset at 00:00 UTC. Energy becomes 10-unit rations. Remaining units carry over.')}</p>
       <h4>${t('Награды за уровни','Level rewards')}</h4>
       <div class="pw-track"><b>№</b><b>${labels.free}</b><b>${labels.paid}</b>
       ${Array.from({length:30},(_,i)=>`<b class="${i<level?'done':''}${i===level-1?' now':''}">${i+1}</b>`+cell(i,'free')+cell(i,'paid')).join('')}</div>`;
@@ -144,9 +144,11 @@ window.createPWStore=function(host){
   function mark(done){
     const g=host.state();if(!g.bag||!g.ready)return;
     const p=g.bag.pass,a=perks();S.track(p,Date.now(),a);
-    const add={hits:0,take:0};let any=false;
-    for(const k in done)if(done[k]&&!p.daily[k]){add[k]=1;any=true}
-    if(any){S.advance(p,add,Date.now(),a);host.save();rerender()}
+    // счёт за день берём из послужного списка: всё, что взято сегодня, должно быть и в заданиях
+    const d=p.daily,gap=(n,k)=>Math.max(0,Math.min(n,k==='more'?S.swaps.back[1]:S.goals[k])-(d[k]||0));
+    const add={take:gap(done.taken,'more'),back:gap(done.back,'back'),hits:gap(done.hits,'hits')};
+    for(const k of ['quiz','crate'])if(done[k]&&!d[k])add[k]=1;
+    if(Object.values(add).some(Boolean)){S.advance(p,add,Date.now(),a,true);host.save();rerender()}
   }
   function progressView(){
     return `<div class="pw-wrap">${busy||notice?`<div class="pw-status" role="status">${esc(busy?t('Подожди…','Please wait…'):notice)}</div>`:''}${progress(host.state(),perks())}</div>`;
@@ -216,9 +218,10 @@ window.createPWStore=function(host){
     const icon=a.tier===2?'♛':ownPass?.veteran?'✦':'★';
     return `<span class="pw-honor" title="${(ownPass?.veteran?labels.veteran+' · ':'')+product(a.tier===2?'command':'pass')}">${icon} ${label}</span>`;
   }
-  function move(stats,res,op){
+  function move(stats,res,op,free){
     const g=host.state(),p=g.bag.pass,a=perks();
-    S.advance(p,stats,Date.now(),a);
+    S.advance(p,stats,Date.now(),a,free);
+    if(free)return;
     if(stats.defend)p.defender=true;
     if(p.daily.back>=5)p.counter=true;
     if(g.territory<=10&&stats.take)p.last=true;

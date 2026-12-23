@@ -3154,7 +3154,7 @@
       active:!!(me&&st&&!st.season.over&&!lapse&&(!LIVE||(seasonActive()&&!liveLoading&&canWrite))),
       player:LIVE?players.get(myPid):st, country:C[me], world:W, orig,own, cols:COLS, rows:ROWS,
       page:panel, inventory:storeRemaining(), max:maxE, interval:regenMs,
-      isCapital:i=>capCoreSet.has(i), lost:!!me&&homeN[me]<start0[me], capital:!!me&&!!capOf[me]&&capOf[me].zone.some(i=>own[i]!==me), territory:me?cellsOf[me].length:0}),
+      isCapital:i=>capCoreSet.has(i), unlim:unl(), lost:!!me&&homeN[me]<start0[me], capital:!!me&&!!capOf[me]&&capOf[me].zone.some(i=>own[i]!==me), territory:me?cellsOf[me].length:0}),
     rerender:()=>{if(panel==='sup'||panel==='prog')renderPanel();if(st)renderEnergy();renderLevel()},
     open:()=>{if(panel!=='sup')openPanel('sup');else renderPanel()},
     // изменилась книга покупок: пересчитать карту с первого затронутого момента (как при опоздавшем ходе)
@@ -3168,7 +3168,8 @@
   function renderLevel(){
     const el=$('#lvl');if(!el)return;
     const on=me&&st&&bagReady&&!lapse&&$('#start').hidden&&!$('#dock').hidden;
-    if(on&&!unl())store.mark({crate:B.dd===today()&&!B.ch.c&&(!CR||CR.k!=='c'),quiz:quiz._t.state().a.length>=3});
+    const hd=on&&B.h[today()]||[0,0,0];
+    if(on)store.mark({taken:hd[0],back:hd[1],hits:hd[2],crate:B.dd===today()&&!B.ch.c&&(!CR||CR.k!=='c'),quiz:quiz._t.state().a.length>=3});
     const v=on?store.levelState():null;
     el.hidden=!v;if($('#stage').classList.contains('haslvl')!==!!v){$('#stage').classList.toggle('haslvl',!!v);placeStorm()}
     if(!v){lvWas=null;return}
@@ -3461,9 +3462,9 @@
       const z = capZone.get(i); if (z && z.ci !== c) capz++;
       if ((cityHP.get(i) || 0) >= HP_CITY) city++;
     }
-    if(!unl())store.move({take:taken.length,back:ret,hits:res.list.length,
+    store.move({take:taken.length,back:ret,hits:res.list.length,
       defend:res.list.some(i=>capZone.get(i)?.ci===c)?1:0,
-      assist:taken.some(i=>orig[i]===c&&ownerBefore!==c)?1:0},res,op);
+      assist:taken.some(i=>orig[i]===c&&ownerBefore!==c)?1:0},res,op,unl());
     h[0] += taken.length; h[1] += ret; h[2] += hits.length;
     B.tot.p += taken.length; B.tot.r += ret; B.tot.f += foe; B.tot.hits += hits.length;
     if (h[0] > B.tot.best) B.tot.best = h[0];

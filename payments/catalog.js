@@ -131,7 +131,8 @@
   function resetTrack(p,t){
     Object.assign(p,{end:t+28*DAY,passStart:0,xp:0,free:0,paid:0,day:'',daily:{}});
   }
-  function advance(p,stats,t,access){
+  // free — ход при безлимите: задания дня засчитываются, а очки за каждый удар нет, иначе уровни можно накрутить
+  function advance(p,stats,t,access,free){
     track(p,t,access);
     const d=p.daily;
     for(const [k,target] of Object.entries(goals)){
@@ -143,7 +144,8 @@
       d[k]=Math.min(target,(d[k]||0)+(stats[k]||0));
       if(!was&&goalDone(d,k)) p.xp+=35;
     }
-    p.xp=Math.min(2900,p.xp+Math.min(10,stats.hits*2+stats.take*3));
+    if(free)p.xp=Math.min(2900,p.xp);
+    else p.xp=Math.min(2900,p.xp+Math.min(10,stats.hits*2+stats.take*3));
   }
   function claim(p,t,access){
     const {level}=track(p,t,access),list=[];
