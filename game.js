@@ -1476,7 +1476,7 @@
     el.id = 'giftbox'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-labelledby', 'gfh');
     el.innerHTML = '<div class="pinc"><span class="gfi" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 11h16v9H4zM3 7h18v4H3zM12 7v13M12 7c-1.500-4-6-4.500-6-1.800C6 7 9 7 12 7c3 0 6 0 6-1.800C18 2.500 13.500 3 12 7z"/></svg></span>' +
       '<p class="gff">' + esc(T('От создателя игры')) + '</p><h2 id="gfh">' + esc(T('Тебе подарок')) + '</h2><p class="gfn">+' + n + '</p><p class="gfs">' + esc(plural(n, T('бонусный ход'), T('бонусных хода'), T('бонусных ходов'))) + '</p>' +
-      '<p>' + esc(T('Создатель Pixel War подарил их лично тебе. Они тратятся первыми, а обычный запас остаётся полным.')) + '</p>' +
+      '<p>' + esc(T('Создатель Pixel War подарил их лично тебе. Они тратятся, когда кончается обычная энергия, и хранятся до конца сезона.')) + '</p>' +
       '<div class="pnb"><button type="button" class="btn gold">' + esc(T('Забрать')) + '</button></div></div>';
     const close = () => { el.remove(); if (from && from.isConnected && from.focus) from.focus({ preventScroll: true }); toast('+' + n + ' · ' + T('подарок создателя'), false, 3000); };
     el.addEventListener('click', e => { if (e.target.closest('button')) close(); });
@@ -1491,13 +1491,13 @@
     if (segs.children.length !== m) segs.innerHTML = '<i></i>'.repeat(m);
     [...segs.children].forEach((el, n) => { el.className = n < e.n ? 'on' : n === e.n && part > 0 ? 'part' : ''; if (n === e.n) el.style.setProperty('--p', Math.round(part * 100) + '%'); });
     const spare=storeRemaining().energy;
-    const wp = LIVE ? players.get(myPid) : null, gn = unl() ? 0 : giftLeft(wp), wl = unl() ? 0 : welLeft(wp), wn = gn + wl, wf = !unl() && !wn && welFast(wp, Date.now()), box = $('#energy');
+    const wp = LIVE ? players.get(myPid) : null, gn = unl() ? 0 : giftLeft(wp), wl = unl() ? 0 : welLeft(wp), wn = gn + wl, wf = !unl() && !wl && welFast(wp, Date.now()), box = $('#energy');
     $('#ecount').textContent = unl() ? '∞' : e.n + '/' + m + (spare?' +'+spare:'');
-    const wt = $('#ewel'); wt.hidden = !wn && !wf; box.classList.toggle('wel', !!wn); box.classList.toggle('fast', wf);
-    if (wn || wf) { const x = wn ? '+' + wn : '×' + WEL_X; if (wt.textContent !== x) wt.textContent = x; wt.title = gn ? T('Подарок от создателя: тратится первым') : wn ? T('Приветственный бонус: тратится первым') : T('Энергия копится на 300% быстрее'); box.style.setProperty('--wel', (wn ? Math.min(1, wn / WEL_N) : (wp.wel.until - Date.now()) / WEL_MS) * 100 + '%'); }
-    welNote(wl, !unl() && !wl && welFast(wp, Date.now())); giftNote(wp);
+    const wt = $('#ewel'); wt.hidden = !wn && !wf; box.classList.toggle('wel', !!wn); box.classList.toggle('fast', wf && !wn);
+    if (wn || wf) { const x = wn ? '+' + wn : '×' + WEL_X; if (wt.textContent !== x) wt.textContent = x; wt.title = gn && !wl ? T('Подарок от создателя: тратится после обычной энергии') : wn ? T('Приветственный бонус: тратится первым') : T('Энергия копится на 300% быстрее'); box.style.setProperty('--wel', (wn ? Math.min(1, wn / WEL_N) : (wp.wel.until - Date.now()) / WEL_MS) * 100 + '%'); }
+    welNote(wl, wf); giftNote(wp);
     const sec = Math.ceil((r - (Date.now() - e.t)) / 1000);
-    $('#etimer').textContent = (unl() ? T('безлимит') : gn ? T('подарок создателя') : wn ? T('бонус новичка') : e.n >= m ? (wf ? T('ускорение ещё ') + fmtLeft(wp.wel.until - Date.now()) : T('полный запас')) : T('+1 через ') + Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0')) + (marchLeft() > 0 ? T(' · марш') : '');
+    $('#etimer').textContent = (unl() ? T('безлимит') : wl ? T('бонус новичка') : e.n >= m ? (gn ? T('подарок создателя') : wf ? T('ускорение ещё ') + fmtLeft(wp.wel.until - Date.now()) : T('полный запас')) : T('+1 через ') + Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0')) + (marchLeft() > 0 ? T(' · марш') : '');
     const fill = unl() ? 1 : Math.min(1, (e.n + part) / m);
     $('#ebarf').style.width = (fill * 100).toFixed(1) + '%';
     $('#ringf').style.strokeDashoffset = (113.1 * (1 - fill)).toFixed(1);
@@ -2024,7 +2024,7 @@
     const d = st.streak.days, rows = [[2, T('+5 к запасу энергии')], [3, T('энергия восстанавливается в 1,5 раза быстрее')], [5, T('+1 бомба каждый день')], [7, T('ещё +5 к запасу энергии')]];
     const wp = LIVE ? players.get(myPid) : null, wn = welLeft(wp), wf = welFast(wp, Date.now());
     const gl = giftLeft(wp);
-    let h = !gl ? '' : '<div class="box welb"><h3>' + T('Подарок от создателя') + '</h3><p style="margin:0">' + T('Осталось бонусных ходов: ') + '<b>' + gl + '</b>. ' + T('Они тратятся первыми, обычный запас остаётся полным.') + '</p></div>';
+    let h = !gl ? '' : '<div class="box welb"><h3>' + T('Подарок от создателя') + '</h3><p style="margin:0">' + T('Осталось бонусных ходов: ') + '<b>' + gl + '</b>. ' + T('Они тратятся, когда кончается обычная энергия, и хранятся до конца сезона.') + '</p></div>';
     h += !wn && !wf ? '' : '<div class="box welb"><h3>' + T('Бонус новичка') + '</h3><p style="margin:0">' + (wn ? T('Осталось ') + '<b>' + wn + '</b>' + T(' из 100 бонусных зарядов. Они тратятся первыми, базовый запас остаётся полным. Когда закончатся, энергия 4 часа будет копиться на 300% быстрее.') : T('Энергия копится на 300% быстрее ещё ') + '<b>' + fmtLeft(wp.wel.until - Date.now()) + '</b>.') + '</p></div>';
     h += T('<div class="box"><h3>Серия дней: ') + d + T('</h3><p class="mute" style="margin:0 0 4px">Смена дня в 00:00 UTC. Заходи каждый день — награды копятся. Пропустил день — серия начнётся заново.</p>') +
       rows.map(([n, t]) => '<div class="rw"><span>' + n + ' ' + plural(n, T('день'), T('дня'), T('дней')) + T(' подряд: ') + t + '</span>' + (d >= n ? '<span class="ok">' + TICK + '</span>' : T('<span class="lock">ещё ') + (n - d) + '</span>') + '</div>').join('') + '</div>';
@@ -5116,7 +5116,7 @@
       if(!season.owner||e.u!==season.owner)return T('Это может только владелец карты');
       if(e.op==='grant'){if(e.on)grantMap.set(e.g,true);else grantMap.delete(e.g);return true}
       if(e.op==='gift'){
-        // подарок создателя: столько ударов тратится раньше бонуса новичка и обычного запаса; tot — сколько подарено за сезон
+        // подарок создателя: тратится, когда кончились бонус новичка и обычный запас, поэтому не сгорает, пока игрок о нём не знает; tot — сколько подарено за сезон
         const q=players.get(e.g);if(!q)return T('Игрок ещё не выбрал страну');
         const n=Math.max(1,Math.min(GIFT_MAX,e.n|0));q.gift={n:giftLeft(q)+n,tot:(q.gift?q.gift.tot:0)+n};return true;
       }
@@ -5158,9 +5158,9 @@
       }
       p.stats.bombs++;
     }else if(!free){
-      if(giftLeft(p))p.gift.n--;
-      else if(welLeft(p)){if(!--p.wel.n)p.wel.until=t+WEL_MS}
+      if(welLeft(p)){if(!--p.wel.n)p.wel.until=t+WEL_MS}
       else if(p.energy.n>0)p.energy.n--;
+      else if(giftLeft(p))p.gift.n--;
       else if(reserve(p,t,store.book(p.u),season).energy>0)p.usedPaidEnergy=(p.usedPaidEnergy||0)+1;
       else return T('Нет энергии');
     }
