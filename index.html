@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Пиксельная война</title>
+<meta name="pw-build" content="233a8060">
 <meta name="description" content="Pixel War: a free browser game on a real world map. Pick a country, paint cells and push the front together with other players.">
 <meta property="og:title" content="Pixel War">
 <meta property="og:description" content="Pick a country and take over the world cell by cell with your friends. Free, right in your browser.">
@@ -119,11 +120,10 @@ td.ff img,td.ff .chip{outline:2px solid #C9971E;outline-offset:1px}
 <style>
 .ctl{position:absolute;z-index:4;top:12px;right:12px;display:flex;flex-direction:column;gap:6px;align-items:flex-end}
 .ctl>button{width:56px;min-height:44px;border-radius:4px;border:1px solid var(--edge);background:var(--panel);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:5px 2px;color:var(--ink);font-size:11px;font-weight:600;line-height:1.1}
-.ctl>button.zz{height:44px}
+#zset{font-size:10px;letter-spacing:-.02em}
 .ctl>button svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .ctl>button:hover,.ctl>button[aria-expanded=true]{border-color:var(--gold);color:var(--gold)}
 .ctl>button[hidden],#more[hidden],#marks[hidden]{display:none}
-.ctl .gap{height:4px}
 #zfocus[aria-pressed=true],#zmark[aria-pressed=true]{color:var(--gold);border-color:var(--gold)}
 #more,#marks{position:absolute;right:64px;display:flex;flex-direction:column;min-width:210px;max-height:calc(100vh - 40px);overflow-y:auto;background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:6px;box-shadow:0 10px 30px rgba(29,34,36,.18)}
 #more{top:0}#marks{bottom:0}
@@ -138,29 +138,24 @@ td.ff img,td.ff .chip{outline:2px solid #C9971E;outline-offset:1px}
 .ctl .soc a:hover,.ctl .soc button:hover{background:#fff}.ctl .soc a:focus-visible,.ctl .soc button:focus-visible{outline:2px solid #2457A6;outline-offset:1px}
 @media(max-width:760px){
   .ctl{top:auto;bottom:146px;right:10px}
-  .ctl>button.zz,.ctl .gap{display:none}
   .ctl>button{width:54px}
   .ctl .soc{position:fixed;top:76px;right:10px;gap:6px;margin:0}.ctl .soc a,.ctl .soc button{width:44px;min-height:42px;font-size:0;gap:0;box-shadow:0 2px 8px rgba(29,34,36,.16)}.ctl .soc .langbtn{display:none}.ctl .soc svg{width:23px;height:23px}
   #more,#marks{right:62px;top:auto;bottom:0;max-height:min(70vh,520px)}
 }
 </style>
 <div class="ctl" id="ctl">
-  <button type="button" id="zin" class="zz" aria-label="Приблизить" title="Приблизить (+)"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
-  <button type="button" id="zout" class="zz" aria-label="Отдалить" title="Отдалить (−)"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
-  <div class="gap"></div>
+  <button type="button" id="zset" aria-haspopup="dialog" title="Настройки: звук, энергия, язык"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.11 5.16L10.42 2.53L13.58 2.53L13.89 5.16L15.50 5.82L17.58 4.19L19.81 6.42L18.18 8.50L18.84 10.11L21.47 10.42L21.47 13.58L18.84 13.89L18.18 15.50L19.81 17.58L17.58 19.81L15.50 18.18L13.89 18.84L13.58 21.47L10.42 21.47L10.11 18.84L8.50 18.18L6.42 19.81L4.19 17.58L5.82 15.50L5.16 13.89L2.53 13.58L2.53 10.42L5.16 10.11L5.82 8.50L4.19 6.42L6.42 4.19L8.50 5.82Z"/><circle cx="12" cy="12" r="3"/></svg>Настройки</button>
   <button type="button" id="zme" title="Показать мою страну (H)"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="1.6"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg>Ко мне</button>
   <button type="button" id="zworld" title="Показать весь мир"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.6 2.5 3.9 5.5 3.9 9s-1.3 6.5-3.9 9c-2.6-2.5-3.9-5.5-3.9-9S9.4 5.5 12 3z"/></svg>Мир</button>
   <button type="button" id="zfocus" title="Режим фокуса (F)" aria-pressed="true" hidden><svg viewBox="0 0 24 24"><path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>Фокус</button>
   <button type="button" id="zmark" title="Метка союзникам: атака или защита (M)" aria-expanded="false" hidden><svg viewBox="0 0 24 24"><path d="M5 21V4"/><path d="M5 4h11l-2 4 2 4H5"/></svg>Метка</button>
-  <button type="button" id="zmore" title="Ещё: правила, вид энергии, части света" aria-expanded="false" aria-controls="more"><svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.3" fill="currentColor"/><circle cx="12" cy="12" r="1.3" fill="currentColor"/><circle cx="19" cy="12" r="1.3" fill="currentColor"/></svg>Ещё</button>
+  <button type="button" id="zmore" title="Ещё: штаб, правила, части света" aria-expanded="false" aria-controls="more"><svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.3" fill="currentColor"/><circle cx="12" cy="12" r="1.3" fill="currentColor"/><circle cx="19" cy="12" r="1.3" fill="currentColor"/></svg>Ещё</button>
   <div class="soc"><a id="zdc" aria-label="Discord" href="https://discord.gg/kFRZ4fTa5q" target="_blank" rel="noopener" title="Discord игры"><svg class="fl" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.317 4.3698a19.7913 19.7913 0 00-4.8851-1.5152.0741.0741 0 00-.0785.0371c-.211.3753-.4447.8648-.6083 1.2495-1.8447-.2762-3.68-.2762-5.4868 0-.1636-.3933-.4058-.8742-.6177-1.2495a.077.077 0 00-.0785-.037 19.7363 19.7363 0 00-4.8852 1.515.0699.0699 0 00-.0321.0277C.5334 9.0458-.319 13.5799.0992 18.0578a.0824.0824 0 00.0312.0561c2.0528 1.5076 4.0413 2.4228 5.9929 3.0294a.0777.0777 0 00.0842-.0276c.4616-.6304.8731-1.2952 1.226-1.9942a.076.076 0 00-.0416-.1057c-.6528-.2476-1.2743-.5495-1.8722-.8923a.077.077 0 01-.0076-.1277c.1258-.0943.2517-.1923.3718-.2914a.0743.0743 0 01.0776-.0105c3.9278 1.7933 8.18 1.7933 12.0614 0a.0739.0739 0 01.0785.0095c.1202.099.246.1981.3728.2924a.077.077 0 01-.0066.1276 12.2986 12.2986 0 01-1.873.8914.0766.0766 0 00-.0407.1067c.3604.698.7719 1.3628 1.225 1.9932a.076.076 0 00.0842.0286c1.961-.6067 3.9495-1.5219 6.0023-3.0294a.077.077 0 00.0313-.0552c.5004-5.177-.8382-9.6739-3.5485-13.6604a.061.061 0 00-.0312-.0286zM8.02 15.3312c-1.1825 0-2.1569-1.0857-2.1569-2.419 0-1.3332.9555-2.4189 2.157-2.4189 1.2108 0 2.1757 1.0952 2.1568 2.419 0 1.3332-.9555 2.4189-2.1569 2.4189zm7.9748 0c-1.1825 0-2.1569-1.0857-2.1569-2.419 0-1.3332.9554-2.4189 2.1569-2.4189 1.2108 0 2.1757 1.0952 2.1568 2.419 0 1.3332-.946 2.4189-2.1568 2.4189Z"/></svg>Discord</a>
   <button type="button" id="zlang" aria-label="Русский / English" data-lang="toggle" title="Язык · Language"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 14.5L6.5 4l4 10.5M3.9 11h5.2"/><path d="M21 20.500V10h-3.600a2.900 2.900 0 0 0 0 5.800H21M17.700 15.800l-3.200 4.700"/><path d="M13 3.500h4.500M16 2l1.700 1.500L16 5M9 20.500H4.500M6 19l-1.700 1.500L6 22" stroke-width="1.5"/></svg><span class="langbtn" lang="en">English</span></button></div>
   <div id="more" role="menu" hidden><button type="button" role="menuitem" data-open="tools">Штаб и слои карты</button>
     <button type="button" role="menuitem" data-open="legend">Условные знаки</button>
     <button type="button" role="menuitem" data-open="rules">Как играть</button>
     <a role="menuitem" href="terms/" target="_blank" rel="noopener">Условия и конфиденциальность</a>
-    <button type="button" role="menuitem" id="emode">Вид энергии <span id="emoden">сегменты</span></button>
-    <button type="button" role="menuitem" id="sndm" aria-haspopup="dialog">Настройки звука</button>
     <button type="button" role="menuitem" id="pinm" aria-haspopup="dialog" hidden>Закрепить на телефоне</button>
     <div class="mh">Части света</div>
     <div class="touchzoom"><button data-act="plus" aria-label="Приблизить">＋ Масштаб</button><button data-act="minus" aria-label="Отдалить">− Масштаб</button></div><div id="parts"></div>
@@ -639,7 +634,7 @@ img.flag{display:inline-block;vertical-align:-1px;margin-right:5px;border-radius
 #stamp{position:absolute;z-index:7;left:50%;top:28%;pointer-events:none;transform:translate(-50%,-50%)}
 #stamp[hidden]{display:none}
 /* ник игрока (свой сайт) */
-/* настройки звука */
+/* окно «Настройки» */
 #sndbox{position:fixed;inset:0;z-index:90;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(29,34,36,.5)}
 #sndbox .sb{width:min(400px,100%);max-height:100%;overflow:auto;padding:18px 18px 16px;background:#FBF8EE;color:var(--ink);border:3px solid var(--ink);box-shadow:0 14px 34px rgba(29,34,36,.35)}
 #sndbox h2{margin:0 0 4px;font-family:var(--disp);font-weight:400;font-size:26px;letter-spacing:.06em;text-transform:uppercase}
@@ -660,7 +655,8 @@ img.flag{display:inline-block;vertical-align:-1px;margin-right:5px;border-radius
 #sndbox [type=range]:focus-visible{outline:2px solid #2457A6;outline-offset:1px}
 #sndbox .off .sbr,#sndbox .off .sub{opacity:.4}
 #sndbox .sub{font-size:14.5px}#sndbox .sub b{font-weight:600}
-#sndbox .btn{width:100%;margin-top:14px;min-height:46px;text-align:center}
+#sndbox .btn.gold{width:100%;margin-top:14px;min-height:46px;text-align:center}
+#sndbox .sbo{display:flex;gap:6px;margin-top:6px}#sndbox .sbo .btn{flex:1 1 0;min-height:44px;padding:6px 4px;font-size:14px;text-align:center}#sndbox .sbo .btn[aria-pressed=true]{border-color:var(--ink);background:#F2B632;color:#1D2224}#sndbox .sbt{font-weight:700;font-size:17px}
 /* закрепить игру на рабочем столе телефона */
 #more #pinm[hidden]{display:none}
 :is(#pinbox,#invbox,#giftbox){position:fixed;inset:0;z-index:90;display:flex;align-items:flex-end;justify-content:center;padding:12px;padding-bottom:max(12px,env(safe-area-inset-bottom));background:rgba(29,34,36,.5);animation:arbg .25s ease-out both}
@@ -709,6 +705,11 @@ img.flag{display:inline-block;vertical-align:-1px;margin-right:5px;border-radius
 /* запись на следующий сезон */
 #signbar{position:absolute;left:50%;top:86px;transform:translateX(-50%);z-index:7;display:flex;align-items:center;gap:10px;max-width:min(560px,94vw);padding:8px 8px 8px 14px;font-size:13.5px;font-weight:700;color:var(--ink);background:var(--panel);border:2px solid var(--ink);box-shadow:inset 0 0 0 2px var(--panel),inset 0 0 0 3.5px var(--ink),0 6px 16px rgba(29,34,36,.18)}
 #signbar[hidden]{display:none}
+#upd{left:12px;top:var(--ut,172px);z-index:6;display:flex;align-items:center;gap:10px;max-width:min(330px,calc(100% - 24px));padding:8px 6px 8px 12px;font-size:14px;font-weight:700;line-height:1.25;color:var(--ink);border:1.5px solid #C98A12;animation:pinup .35s cubic-bezier(.2,1.2,.4,1) both}
+#upd[hidden]{display:none}#upd i{flex:none;width:10px;height:10px;border-radius:50%;background:#F2B632;box-shadow:0 0 0 3px rgba(242,182,50,.3)}#upd span{white-space:nowrap}
+#stage #upd .btn{flex:none;min-height:40px;padding:7px 14px;font-size:15px;letter-spacing:.04em}#upd .ux{flex:none;width:40px;height:40px;border:0;background:none;color:var(--muted);font:600 20px/1 var(--ui);cursor:pointer}#upd .ux:hover{color:var(--ink)}
+@media(max-width:760px){#upd{left:10px;max-width:calc(100% - 78px);gap:8px}}@media(max-width:400px){#upd span{white-space:normal}#stage #upd .btn{padding:7px 10px}#upd .ux{width:36px}}
+@media(prefers-reduced-motion:reduce){#upd{animation:none}}
 #signbar span{display:flex;align-items:center;gap:6px;line-height:1.3}
 #signbar img,#signbar .cerfsw{flex:none;box-shadow:0 0 0 1px rgba(29,34,36,.5)}
 #signbar .btn{flex:none;min-height:36px;padding:7px 12px}
@@ -908,6 +909,7 @@ img.flag{display:inline-block;vertical-align:-1px;margin-right:5px;border-radius
 <div id="away" class="hud" hidden role="status"></div>
 <div id="chestov" hidden></div>
 <div id="signbar" hidden></div>
+<div id="upd" class="hud" role="status" hidden></div>
 <div id="cer" hidden role="dialog" aria-modal="true"></div>
 <div id="pcard" hidden role="dialog" aria-modal="true"></div>
 <div id="news" hidden></div>
@@ -1163,25 +1165,32 @@ img.flag{display:inline-block;vertical-align:-1px;margin-right:5px;border-radius
 #stage.picking #lvl,#stage.clean #lvl,body.tclean #lvl{display:none}
 #stage.haslvl #season{margin-top:44px}
 @media(min-width:761px) and (max-width:1050px){#stage #lvl{left:auto;right:84px;transform:none;min-width:0;width:min(400px,calc(100% - 400px))}}
+/* невысокие телефоны: колонка справа плотнее; на самых низких без подписей, а язык остаётся в «Настройках» */
+@media(max-width:760px) and (max-height:720px) and (orientation:portrait){#stage .ctl{gap:4px}#stage .ctl>button{min-height:40px;padding:1px 2px;gap:0}}
+@media(max-width:760px) and (max-height:620px) and (orientation:portrait){#stage .ctl{gap:3px}#stage .ctl>button{min-height:35px;height:35px;font-size:0}#stage .ctl .soc #zlang{display:none}}
+@media(max-height:520px) and (min-width:761px){#stage .ctl>button{font-size:0;gap:0}#stage .ctl .soc{margin-top:2px}#stage .ctl .soc #zlang{display:none}}
+@media(max-width:400px){#sndbox .sbo{gap:4px}#sndbox .sbo .btn{font-size:13px;padding:6px 1px}}
+@media(max-width:760px) and (orientation:landscape){#stage .ctl{gap:2px}#stage .ctl>button{font-size:0}#stage .ctl .soc{top:10px;right:72px}#stage .ctl .soc #zlang{display:none}}
 @media(min-width:761px) and (max-width:1050px){#stage.haslvl #coord{top:auto;bottom:86px;right:80px}}
 @media(max-width:760px){
   #stage #lvl{top:8px;left:10px;right:10px;transform:none;width:auto;min-width:0;height:34px}
   #stage.haslvl #me,#stage.haslvl #tactics,#stage.haslvl #storm,#stage.haslvl #coord,#stage.haslvl .ctl .soc{margin-top:40px}
 }
 @media(max-height:520px){#stage #lvl{right:80px}#stage.haslvl #coord{display:none}#stage.haslvl #storm{top:50px;left:auto;right:80px;margin:0}}
+@media(max-height:520px) and (min-width:761px){#stage.haslvl #storm{top:var(--sb,126px)}}
 @media(min-width:1051px) and (max-width:1130px){#stage #energy{right:12px;left:auto;transform:none}}
 @media(prefers-reduced-motion:reduce){#lvl.gift,#lvl.gift .gf svg,#lvl .gain.go,#lvl.up .lv b{animation:none}#lvl.gift{box-shadow:0 0 0 3px #F2B632}#lvl .fill{transition:none}}
 </style>
 <script src="config.js?v=0a202165"></script>
 <script src="fb.js?v=e2346370"></script>
-<script src="en.js?v=70c75c45"></script>
+<script src="en.js?v=7deae88f"></script>
 <script src="news.js?v=fedb48b4"></script>
 <script src="qr.js?v=d894840b"></script>
 <script src="payments/catalog.js?v=ea36df6b"></script>
 <script src="store.js?v=e7e0f9cc"></script>
 <script src="quiz.js?v=32dda737"></script>
 <script src="pen.js?v=b648e7cd"></script>
-<script src="game.js?v=44e63be6"></script>
+<script src="game.js?v=035592bf"></script>
 <script defer src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{"token": "ed4d61533bcb4823b5f036ac5a02ff21"}'></script>
 </body>
 </html>

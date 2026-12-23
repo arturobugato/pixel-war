@@ -1513,9 +1513,9 @@
   const EMODES = [['seg', T('сегменты')], ['bar', T('полоса')], ['ring', T('кольцо')], ['num', T('цифры')]];
   let emode = 'seg'; try { emode = localStorage.getItem('pixwar-emode') || 'seg'; } catch (e) { /* */ }
   if (!EMODES.some(m => m[0] === emode)) emode = 'seg';
-  function applyEmode() { $('#energy').dataset.mode = emode; const nm = EMODES.find(m => m[0] === emode)[1]; $('#emoden').textContent = nm; $('#emode').title = T('Вид шкалы энергии: ') + nm + T(' — нажми, чтобы сменить'); }
+  function applyEmode() { $('#energy').dataset.mode = emode; }
   applyEmode();
-  $('#emode').onclick = () => { const k2 = EMODES.findIndex(m => m[0] === emode); emode = EMODES[(k2 + 1) % EMODES.length][0]; try { localStorage.setItem('pixwar-emode', emode); } catch (e) { /* */ } applyEmode(); renderEnergy(); toast(T('Вид энергии: ') + EMODES.find(m => m[0] === emode)[1]); };
+  function emodeSet(k) { if (!EMODES.some(m => m[0] === k)) return; emode = k; try { localStorage.setItem('pixwar-emode', emode); } catch (e) { /* */ } applyEmode(); renderEnergy(); }
   // ---------- закончилась энергия или бомбы: одна кнопка — взять из запасов, а если их нет — купить ----------
   const refBusy={};
   // откуда взять: предмет в обозе (сухпаёк, бомба) → купленный резерв → ничего (тогда покупка)
@@ -2172,8 +2172,7 @@
   $('#lclose').onclick = closeLapse;
   // ---------- кнопки ----------
   function closeMenus() { $('#more').hidden = true; $('#zmore').setAttribute('aria-expanded', 'false'); $('#marks').hidden = true; $('#zmark').setAttribute('aria-expanded', 'false'); }
-  $('#zin').onclick = () => zoomAt(1.5, view.x + view.w / 2, view.y + vh() / 2);
-  $('#zout').onclick = () => zoomAt(1 / 1.5, view.x + view.w / 2, view.y + vh() / 2);
+  const zoomBy = k => zoomAt(k, view.x + view.w / 2, view.y + vh() / 2);
   $('#zme').onclick = () => { clearTarget(); if (me) centerOn(me); else fitWorld(); };
   $('#zworld').onclick = () => {clearTarget();fitWorld()};
   $('#me').onclick = () => { clearTarget(); if (me) centerOn(me); };
@@ -3852,15 +3851,17 @@
     setTimeout(() => { const b = sum.querySelector('.btn'); if (b) b.focus({ preventScroll: true }); }, 60);
   }
   function sndSet(on) { sndOn = on; try { localStorage.setItem('pixwar-sound', on ? '1' : '0'); } catch (e) { /* */ } }
-  // окно «Настройки звука»: два выключателя и ползунки; отпустил ползунок — слышишь пример
+  // окно «Настройки»: звук (выключатели и ползунки; отпустил ползунок — слышишь пример), вид энергии, язык
   function sndBox() {
     if ($('#sndbox')) return; closeMenus();
     const el = document.createElement('div'), from = document.activeElement; el.id = 'sndbox'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-labelledby', 'sbh');
     const sw = (k, t, on) => '<label class="sbsw"><b>' + esc(t) + '</b><input type="checkbox" role="switch" data-sw="' + k + '"' + (on ? ' checked' : '') + '><i aria-hidden="true"></i></label>';
     const sl = (k, t) => '<label class="sbr"><span>' + esc(t) + '</span><output>' + VOL[k] + '%</output><input type="range" min="0" max="100" step="5" value="' + VOL[k] + '" data-v="' + k + '" style="--p:' + VOL[k] + '%"></label>';
-    el.innerHTML = '<div class="sb"><h2 id="sbh">' + esc(T('Настройки звука')) + '</h2>' +
+    el.innerHTML = '<div class="sb"><h2 id="sbh">' + esc(T('Настройки')) + '</h2>' +
       '<section data-g="m">' + sw('m', T('Музыка'), musOn) + sl('m', T('Громкость музыки')) + sw('f', T('Народные мелодии моей страны'), folkOn).replace('sbsw', 'sbsw sub') + '</section>' +
       '<section data-g="s">' + sw('s', T('Звуки игры'), sndOn) + sl('pen', T('Фломастер')) + sl('jing', T('Города и столицы')) + sl('fx', T('Ящики и прочее')) + '</section>' +
+      '<section><span class="sbt" id="sbe">' + esc(T('Вид энергии')) + '</span><div class="sbo" role="group" aria-labelledby="sbe">' + EMODES.map(m => '<button type="button" class="btn" data-em="' + m[0] + '" aria-pressed="' + (m[0] === emode) + '">' + esc(m[1]) + '</button>').join('') + '</div></section>' +
+      '<section><span class="sbt" id="sbl">' + (LANG === 'en' ? 'Language · Язык' : 'Язык · Language') + '</span><div class="sbo" role="group" aria-labelledby="sbl">' + [['ru', 'Русский'], ['en', 'English']].map(([k, n]) => '<button type="button" class="btn" lang="' + k + '" aria-pressed="' + (LANG === k) + '"' + (LANG === k ? '' : ' data-lang="' + k + '"') + '>' + n + '</button>').join('') + '</div></section>' +
       '<button type="button" class="btn gold" data-sb="ok">' + esc(T('Готово')) + '</button></div>';
     const gate = () => { for (const [g, on] of [['m', musOn], ['s', sndOn]]) { const s = el.querySelector('[data-g=' + g + ']'); s.classList.toggle('off', !on); s.querySelectorAll('[type=range]').forEach(x => { x.disabled = !on; }); } };
     const close = () => { el.remove(); if (from && from.isConnected && from.focus) from.focus({ preventScroll: true }); };
@@ -3872,7 +3873,10 @@
       if (w) gate(); if (!k || !VOL[k]) return;
       if (k === 'pen') penSound(false); else if (k === 'jing') jingle('city-won'); else if (k === 'fx') SFX.stamp();
     });
-    el.addEventListener('click', e => { if (e.target === el || e.target.closest('[data-sb=ok]')) close(); });
+    el.addEventListener('click', e => {
+      if (e.target === el || e.target.closest('[data-sb=ok]')) return close();
+      const m = e.target.closest('[data-em]'); if (m) { emodeSet(m.dataset.em); el.querySelectorAll('[data-em]').forEach(x => x.setAttribute('aria-pressed', String(x === m))); }
+    });
     el.addEventListener('keydown', e => {
       e.stopPropagation(); if (e.key === 'Escape') { e.preventDefault(); close(); return; }
       if (e.key !== 'Tab') return; const f = [...el.querySelectorAll('input:not([disabled]),button')], i = f.indexOf(document.activeElement);
@@ -3880,7 +3884,7 @@
     });
     document.body.appendChild(el); gate(); el.querySelector('input').focus({ preventScroll: true });
   }
-  $('#sndm').onclick = sndBox;
+  $('#zset').onclick = sndBox;
   // ---------- «Закрепи игру на телефоне» ----------
   // Только телефон в обычном браузере: на компьютере, планшете, внутри TikTok/Instagram и в уже закреплённой игре не показываем.
   const PIN_UA = navigator.userAgent || '', PIN_IOS = /iPhone|iPod/i.test(PIN_UA), PIN_AND = /Android/i.test(PIN_UA) && /Mobile/i.test(PIN_UA);
@@ -5409,6 +5413,51 @@
     if(w.list.length-w.saved>=25)flushTurns();
     return Promise.resolve(ok);
   }
+  // ---------- «Вышло обновление» ----------
+  // Номер сборки лежит в странице и отдельным файлом рядом с ней: сверяем раз в 3 минуты, база в этом не участвует.
+  // Плашку показываем, только когда и сама страница уже отдаётся новой, иначе кнопка вернула бы старую.
+  const BUILD=(document.querySelector('meta[name="pw-build"]')||{}).content||'';
+  const UPD_MS=(/^localhost$/.test(location.hostname)&&window.__updMs)||180000;
+  let updT=0,updV='',updOff=0,updBusy=false;
+  function updStart(){
+    if(!BUILD)return;
+    updT=Date.now();setInterval(updCheck,Math.min(15000,UPD_MS));
+    document.addEventListener('visibilitychange',updCheck);
+  }
+  async function updCheck(){
+    if(document.hidden||updBusy)return;
+    if(updV){updShow();return}
+    if(Date.now()-updT<UPD_MS)return;
+    updT=Date.now();
+    try{
+      const r=await fetch('build.txt?t='+updT,{cache:'no-store'});if(!r.ok)return;
+      const v=(await r.text()).trim();if(!/^[0-9a-f]{8}$/.test(v)||v===BUILD)return;
+      const pg=await fetch(location.href.split('#')[0],{cache:'reload'});if(!pg.ok||!(await pg.text()).includes('content="'+v+'"'))return;
+      updV=v;updShow();
+    }catch{/* нет связи — проверим в следующий раз */}
+  }
+  function updPlace(){
+    const el=$('#upd'),wide=innerWidth>760,ref=$(wide?'#tactics':'#coord');let y=0;
+    for(const q of wide?['#me','#tactics']:['#me','#tactics','#coord','#storm']){const n=$(q);if(n&&!n.hidden){const r=n.getBoundingClientRect();if(r.height&&r.top<innerHeight/2)y=Math.max(y,r.bottom)}}
+    if(ref)el.style.setProperty('--ut',Math.round(y+10-$('#stage').getBoundingClientRect().top)+'px');
+  }
+  function updShow(){
+    const el=$('#upd');if(!el||Date.now()<updOff)return;
+    if(el.hidden){
+      el.innerHTML='<i aria-hidden="true"></i><span>'+esc(T('Вышло обновление'))+'</span><button type="button" class="btn gold" data-upd="go">'+esc(T('Обновить'))+'</button><button type="button" class="ux" data-upd="x" aria-label="'+esc(T('Позже'))+'">×</button>';
+      el.hidden=false;
+      el.onclick=e=>{const b=e.target.closest('[data-upd]');if(!b)return;if(b.dataset.upd==='x'){el.hidden=true;updOff=Date.now()+1800000}else updGo(b)};
+    }
+    updPlace();
+  }
+  // сначала дописываем в базу несохранённые ходы, потом перезагружаем
+  async function updGo(b){
+    if(updBusy)return;updBusy=true;b.disabled=true;b.textContent=T('Сохраняем…');
+    try{bagSaveLocal();save()}catch{/* */}
+    for(let k=0;k<40&&unsaved();k++){flushTurns();await new Promise(r=>setTimeout(r,200))}
+    if(unsaved()){updBusy=false;b.disabled=false;b.textContent=T('Обновить');toast(T('Последние ходы ещё не сохранились. Проверь связь и нажми ещё раз.'),true,5000);return}
+    location.reload();
+  }
   function flushTurns(){
     if(!LIVE||!season||!db||!writers.length)return;
     const now=Date.now(),u=uid||devId;
@@ -5489,6 +5538,7 @@
     if(room)try{room.on('paint',onRoomTurn,()=>{canEmit=false})}catch{canEmit=false}
     setInterval(flushTurns,1000);
     addEventListener('pagehide',flushTurns);document.addEventListener('visibilitychange',()=>{if(document.hidden)flushTurns()});
+    updStart();
     setTimeout(()=>{if(!seasonSeen)onDbErr()},14000);
   }
   function onDbErr(msg){
@@ -6143,8 +6193,8 @@
       case 'atkdel':if(atkSel){atkSel.delete(+b.dataset.c);atkDraw()}break;
       case 'lprev':stepLapse(-1);break;
       case 'lnext':stepLapse(1);break;
-      case 'plus':$('#zin').click();break;
-      case 'minus':$('#zout').click();break;
+      case 'plus':zoomBy(1.5);break;
+      case 'minus':zoomBy(1/1.5);break;
     }
   });
 
