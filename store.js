@@ -68,7 +68,7 @@ window.createPWStore=function(host){
     ?t('Лимит взрывов начнёт действовать в новом сезоне','Blast limit starts next season'):capText;
   const badge=`<svg viewBox="0 0 96 96" class="pw-crest" aria-hidden="true"><path fill="#927039" d="M22 10h52v10h9v42H73v9H63v9H53v8H43v-8H33v-9H23v-9H13V20h9z"/><path fill="#f3cf81" d="M19 11h58v8h7v36H74v10H64v9H54v7H42v-7H32v-9H22V55H12V19h7z"/><path fill="#163762" d="M24 17h48v8h6v25H68v10H58v8H38v-8H28V50H18V25h6z"/><path fill="#ffdf96" d="M43 24h10v9h9v-6h8v20H26V27h8v6h9zm-17 27h44v5H26z"/></svg>`;
   const button=(act,txt,cls='',off=false)=>`<button type="button" class="pw-btn ${cls}" data-pw="${act}" ${off||busy?'disabled':''}>${txt}</button>`;
-  const names={offers:t('Магазин','Shop'),pass:t('Прогресс','Progress'),reserve:t('Резерв','Reserve'),report:t('Отчёт','Report')};
+  const names={offers:t('Магазин','Shop'),reserve:t('Резерв','Reserve'),report:t('Отчёт','Report')};
   function canBuy(id){
     if(!demo&&!(endpoint&&pay.open))return false;
     try{S.quote(id,wallet,own(),Date.now());return true}catch{return false}
@@ -92,7 +92,7 @@ window.createPWStore=function(host){
       <h3>${product(a.tier===2?'command':'pass')}</h3>
       <p>${a.tier===2?info.command:info.pass}</p>
       <p>${t('30 уровней, золотая рамка и дополнительные награды.','30 levels, gold frame and extra rewards.')}</p>
-      ${a.tier?button('tab-pass',t('Активен до ','Active until ')+date(a.until),'gold'):buy('pass','gold')}
+      ${a.tier?`<button type="button" class="pw-btn gold" data-open="prog">${t('Прогресс и награды · до ','Progress and rewards · until ')+date(a.until)}</button>`:buy('pass','gold')}
     </section>
     ${a.tier===2?'':`<section class="pw-command"><div><b>${product(pack)}</b> ${buy(pack,'ink')}</div><p>${info[pack]} ${a.tier===1?date(a.until):t('Срок 28 дней.','Valid for 28 days.')}</p></section>`}
     <h4>${t('Снабжение','Supplies')}</h4>
@@ -107,21 +107,34 @@ window.createPWStore=function(host){
     if(k==='bomb')return n+' × '+t('бомба','bomb');
     return (['coins','energy'].includes(k)?'+'+n+' ':'')+labels[k];
   }
+  // Прогресс живёт отдельно от магазина: полоса уровня сверху экрана и своё окно
+  function levelState(){
+    const g=host.state();if(!g.bag||!g.ready)return null;
+    const a=perks(),p=g.bag.pass,{level}=S.track(p,Date.now(),a),max=level>=30;
+    return {level,max,xp:max?100:p.xp%100,total:p.xp+(a.tier===2?500:0),count:Math.max(0,level-p.free)+(a.tier?Math.max(0,level-p.paid):0),end:p.end};
+  }
+  const rewardIcon=k=>host.icons()[{bomb:'bomb',energy:'ration',coins:'coins'}[k]]||'<b class="pw-star">★</b>';
   function progress(g,a){
-    if(!g.bag||!g.ready)return t('Загрузка…','Loading…');
-    const p=g.bag.pass,{level}=S.track(p,Date.now(),a);
-    const count=Math.max(0,level-p.free)+(a.tier?Math.max(0,level-p.paid):0);
-    const pct=level===30?100:p.xp%100;
-    return `<section class="pw-command"><div><b>${t('Уровень ','Level ')}${level} / 30</b><span>${date(p.end)}</span></div>
-      <div class="pw-bar"><i style="width:${pct}%"></i></div>
-      <p>${level===30?t('Все уровни открыты','All levels unlocked'):pct+' / 100 XP · '+t('до следующего уровня','next level')}</p>
-      ${button('claim',count?t('Забрать награды','Collect rewards')+' · '+count:t('Награды получены','Rewards claimed'),'wide ink',!count)}
-      ${!a.tier?`<p>${t('При покупке получишь награды за все пройденные уровни.','Activate a pass to collect all previously earned levels.')}</p>`:''}</section>
-      <h4>${t('Задания дня','Daily missions')} · +35 XP</h4>
+    const v=levelState();if(!v)return t('Загрузка…','Loading…');
+    const p=g.bag.pass,{level,count}=v;
+    const cell=(i,k)=>{
+      const [kind,n]=S.reward(i+1,k==='paid'),got=i<p[k],open=i<level&&!got&&(k==='free'||a.tier),lock=k==='paid'&&!a.tier;
+      return `<span class="${got?'done':open?'ready':lock?'lock':''}">${got?'<b class="pw-ok">✓</b>':rewardIcon(kind)}<em>${rewardText([kind,n])}</em></span>`;
+    };
+    return `<section class="pw-command pw-lvl"><div><b>${t('Уровень ','Level ')}${level} / 30</b><span>${t('до ','until ')}${date(p.end)}</span></div>
+      <div class="pw-bar"><i style="width:${v.xp}%"></i></div>
+      <p>${v.max?t('Все уровни открыты','All levels unlocked'):v.xp+' / 100 · '+t('до уровня ','to level ')+(level+1)}</p>
+      ${button('claim',count?t('Забрать награды','Collect rewards')+' · '+count:t('Все награды забраны','All rewards collected'),'wide '+(count?'gold blink':''),!count)}</section>
+      ${a.tier?'':`<section class="pw-command"><div><b>${product('pass')}</b> ${button('tab-offers',t('Подробнее','Details'),'ink')}</div><p>${t('Открывает второй ряд наград, в том числе за уже пройденные уровни.','Unlocks the second row of rewards, including for the levels you already passed.')}</p></section>`}
+      <h4>${t('Задания дня','Daily missions')} · +35</h4>
       ${Object.entries(S.goals).map(([k,n])=>`<div class="pw-line"><span>${goals[k]}</span><b>${(p.daily[k]||0)===n?'✓':(p.daily[k]||0)+' / '+n}</b></div>`).join('')}
-      <p class="pw-note">${t('За удар по клетке +2 XP, за захват +3, до 10 за ход. Сброс заданий в 00:00 UTC. Энергия выдаётся сухпайками по 10, остаток сохраняется.','Earn 2 XP per tile hit and 3 per capture, up to 10 per move. Missions reset at 00:00 UTC. Energy becomes 10-unit rations. Remaining units carry over.')}</p>
+      <p class="pw-note">${t('За удар по клетке +2 к прогрессу, за захват +3, до 10 за ход. Задания обновляются в 00:00 UTC. Энергия выдаётся сухпайками по 10, остаток сохраняется.','Each tile hit gives +2 progress and each capture +3, up to 10 per move. Missions reset at 00:00 UTC. Energy becomes 10-unit rations. Remaining units carry over.')}</p>
+      <h4>${t('Награды за уровни','Level rewards')}</h4>
       <div class="pw-track"><b>№</b><b>${labels.free}</b><b>${labels.paid}</b>
-      ${Array.from({length:30},(_,i)=>`<b class="${i<level?'done':''}">${i+1}</b>`+['free','paid'].map(k=>`<span class="${i<p[k]?'done':''}">${i<p[k]?'✓ ':''}${rewardText(S.reward(i+1,k==='paid'))}</span>`).join('')).join('')}</div>`;
+      ${Array.from({length:30},(_,i)=>`<b class="${i<level?'done':''}${i===level-1?' now':''}">${i+1}</b>`+cell(i,'free')+cell(i,'paid')).join('')}</div>`;
+  }
+  function progressView(){
+    return `<div class="pw-wrap">${busy||notice?`<div class="pw-status" role="status">${esc(busy?t('Подожди…','Please wait…'):notice)}</div>`:''}${progress(host.state(),perks())}</div>`;
   }
   function inventory(g,a){
     const today=wallet.redeemed.day===S.iso(Date.now())?wallet.redeemed:{};
@@ -160,15 +173,16 @@ window.createPWStore=function(host){
     return `<div class="pw-wrap">
     <div class="pw-tabs">${Object.entries(names).map(([k,label])=>button('tab-'+k,label,tab===k?'chosen':'')).join('')}</div>
     <div class="pw-status" role="status">${esc(busy?t('Подожди…','Please wait…'):notice||disclaimer)}</div>
-    ${tab==='offers'?offers(a):tab==='reserve'?inventory(g,a):tab==='pass'?progress(g,a):report(g,a)}
+    ${tab==='reserve'?inventory(g,a):tab==='report'?report(g,a):offers(a)}
     ${notice?`<small>${disclaimer}</small>`:''}
     <p class="pw-law"><a href="terms/" target="_blank" rel="noopener">${t('Условия и возврат','Terms and refunds')}</a> · <a href="privacy/" target="_blank" rel="noopener">${t('Конфиденциальность','Privacy')}</a> · <a href="mailto:support@pixelwargame.com">support@pixelwargame.com</a></p></div>`;
   }
   function collect(){
     const g=host.state(); if(!g.ready||!g.bag)return;
     const p=g.bag.pass;
-    const rewards=S.claim(p,Date.now(),perks());
+    const rewards=S.claim(p,Date.now(),perks()),sum={};
     for(const [k,n] of rewards){
+      sum[k]=(sum[k]||0)+n;
       if(k==='coins')g.bag.coins+=n;
       else if(k==='bomb')g.bag.it.bomb+=n;
       else if(k==='energy'){
@@ -176,7 +190,9 @@ window.createPWStore=function(host){
         g.bag.it.ration+=Math.floor(p.spare/10);p.spare%=10;
       }else p[k]=true;
     }
-    host.save();notice=t('Награды получены · ','Rewards collected · ')+rewards.length;
+    host.save();if(!rewards.length)return;
+    const got=Object.entries(sum).map(rewardText).join(', ');
+    notice=t('Получено: ','Received: ')+got;host.toast(notice,false,5000);if(host.cheer)host.cheer();
   }
   function name(u,label){
     const a=S.perks(book(u),Date.now());
@@ -278,7 +294,7 @@ window.createPWStore=function(host){
   }
   async function action(act){
     const [verb,k]=act.split('-'),g=host.state();
-    if(verb==='tab'){tab=k;const body=document.querySelector('#sbody');if(body)body.scrollTop=0;return}
+    if(verb==='tab'){tab=k;if(host.state().page!=='sup')host.open();const body=document.querySelector('#sbody');if(body)body.scrollTop=0;return}
     if(act==='claim')return collect();
     if(verb==='flag'&&g.bag?.pass&&(perks().tier===2||perks().don>=5)&&['navy','amber','green'].includes(k)){g.bag.pass.flag=k;host.save();return}
     if(verb==='buy'){
@@ -414,11 +430,11 @@ window.createPWStore=function(host){
     });
   }
   function link(){
-    return `<button type="button" class="btn" data-open="sup">${t('Пропуск и снабжение','Pass and supplies')}<small>${t('Прогресс, резерв и боевой отчёт','Progress, reserve and battle report')}</small></button>`;
+    return `<button type="button" class="btn" data-open="sup">${t('Пропуск и снабжение','Pass and supplies')}<small>${t('Магазин, резерв и боевой отчёт','Shop, reserve and battle report')}</small></button>`;
   }
   // запасы и покупка с нижней панели
   const canUse=k=>!demo&&walletOn&&readyForPayments&&!busy&&(wallet[k]||0)>0&&!(wallet.redeemed?.day===S.iso(Date.now())&&wallet.redeemed[k]>=3);
   const useKind=k=>perform(async()=>{await action('use-'+k);host.toast(k==='bombs'?t('+1 бомба из резерва','+1 bomb from Reserve'):t('Энергия из резерва добавлена','Energy added from Reserve'),false,3000)});
   const buyNow=id=>perform(()=>action('buy-'+id));
-  return {canUse,useKind,buyNow,payOpen:()=>pay.open,price,have:k=>wallet[k]||0,_wallet:w=>{wallet=w;inboxTick()},watch,start,book,view,link,move,name,whenReady,ready:()=>effectsReady,inject,limitText:capText};
+  return {canUse,useKind,buyNow,payOpen:()=>pay.open,price,have:k=>wallet[k]||0,_wallet:w=>{wallet=w;inboxTick()},watch,start,book,view,progressView,levelState,link,move,name,whenReady,ready:()=>effectsReady,inject,limitText:capText};
 };

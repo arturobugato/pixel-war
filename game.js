@@ -1629,7 +1629,8 @@
     warWas=on;if(on)warWasUi=warUi();renderStorm();
   }
   // плашка войны и штурма всегда стоит под плашкой сезона, какой бы высоты та ни была
-  if (window.ResizeObserver) new ResizeObserver(() => { const q = $('#season'); if (q && q.offsetHeight) $('#stage').style.setProperty('--sb', (q.offsetTop + q.offsetHeight + 7) + 'px'); }).observe($('#season'));
+  function placeStorm() { const q = $('#season'); if (q && q.offsetHeight) $('#stage').style.setProperty('--sb', (q.offsetTop + q.offsetHeight + 7) + 'px'); }
+  if (window.ResizeObserver) new ResizeObserver(placeStorm).observe($('#season'));
   function renderStorm() {
     const el = $('#storm'); if (!el) return;
     const now = Date.now(), on = stormOn(now), at = stormNext(now), live = LIVE ? !!(season && seasonActive()) : !!(st && !st.season.over);
@@ -2041,13 +2042,13 @@
   function lapseView() {
     return T('<p>Таймлапс проигрывает переходы территории, записанные к моменту открытия. В длинной локальной игре ранние ходы объединяются в стартовый кадр. В начале — заставка сезона, в конце — итоги.</p><p class="mute" style="font-size:13px">Записано закрасок: ') + fmt(LIVE ? recN : logN) + T('. Для TikTok и Reels включи кадр 9:16 и «Без кнопок», наведи карту на свою страну и запиши экран.</p><button type="button" class="btn gold" data-x="lapse">Смотреть таймлапс</button>');
   }
-  const TITLES = { bag:T('Обоз'),tools:T('Штаб'),rank: T('Рейтинг'), boost: T('Бусты'), lapse: T('Таймлапс'), rules: T('Как играть'), sup: T('Донат'), admin: T('Админка'), legend: T('Условные знаки') };
+  const TITLES = { bag:T('Обоз'),tools:T('Штаб'),rank: T('Рейтинг'), boost: T('Бусты'), lapse: T('Таймлапс'), rules: T('Как играть'), sup: T('Донат'), prog: T('Прогресс'), admin: T('Админка'), legend: T('Условные знаки') };
   function renderPanel() {
     document.querySelectorAll('.dock button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.open === panel)));
     if (!panel) { $('#sheet').hidden = true; return; }
     $('#stitle').textContent = TITLES[panel];
     const sb = $('#sbody'), keep = sb.dataset.p === panel ? sb.scrollTop : 0;
-    sb.innerHTML = { bag:bagView,tools:toolsView,rank: rankView, boost: boostView, lapse: lapseView, rules: rulesView, sup: supView, admin: adminView, legend: legendView }[panel]();
+    sb.innerHTML = { bag:bagView,tools:toolsView,rank: rankView, boost: boostView, lapse: lapseView, rules: rulesView, sup: supView, prog: () => store.progressView(), admin: adminView, legend: legendView }[panel]();
     sb.scrollTop = keep; sb.dataset.p = panel; $('#sheet').hidden = false;
     if (panel === 'boost' && st) { st.seen = boostLevel(); $('#bd-boost').hidden = true; }
   }
@@ -3154,14 +3155,39 @@
       player:LIVE?players.get(myPid):st, country:C[me], world:W, orig,own, cols:COLS, rows:ROWS,
       page:panel, inventory:storeRemaining(), max:maxE, interval:regenMs,
       isCapital:i=>capCoreSet.has(i), territory:me?cellsOf[me].length:0}),
-    rerender:()=>{if(panel==='sup')renderPanel();if(st)renderEnergy()},
+    rerender:()=>{if(panel==='sup'||panel==='prog')renderPanel();if(st)renderEnergy();renderLevel()},
     open:()=>{if(panel!=='sup')openPanel('sup');else renderPanel()},
     // изменилась книга покупок: пересчитать карту с первого затронутого момента (как при опоздавшем ходе)
     changed:(from)=>{refreshNames();if(LIVE&&season&&!liveLoading&&!sealed){if(!(from>-Infinity)||from<=season.start)dirtyHistory=true;else if(from!==Infinity)dirtyFrom=Math.min(dirtyFrom,from-season.start);applyStream(timeNow())}
-      if(st){renderEnergy();renderMe()}if(panel==='sup'||panel==='rank')renderPanel();req()},
+      if(st){renderEnergy();renderMe()}if(panel==='sup'||panel==='rank'||panel==='prog')renderPanel();req()},
     save:()=>{bagTouch();saveSoon()}, cheer:()=>jingle('city-won'),
     point:i=>{const [x,y]=xyOf(i);return [sx(x+S/2),sy(y+S/2)]}
   });
+  // ---------- полоса прогресса сверху: уровень, шкала до следующего и подарок, если есть незабранные награды ----------
+  let lvWas=null,lvT=0;
+  function renderLevel(){
+    const el=$('#lvl');if(!el)return;
+    const v=me&&st&&bagReady&&!lapse&&$('#start').hidden&&!$('#dock').hidden?store.levelState():null;
+    el.hidden=!v;if($('#stage').classList.contains('haslvl')!==!!v){$('#stage').classList.toggle('haslvl',!!v);placeStorm()}
+    if(!v){lvWas=null;return}
+    const key=v.level+':'+v.xp+':'+v.count;if(lvWas&&lvWas.key===key)return;
+    const was=lvWas,bar=el.querySelector('.fill'),put=()=>{
+      el.querySelector('.lv b').textContent=v.level;bar.style.width=v.xp+'%';
+      el.querySelector('em').textContent=v.max?T('Прогресс · все уровни'):T('Прогресс')+' · '+v.xp+' / 100';
+    };
+    lvWas={...v,key};
+    el.querySelector('.lv i').textContent=T('ур.');
+    el.classList.toggle('gift',v.count>0);el.querySelector('.gf span').textContent=v.count||'';
+    el.setAttribute('aria-label',T('Прогресс: уровень ')+v.level+(v.max?'':', '+v.xp+' / 100')+(v.count?T('. Наград ждёт: ')+v.count:''));
+    if(was&&v.total>was.total){const f=el.querySelector('.gain');f.textContent='+'+(v.total-was.total);f.classList.remove('go');void f.offsetWidth;f.classList.add('go')}
+    clearTimeout(lvT);
+    if(was&&v.level>was.level){
+      // шкала доезжает до конца, вспыхивает и начинается заново уже на новом уровне
+      bar.style.width='100%';el.classList.add('up');toast(T('Новый уровень: ')+v.level+(v.count?T('. Забери награду сверху'):''),false,3500);
+      lvT=setTimeout(()=>{bar.style.transition='none';bar.style.width='0%';void bar.offsetWidth;bar.style.transition='';put();setTimeout(()=>el.classList.remove('up'),700)},650);
+    }else put();
+  }
+  setInterval(renderLevel,400);
   shopBookOf=u=>store.book(u);
   const myBook=()=>store.book(LIVE?uid:'local');
   const currentPerks=()=>Shop.perks(myBook(),Date.now());
