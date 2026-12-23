@@ -123,7 +123,8 @@
     }
     if (!progress.end||t>=progress.end) resetTrack(progress,t);
     if (progress.day!==iso(t)) {progress.day=iso(t);progress.daily={};}
-    if (progress.daily.more==null) progress.daily.more=progress.daily.take||0;
+    // день, начатый до появления замен: уже взятые клетки засчитываются
+    if (progress.daily.take&&progress.daily.more==null) progress.daily.more=progress.daily.take;
     const level=Math.min(30,1+Math.floor(progress.xp/100)+(access.tier===2?5:0));
     return {level,progress};
   }
