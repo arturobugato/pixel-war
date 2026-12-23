@@ -343,16 +343,20 @@
       for (const i of p.zone) { const c = i % COLS, r = (i - c) / COLS; for (let dr = -2; dr <= 2; dr++) for (let dc = -2; dc <= 2; dc++) { const rr = r + dr, cc = wrapX(c + dc); if (rr < 0 || rr >= ROWS || cc < 0 || cc >= COLS) continue; const j = rr * COLS + cc; if (!zs.has(j) && land(orig[j])) rg.add(j); } }
       p.ring = [...rg]; p.near = false;
     }
-    // клетки городов — прочность 3, клетка столицы (центр её зоны) — 5
+    buildCityHP();
+    capCoreSet = new Set(caps.map(p => p.core));
+  }
+  // клетки городов — прочность 3, клетка столицы (центр её зоны) — 5.
+  // Города, добавленные 23.12.2026 (cities2), прочнее обычной земли только со 2-го сезона: ходы первого сезона сыграны без них
+  function buildCityHP() {
     cityHP.clear();
     for (const ct of cities) {
-      if (!(ct.ci >= 1 && ct.ci <= N)) continue;
+      if (!(ct.ci >= 1 && ct.ci <= N) || (ct.z && !(season && season.shopRules === 1))) continue;
       const c0 = Math.floor(ct.x / S), r0 = Math.floor(ct.y / S); let best = -1, bd = 9;
       for (let dr = -2; dr <= 2; dr++) for (let dc = -2; dc <= 2; dc++) { const r = r0 + dr, c = c0 + dc; if (r < 0 || r >= ROWS || c < 0 || c >= COLS) continue; const i = r * COLS + c; if (orig[i] === ct.ci && dr * dr + dc * dc < bd) { bd = dr * dr + dc * dc; best = i; } }
       if (best >= 0) cityHP.set(best, HP_CITY);
     }
     for (const p of caps) cityHP.set(p.core, HP_CAP);
-    capCoreSet = new Set(caps.map(p => p.core));
   }
   function capTick(quiet) {
     let mine = 0;
@@ -920,7 +924,7 @@
     const myL = labels.filter(L => L.c === me), others = labels.filter(L => L.c !== me);
     const shown = [];
     for (const c of cities) {
-      const need = c.cap ? 2.6 : c.pop >= 1000 ? 7 : 22;
+      const need = c.cap ? 2.6 : Math.max(c.zm, c.pop >= 500 ? 4 : 6);
       if (kp < need) continue;
       const x = sx(c.x), y = sy(c.y); if (x < -40 || y < -20 || x > CW + 40 || y > CH + 20) continue;
       shown.push({ c, x, y });
@@ -4217,7 +4221,7 @@
     for (const v of orig) if (land(v)) LAND++;
     realOn = new Int32Array(N + 1);
     buildRoutes();
-    cities = W.cities.map(([n, x, y, pop, cap, ci]) => ({ n: LANG === 'en' && EN.city[n] || n, ru: n, x, y, pop, cap, ci }));
+    cities = W.cities.concat(W.cities2 || []).map(([n, x, y, pop, cap, ci, z], i) => ({ n: LANG === 'en' && EN.city[n] || n, ru: n, x, y, pop, cap, ci, z: z || 0, zm: z || (W.cz && W.cz[i]) || 22 }));
     buildCaps(); buildNbr();
     paths = { coast: new Path2D(W.coast), border: new Path2D(W.border), lakes: new Path2D(W.lakes), rivers: new Path2D(W.rivers), grat: new Path2D(W.grat || '') };
     grid = document.createElement('canvas'); grid.width = COLS; grid.height = ROWS; gctx = grid.getContext('2d'); gimg = gctx.createImageData(COLS, ROWS);
@@ -5191,7 +5195,7 @@
     for(const off of subs)try{off()}catch{}
     subs=[];if(lapse)closeLapse();
     const epoch=++sessionKey;
-    season={n:d.n,start:d.start,shopRules:d.shopRules===1?1:0,owner:typeof d.own==='string'?d.own:''};closedAt=SEASON;sealed=finalizing=false;
+    season={n:d.n,start:d.start,shopRules:d.shopRules===1?1:0,owner:typeof d.own==='string'?d.own:''};closedAt=SEASON;sealed=finalizing=false;buildCityHP();
     try{seasonSeed=JSON.parse(d.profiles||'{}')}catch{seasonSeed={}}
     liveLoading=true;netState=T('Синхронизация');pending=null;localLast=-1;writer=null;writers=[];ckpts=[];dirtyFrom=Infinity;seq=[];ledger.clear();dirtyHistory=true;
     resetUI();me=0;historyItems=[];marks.clear();flashes=[];snaps.length=0;lostRecent=[];lossLog=[];awayChecked=false;
