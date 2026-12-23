@@ -31,7 +31,7 @@
     for (const el of document.querySelectorAll('[aria-label],[title],[placeholder]')) for (const a of ['aria-label', 'title', 'placeholder']) { const v = el.getAttribute(a); if (v && H[v]) el.setAttribute(a, H[v]); }
     if (H[document.title.trim()]) document.title = H[document.title.trim()];
   }
-  { const lb = document.querySelector('.langbtn'); if (lb) { lb.textContent = LANG === 'en' ? 'Русский' : 'English'; lb.lang = LANG === 'en' ? 'ru' : 'en'; } }
+  for (const lb of document.querySelectorAll('.langbtn')) { { lb.textContent = LANG === 'en' ? 'Русский' : 'English'; lb.lang = LANG === 'en' ? 'ru' : 'en'; } }
   document.addEventListener('click', e => { const b = e.target.closest('[data-lang]'); if (!b) return; const v = b.dataset.lang; setLang(v === 'toggle' ? (LANG === 'en' ? 'ru' : 'en') : v); });
   const KEY = 'pixwar-v2';
   // демо-темп: в настоящей игре заряд копится минуты, здесь — секунды, чтобы сразу почувствовать цикл

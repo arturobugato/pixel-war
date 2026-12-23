@@ -12,7 +12,7 @@ const json = (o, status = 200, h = {}) => new Response(JSON.stringify(o), { stat
 const ERRS = ['request', 'closed', 'no-pass', 'expired', 'owned', 'unknown', 'empty', 'limit', 'season', 'pending', 'reconcile'];
 
 // Пропуск игрока проверяет сам Firebase (accounts:lookup); из проверенного пропуска берём uid и способ входа.
-async function userFrom(env, req, fetcher) {
+export async function userFrom(env, req, fetcher) {
   const tok = (req.headers.get('authorization') || '').replace(/^Bearer /, '');
   if (!tok || tok.split('.').length !== 3) return null;
   const r = await fetcher('https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=' + encodeURIComponent(env.FB_KEY),

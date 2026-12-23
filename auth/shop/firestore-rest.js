@@ -84,6 +84,7 @@ function createFirestore(saJson, opt = {}) {
         get: r => getDoc(r.path, transaction),
         set: (r, v) => { writes.push(setW(r.path, v)); },
         update: (r, v) => { writes.push({ ...setW(r.path, v), updateMask: { fieldPaths: Object.keys(v).map(k => /^[A-Za-z_][A-Za-z_0-9]*$/.test(k) ? k : '`' + k.replace(/[`\\]/g, m => '\\' + m) + '`') }, currentDocument: { exists: true } }); },
+        delete: r => { writes.push({ delete: root + '/' + r.path }); },
         create: (r, v) => { writes.push({ ...setW(r.path, v), currentDocument: { exists: false } }); },
       };
       let result;
@@ -93,6 +94,14 @@ function createFirestore(saJson, opt = {}) {
       catch (e) { if (e.message === 'aborted' && attempt < 4) continue; throw e; }
     }
   }
-  return { doc: ref, collection: name => ({ doc: id => ref(name + '/' + id) }), runTransaction, _fields: { toFields, fromFields } };
+  async function list(name) {
+    const out = []; let t = '';
+    do {
+      const j = await call('GET', base + '/' + name + '?pageSize=300' + (t ? '&pageToken=' + encodeURIComponent(t) : '')); if (!j) break;
+      for (const d of j.documents || []) out.push({ id: d.name.split('/').pop(), data: fromFields(d.fields) }); t = j.nextPageToken || '';
+    } while (t);
+    return out;
+  }
+  return { list, doc: ref, collection: name => ({ doc: id => ref(name + '/' + id) }), runTransaction, _fields: { toFields, fromFields } };
 }
 module.exports = { createFirestore, toFields, fromFields };

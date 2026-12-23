@@ -120,10 +120,15 @@ td.ff img,td.ff .chip{outline:2px solid #C9971E;outline-offset:1px}
 #more button:hover,#marks button:hover{background:rgba(36,87,166,.1);color:var(--gold)}
 #more button span{color:var(--muted);font-weight:500;font-size:13px}
 #more .mh{font-size:11.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);padding:10px 10px 4px;border-top:1px solid var(--line);margin-top:4px}
+.ctl .soc{display:flex;flex-direction:column;gap:inherit;margin-top:8px}
+.ctl .soc a,.ctl .soc button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;width:100%;min-height:46px;padding:4px 2px;border:1px solid var(--edge);border-radius:4px;background:var(--panel);color:var(--ink);font:600 11px var(--ui);text-decoration:none;box-sizing:border-box}
+.ctl .soc svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}.ctl .soc svg.fl{fill:#5865F2;stroke:none}
+.ctl .soc a:hover,.ctl .soc button:hover{background:#fff}.ctl .soc a:focus-visible,.ctl .soc button:focus-visible{outline:2px solid #2457A6;outline-offset:1px}
 @media(max-width:760px){
   .ctl{top:auto;bottom:146px;right:10px}
   .ctl>button.zz,.ctl .gap{display:none}
   .ctl>button{width:54px}
+  .ctl .soc{position:fixed;top:76px;right:10px;gap:6px;margin:0}.ctl .soc a,.ctl .soc button{width:44px;min-height:42px;font-size:0;gap:0;box-shadow:0 2px 8px rgba(29,34,36,.16)}.ctl .soc .langbtn{display:none}.ctl .soc svg{width:23px;height:23px}
   #more,#marks{right:62px;top:auto;bottom:0;max-height:min(70vh,520px)}
 }
 </style>
@@ -136,6 +141,8 @@ td.ff img,td.ff .chip{outline:2px solid #C9971E;outline-offset:1px}
   <button type="button" id="zfocus" title="Режим фокуса (F)" aria-pressed="true" hidden><svg viewBox="0 0 24 24"><path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>Фокус</button>
   <button type="button" id="zmark" title="Метка союзникам: атака или защита (M)" aria-expanded="false" hidden><svg viewBox="0 0 24 24"><path d="M5 21V4"/><path d="M5 4h11l-2 4 2 4H5"/></svg>Метка</button>
   <button type="button" id="zmore" title="Ещё: правила, вид энергии, части света" aria-expanded="false" aria-controls="more"><svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.3" fill="currentColor"/><circle cx="12" cy="12" r="1.3" fill="currentColor"/><circle cx="19" cy="12" r="1.3" fill="currentColor"/></svg>Ещё</button>
+  <div class="soc"><a id="zdc" aria-label="Discord" href="https://discord.gg/kFRZ4fTa5q" target="_blank" rel="noopener" title="Discord игры"><svg class="fl" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.317 4.3698a19.7913 19.7913 0 00-4.8851-1.5152.0741.0741 0 00-.0785.0371c-.211.3753-.4447.8648-.6083 1.2495-1.8447-.2762-3.68-.2762-5.4868 0-.1636-.3933-.4058-.8742-.6177-1.2495a.077.077 0 00-.0785-.037 19.7363 19.7363 0 00-4.8852 1.515.0699.0699 0 00-.0321.0277C.5334 9.0458-.319 13.5799.0992 18.0578a.0824.0824 0 00.0312.0561c2.0528 1.5076 4.0413 2.4228 5.9929 3.0294a.0777.0777 0 00.0842-.0276c.4616-.6304.8731-1.2952 1.226-1.9942a.076.076 0 00-.0416-.1057c-.6528-.2476-1.2743-.5495-1.8722-.8923a.077.077 0 01-.0076-.1277c.1258-.0943.2517-.1923.3718-.2914a.0743.0743 0 01.0776-.0105c3.9278 1.7933 8.18 1.7933 12.0614 0a.0739.0739 0 01.0785.0095c.1202.099.246.1981.3728.2924a.077.077 0 01-.0066.1276 12.2986 12.2986 0 01-1.873.8914.0766.0766 0 00-.0407.1067c.3604.698.7719 1.3628 1.225 1.9932a.076.076 0 00.0842.0286c1.961-.6067 3.9495-1.5219 6.0023-3.0294a.077.077 0 00.0313-.0552c.5004-5.177-.8382-9.6739-3.5485-13.6604a.061.061 0 00-.0312-.0286zM8.02 15.3312c-1.1825 0-2.1569-1.0857-2.1569-2.419 0-1.3332.9555-2.4189 2.157-2.4189 1.2108 0 2.1757 1.0952 2.1568 2.419 0 1.3332-.9555 2.4189-2.1569 2.4189zm7.9748 0c-1.1825 0-2.1569-1.0857-2.1569-2.419 0-1.3332.9554-2.4189 2.1569-2.4189 1.2108 0 2.1757 1.0952 2.1568 2.419 0 1.3332-.946 2.4189-2.1568 2.4189Z"/></svg>Discord</a>
+  <button type="button" id="zlang" aria-label="Русский / English" data-lang="toggle" title="Язык · Language"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 14.5L6.5 4l4 10.5M3.9 11h5.2"/><path d="M21 20.500V10h-3.600a2.900 2.900 0 0 0 0 5.800H21M17.700 15.800l-3.200 4.700"/><path d="M13 3.500h4.500M16 2l1.700 1.500L16 5M9 20.500H4.500M6 19l-1.700 1.500L6 22" stroke-width="1.5"/></svg><span class="langbtn" lang="en">English</span></button></div>
   <div id="more" role="menu" hidden><button type="button" role="menuitem" data-open="tools">Штаб и слои карты</button>
     <button type="button" role="menuitem" data-open="legend">Условные знаки</button>
     <button type="button" role="menuitem" data-open="rules">Как играть</button>
@@ -215,7 +222,7 @@ td.ff img,td.ff .chip{outline:2px solid #C9971E;outline-offset:1px}
 .sbody{overflow-y:auto;padding:14px 16px 18px;display:flex;flex-direction:column;gap:12px}
 .box{background:var(--card);border:1px solid var(--line);border-radius:4px;padding:12px 14px}
 .box h3{font-size:16px;margin-bottom:6px;text-transform:uppercase;letter-spacing:.05em}
-.langbtn{margin-left:8px}
+.langbtn{margin-left:8px}.soc .langbtn{margin:0}
 #coord{top:58px;right:80px;display:flex;align-items:center;padding:3px;font-variant-numeric:tabular-nums}
 #coord[hidden]{display:none}
 #xyshow{display:flex;align-items:center;gap:1px}
@@ -635,7 +642,7 @@ img.flag{display:inline-block;vertical-align:-1px;margin-right:5px;border-radius
 #namebox .nbr{display:flex;gap:8px}
 #namebox input{flex:1;min-width:0;padding:10px 12px;font:inherit;font-size:16px;color:var(--ink);background:#fff;border:2px solid var(--ink)}
 #namebox input:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
-#namebox .nberr{min-height:18px;margin:6px 0;font-size:13px;font-weight:700;color:var(--foe)}
+#namebox .nberr{min-height:18px;margin:6px 0;font-size:13.5px;font-weight:700;color:var(--foe)}#namebox .nberr.ok{color:#2E7A4C}
 #namebox .nbb{display:flex;flex-wrap:wrap;gap:8px}
 #namebox .nbg{display:flex;flex-direction:column;align-items:flex-start;gap:6px;margin-top:14px;padding-top:12px;border-top:1.5px dashed rgba(29,34,36,.3)}
 #namebox .nbg span{font-size:12.5px;color:var(--muted)}
@@ -1087,15 +1094,15 @@ img.flag{display:inline-block;vertical-align:-1px;margin-right:5px;border-radius
 }
 </style>
 <script src="config.js?v=0a202165"></script>
-<script src="fb.js?v=58914751"></script>
-<script src="en.js?v=5d23da44"></script>
+<script src="fb.js?v=c4fef48f"></script>
+<script src="en.js?v=2e380cf1"></script>
 <script src="news.js?v=fedb48b4"></script>
 <script src="qr.js?v=d894840b"></script>
 <script src="payments/catalog.js?v=24ade8e6"></script>
 <script src="store.js?v=c2715082"></script>
 <script src="quiz.js?v=47ebf696"></script>
 <script src="pen.js?v=b648e7cd"></script>
-<script src="game.js?v=95109b7d"></script>
+<script src="game.js?v=caae1be3"></script>
 <script defer src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{"token": "ed4d61533bcb4823b5f036ac5a02ff21"}'></script>
 </body>
 </html>
