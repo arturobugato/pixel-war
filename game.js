@@ -3687,7 +3687,7 @@
   const CHUTE = '<svg class="chute" viewBox="0 0 220 150" aria-hidden="true"><path class="ln" d="M12 74L88 148M66 74L98 148M110 70V148M154 74L122 148M208 74L132 148"/><path class="cn" d="M8 76C8 30 52 4 110 4s102 26 102 72c-14-12-36-12-50 0-14-12-36-12-52 0-16-12-38-12-52 0-14-12-36-12-50 0z"/><path class="cs" d="M58 76C58 34 78 8 110 4c32 4 52 30 52 72-14-12-36-12-52 0-16-12-38-12-52 0z"/><path class="ln" d="M58 76C58 34 78 8 110 4M162 76C162 34 142 8 110 4M110 4v72"/></svg>';
   let CR = null, ARR = null, crThen = null, arrT = [];
   // занят ли экран окном, поверх которого ящик показывать нельзя
-  const crBusy = () => !$('#chestov').hidden || !!document.querySelector('#namebox,#quiz,#pwbuy,#sndbox') || !$('#news').hidden || !$('#cer').hidden || !$('#start').hidden || !$('#over').hidden;
+  const crBusy = () => !$('#chestov').hidden || !!document.querySelector('#namebox,#quiz,#pwbuy,#sndbox,#pinbox') || !$('#news').hidden || !$('#cer').hidden || !$('#start').hidden || !$('#over').hidden;
   // ящик спускается на парашюте поверх карты и ждёт, пока его вскроют; then — что показать после
   function crateArrive(k, then) {
     const ov = $('#chestov'), day = k === 'c';
@@ -3852,6 +3852,53 @@
     document.body.appendChild(el); gate(); el.querySelector('input').focus({ preventScroll: true });
   }
   $('#sndm').onclick = sndBox;
+  // ---------- «Закрепи игру на телефоне» ----------
+  // Только телефон в обычном браузере: на компьютере, планшете, внутри TikTok/Instagram и в уже закреплённой игре не показываем.
+  const PIN_UA = navigator.userAgent || '', PIN_IOS = /iPhone|iPod/i.test(PIN_UA), PIN_AND = /Android/i.test(PIN_UA) && /Mobile/i.test(PIN_UA);
+  const PIN_APP = /TikTok|musical_ly|Bytedance|Instagram|FBAN|FBAV|FB_IAB|FBIOS|Line\/|Snapchat|LinkedInApp|VKClient|OKApp|Twitter|Telegram|; wv\)/i.test(PIN_UA);
+  const pinned = () => { try { return navigator.standalone === true || matchMedia('(display-mode:standalone)').matches || matchMedia('(display-mode:fullscreen)').matches; } catch (e) { return false; } };
+  const pinPhone = () => (PIN_IOS || PIN_AND) && matchMedia('(pointer:coarse)').matches && Math.min(screen.width, screen.height) <= 540 && !PIN_APP && !pinned();
+  const PIN_AFTER = 4 * 60, PIN_AGAIN = 7 * 864e5, PIN_MAX = 3; // секунд игры до первого показа; повтор через неделю, всего три раза
+  let pinEv = null, PIN = { s: 0, n: 0, t: 0, off: 0 };
+  try { Object.assign(PIN, JSON.parse(localStorage.getItem('pixwar-pin') || '{}')); } catch (e) { /* */ }
+  const pinSave = () => { try { localStorage.setItem('pixwar-pin', JSON.stringify(PIN)); } catch (e) { /* */ } };
+  // iPhone: без манифеста значок открывает игру в Safari, где игрок уже вошёл
+  if (PIN_IOS) document.querySelectorAll('link[rel=manifest]').forEach(l => l.remove());
+  addEventListener('beforeinstallprompt', e => { if (!pinPhone()) return; e.preventDefault(); pinEv = e; });
+  addEventListener('appinstalled', () => { PIN.off = 1; pinSave(); pinEv = null; const b = $('#pinbox'); if (b) b.remove(); $('#pinm').hidden = true; });
+  function pinBox() {
+    if ($('#pinbox')) return; closeMenus();
+    const el = document.createElement('div'), from = document.activeElement; el.id = 'pinbox'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-labelledby', 'pinh');
+    const share = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3M8 6.500L12 2.800l4 3.700M7.500 10H5.500v11h13V10h-2"/></svg>', plus = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3.500"/><path d="M12 8.500v7M8.500 12h7"/></svg>', tick = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.500 12.500l5 5 10-11"/></svg>', dots = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5.500v.01M12 12v.01M12 18.500v.01" stroke-width="3.400"/></svg>';
+    const step = (n, ic, t) => '<li><b>' + n + '</b>' + ic + '<span>' + t + '</span></li>';
+    const steps = PIN_IOS ? step(1, share, T('Нажми «Поделиться» в браузере')) + step(2, plus, T('Выбери «На экран „Домой“»')) + step(3, tick, T('Нажми «Добавить»')) :
+      pinEv ? '' : step(1, dots, T('Открой меню браузера')) + step(2, plus, T('Выбери «Добавить на главный экран» или «Установить»'));
+    el.innerHTML = '<div class="pinc"><div class="pnt"><img src="logo.svg" alt="" width="64" height="64"><div><h2 id="pinh">' + esc(T('Закрепи игру на телефоне')) + '</h2><p>' + esc(T('Значок на рабочем столе: одно касание — и ты на карте.')) + '</p></div></div>' +
+      (steps ? '<ol>' + steps + '</ol>' : '') +
+      '<div class="pnb">' + (steps ? '<button type="button" class="btn gold" data-pin="x">' + esc(T('Понятно')) + '</button>' : '<button type="button" class="btn gold" data-pin="go">' + esc(T('Закрепить')) + '</button><button type="button" class="btn" data-pin="x">' + esc(T('Позже')) + '</button>') + '</div>' +
+      '<button type="button" class="pnn" data-pin="off">' + esc(T('Больше не показывать')) + '</button></div>';
+    const close = () => { el.remove(); if (from && from.isConnected && from.focus) from.focus({ preventScroll: true }); };
+    el.addEventListener('click', async e => {
+      if (e.target === el) return close();
+      const b = e.target.closest('[data-pin]'); if (!b) return;
+      if (b.dataset.pin === 'off') { PIN.off = 1; pinSave(); return close(); }
+      if (b.dataset.pin === 'go' && pinEv) { const ev = pinEv; pinEv = null; close(); try { await ev.prompt(); } catch (x) { /* */ } return; }
+      close();
+    });
+    el.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Escape') { e.preventDefault(); close(); } });
+    document.body.appendChild(el); el.querySelector('[data-pin]').focus({ preventScroll: true });
+  }
+  // считаем только время живой игры: страна выбрана, вкладка на экране
+  let pinHot = 0; addEventListener('pointerdown', () => { pinHot = Date.now(); }, true);
+  setInterval(() => {
+    if (!me || !LIVE || !season || document.hidden || lapse || PIN.off || !pinPhone() || Date.now() - pinHot > 60000) return;
+    if (PIN.s < PIN_AFTER) { PIN.s += 5; pinSave(); return; }
+    if (PIN.n >= PIN_MAX || Date.now() - PIN.t < PIN_AGAIN) return;
+    // не посреди хода и не поверх другого окна
+    if (Date.now() - pinHot < 2500 || crBusy() || panel || targetCell || bombArmed || !$('#away').hidden || !$('#cstamp').hidden) return;
+    PIN.n++; PIN.t = Date.now(); pinSave(); pinBox();
+  }, 5000);
+  $('#pinm').onclick = pinBox; $('#pinm').hidden = !pinPhone();
   function crSound() {
     sndSet(!sndOn);
     const b = $('#chestov .crsnd'); if (b) { b.innerHTML = sndOn ? SND_ON : SND_OFF; b.setAttribute('aria-pressed', String(sndOn)); b.setAttribute('aria-label', sndOn ? T('Выключить звук') : T('Включить звук')); }
