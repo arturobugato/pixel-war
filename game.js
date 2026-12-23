@@ -3154,7 +3154,7 @@
       active:!!(me&&st&&!st.season.over&&!lapse&&(!LIVE||(seasonActive()&&!liveLoading&&canWrite))),
       player:LIVE?players.get(myPid):st, country:C[me], world:W, orig,own, cols:COLS, rows:ROWS,
       page:panel, inventory:storeRemaining(), max:maxE, interval:regenMs,
-      isCapital:i=>capCoreSet.has(i), territory:me?cellsOf[me].length:0}),
+      isCapital:i=>capCoreSet.has(i), lost:!!me&&homeN[me]<start0[me], capital:!!me&&!!capOf[me]&&capOf[me].zone.some(i=>own[i]!==me), territory:me?cellsOf[me].length:0}),
     rerender:()=>{if(panel==='sup'||panel==='prog')renderPanel();if(st)renderEnergy();renderLevel()},
     open:()=>{if(panel!=='sup')openPanel('sup');else renderPanel()},
     // изменилась книга покупок: пересчитать карту с первого затронутого момента (как при опоздавшем ходе)
@@ -3167,7 +3167,9 @@
   let lvWas=null,lvT=0;
   function renderLevel(){
     const el=$('#lvl');if(!el)return;
-    const v=me&&st&&bagReady&&!lapse&&$('#start').hidden&&!$('#dock').hidden?store.levelState():null;
+    const on=me&&st&&bagReady&&!lapse&&$('#start').hidden&&!$('#dock').hidden;
+    if(on&&!unl())store.mark({crate:B.dd===today()&&!B.ch.c&&(!CR||CR.k!=='c'),quiz:quiz._t.state().a.length>=3});
+    const v=on?store.levelState():null;
     el.hidden=!v;if($('#stage').classList.contains('haslvl')!==!!v){$('#stage').classList.toggle('haslvl',!!v);placeStorm()}
     if(!v){lvWas=null;return}
     const key=v.level+':'+v.xp+':'+v.count;if(lvWas&&lvWas.key===key)return;
@@ -4028,8 +4030,20 @@
   }
   function rerollQuest(n) {
     if (!B || B.qr || !B.q[n] || B.q[n].done) return;
-    const have = new Set(B.q.map(q => q.k)), pool = QPOOL.filter(x => !have.has(x[0])); if (!pool.length) return;
+    const have = new Set(B.q.map(q => q.k)), pool = QPOOL.filter(x => !have.has(x[0]) && !questNo(x[0])); if (!pool.length) return;
     const [k, cnt, c] = pick(pool); B.q[n] = { k, n: cnt, c, p: 0, done: 0 }; B.qr = 1; bagTouch(); toast(T('Задание заменено'));
+  }
+  // Задания, которые сейчас выполнить нельзя (отбивать нечего, крупнее тебя никого рядом нет), меняем сами: замена игрока не тратится
+  const questNo = k => !me ? false : k === 'retake' ? homeN[me] >= start0[me] : k === 'big' ? !myDirty && myFront.length > 0 && !myFront.some(i => land(own[i]) && cellsOf[own[i]].length > cellsOf[me].length) : false;
+  function swapQuests() {
+    if (!B || !B.q || !me || !st || LIVE && (liveLoading || !seasonActive()) || st.season.over) return;
+    let n = 0;
+    B.q.forEach((q, i) => {
+      if (q.done || !questNo(q.k)) return;
+      const have = new Set(B.q.map(x => x.k)), pool = QPOOL.filter(x => !have.has(x[0]) && !questNo(x[0]) && x[0] !== 'pocket'); if (!pool.length) return;
+      const [k, cnt, c] = pool[(seeded(today() + ':' + i + ':' + (uid || devId))() * pool.length) | 0]; B.q[i] = { k, n: cnt, c, p: Math.min(cnt - 1, Math.floor(q.p / q.n * cnt)), done: 0 }; n++;
+    });
+    if (n) bagTouch();
   }
   const bagAlert = () => !!B && (B.ch.c + B.ch.r + B.ch.g + (B.ch.s || 0) > 0);
   // красная точка на кнопке викторины, пока сегодняшняя разведка не сыграна
@@ -4160,7 +4174,7 @@
   // каждые 2 с: новый день, донесение, отправка обоза в базу
   function bagTick() {
     if (!B || !bagReady) return;
-    bagDay();
+    bagDay(); swapQuests();
     if (reportDue() && (!LIVE || !liveLoading) && $('#away').hidden && $('#start').hidden && $('#over').hidden && !crBusy()) setTimeout(() => { if (reportDue() && $('#away').hidden && !crBusy()) showReport(''); }, 1500);
     if (shields.size) { for (const [i, s] of shields) if (s[1] <= seasonT() && !LIVE) shields.delete(i); vecDirty = true; req(); }
     bagFlush();

@@ -112,6 +112,9 @@
     return special[level]?.[Number(paid)]||['coins',paid?25:10];
   }
   const goals={take:15,back:5,defend:1,hits:30,assist:1};
+  // Три задания — про защиту своей земли. Если защищать нечего, их заменяют другие: засчитывается то из двух, что выполнено первым.
+  const swaps={back:['more',30],defend:['quiz',1],assist:['crate',1]};
+  const goalDone=(d,k)=>(d[k]||0)>=goals[k]||!!swaps[k]&&(d[swaps[k][0]]||0)>=swaps[k][1];
   function track(progress,t,access){
     // Buying partway through a free track keeps earned points and claimed levels.
     if (access.tier && progress.passStart!==access.start) {
@@ -120,6 +123,7 @@
     }
     if (!progress.end||t>=progress.end) resetTrack(progress,t);
     if (progress.day!==iso(t)) {progress.day=iso(t);progress.daily={};}
+    if (progress.daily.more==null) progress.daily.more=progress.daily.take||0;
     const level=Math.min(30,1+Math.floor(progress.xp/100)+(access.tier===2?5:0));
     return {level,progress};
   }
@@ -128,11 +132,15 @@
   }
   function advance(p,stats,t,access){
     track(p,t,access);
+    const d=p.daily;
     for(const [k,target] of Object.entries(goals)){
-      const old=p.daily[k]||0;
-      const next=Math.min(target,old+(stats[k]||0));
-      p.daily[k]=next;
-      if(old<target&&next===target) p.xp+=35;
+      const was=goalDone(d,k),alt=swaps[k];
+      if(alt){
+        const from=d[alt[0]]||0;
+        d[alt[0]]=Math.min(alt[1],from+((alt[0]==='more'?stats.take:stats[alt[0]])||0));
+      }
+      d[k]=Math.min(target,(d[k]||0)+(stats[k]||0));
+      if(!was&&goalDone(d,k)) p.xp+=35;
     }
     p.xp=Math.min(2900,p.xp+Math.min(10,stats.hits*2+stats.take*3));
   }
@@ -143,6 +151,6 @@
     }
     return list;
   }
-  const api=Object.freeze({DAY,LIMIT,catalog,amount,initial,empty,perks,quote,grant,redeem,accept,drops,boundaries,reward,goals,track,advance,claim,iso});
+  const api=Object.freeze({DAY,LIMIT,catalog,amount,initial,empty,perks,quote,grant,redeem,accept,drops,boundaries,reward,goals,swaps,goalDone,track,advance,claim,iso});
   if(typeof module==='object'&&module.exports)module.exports=api;else root.PWStore=api;
 })(globalThis);

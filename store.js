@@ -59,7 +59,8 @@ window.createPWStore=function(host){
   // донатные звания: описание даёт игра (те же бонусы, что в «Бустах»)
   for(let k=1;k<=5;k++)info['don'+k]=(host.donInfo&&host.donInfo(k))||t('30 дней','30 days');
   const labels={free:t('Бесплатно','Free'),paid:t('Пропуск','Pass'),coins:t('жетонов','tokens'),energy:t('энергии','energy'),bomb:t('бомбы','bombs'),frame:t('Рамка','Frame'),blast:t('Вспышка','Blast'),name:t('Золотое имя','Gold name'),medal:t('Медаль','Medal'),veteran:t('Ветеран фронта','Front veteran')};
-  const goals={take:t('Взять клетки','Capture tiles'),back:t('Вернуть свои земли','Reclaim tiles'),defend:t('Ударить в зоне своей столицы','Strike in your capital zone'),hits:t('Ударить по клеткам','Hit tiles'),assist:t('Освободить родную клетку','Liberate a home tile')};
+  const goals={take:t('Взять клетки','Capture tiles'),back:t('Вернуть свои земли','Reclaim tiles'),defend:t('Ударить в зоне своей столицы','Strike in your capital zone'),hits:t('Ударить по клеткам','Hit tiles'),assist:t('Освободить родную клетку','Liberate a home tile'),
+    more:t('Взять ещё больше клеток','Capture even more tiles'),quiz:t('Сыграть в «Угадай страну»','Play Guess the Country'),crate:t('Вскрыть ящик дня','Open the daily crate')};
   const errors={login:t('Войди через Google или Discord.','Sign in with Google or Discord.'),empty:t('В резерве недостаточно предметов.','Not enough in reserve.'),limit:t('Дневной лимит исчерпан.','Daily limit reached.'),owned:t('Уже получено или есть более сильный бонус.','Already owned or covered by a better bonus.'),pending:t('Заверши или отмени прошлый заказ в разделе «Резерв».','Complete or cancel your previous order in Reserve.'),season:t('Для переноса выбери страну в активном сезоне.','Join a country in an active season to transfer items.'),expired:t('До конца пропуска осталось меньше 36 минут.','Your pass ends in under 36 minutes.'),config:t('Оплата не настроена.','Payments are not configured.'),review:t('Платёж на проверке. Повторно платить не нужно.','Payment under review. Do not pay again.'),failed:t('Нет подтверждения. Проверь заказ в разделе «Резерв».','No confirmation yet. Check Reserve for your order.')};
   errors.tester=t('Оплата доступна только тестовому аккаунту.','Only the test account can make test payments.');
   errors.reconcile=t('Проверь предыдущий заказ в резерве.','Check your last order in Reserve.');
@@ -127,11 +128,25 @@ window.createPWStore=function(host){
       ${button('claim',count?t('Забрать награды','Collect rewards')+' · '+count:t('Все награды забраны','All rewards collected'),'wide '+(count?'gold blink':''),!count)}</section>
       ${a.tier?'':`<section class="pw-command"><div><b>${product('pass')}</b> ${button('tab-offers',t('Подробнее','Details'),'ink')}</div><p>${t('Открывает второй ряд наград, в том числе за уже пройденные уровни.','Unlocks the second row of rewards, including for the levels you already passed.')}</p></section>`}
       <h4>${t('Задания дня','Daily missions')} · +35</h4>
-      ${Object.entries(S.goals).map(([k,n])=>`<div class="pw-line"><span>${goals[k]}</span><b>${(p.daily[k]||0)===n?'✓':(p.daily[k]||0)+' / '+n}</b></div>`).join('')}
+      ${Object.keys(S.goals).map(k=>{
+        // про защиту — только когда есть что защищать; иначе показываем замену
+        const d=p.daily,alt=S.swaps[k],own=[k,S.goals[k]],hit=q=>(d[q[0]]||0)>=q[1],can=k==='defend'?g.capital:g.lost;
+        const [id,n]=!alt?own:hit(own)?own:hit(alt)?alt:can?own:alt,ok=(d[id]||0)>=n;
+        return `<div class="pw-line${ok?' ok':''}"><span>${id==='quiz'&&!ok?`<button type="button" class="linkbtn" data-qz="open">${goals[id]}</button>`:goals[id]}</span><b>${ok?'✓':(d[id]||0)+' / '+n}</b></div>`;
+      }).join('')}
+      ${g.lost||g.capital?'':`<p class="pw-note">${t('Твоя земля цела, поэтому заданий на её защиту сегодня нет.','Your home land is whole, so there are no missions to defend it.')}</p>`}
       <p class="pw-note">${t('За удар по клетке +2 к прогрессу, за захват +3, до 10 за ход. Задания обновляются в 00:00 UTC. Энергия выдаётся сухпайками по 10, остаток сохраняется.','Each tile hit gives +2 progress and each capture +3, up to 10 per move. Missions reset at 00:00 UTC. Energy becomes 10-unit rations. Remaining units carry over.')}</p>
       <h4>${t('Награды за уровни','Level rewards')}</h4>
       <div class="pw-track"><b>№</b><b>${labels.free}</b><b>${labels.paid}</b>
       ${Array.from({length:30},(_,i)=>`<b class="${i<level?'done':''}${i===level-1?' now':''}">${i+1}</b>`+cell(i,'free')+cell(i,'paid')).join('')}</div>`;
+  }
+  // «Угадай страну» и ящик дня засчитываются сами, даже если сделаны раньше, чем открыт прогресс
+  function mark(done){
+    const g=host.state();if(!g.bag||!g.ready)return;
+    const p=g.bag.pass,a=perks();S.track(p,Date.now(),a);
+    const add={hits:0,take:0};let any=false;
+    for(const k in done)if(done[k]&&!p.daily[k]){add[k]=1;any=true}
+    if(any){S.advance(p,add,Date.now(),a);host.save();rerender()}
   }
   function progressView(){
     return `<div class="pw-wrap">${busy||notice?`<div class="pw-status" role="status">${esc(busy?t('Подожди…','Please wait…'):notice)}</div>`:''}${progress(host.state(),perks())}</div>`;
@@ -436,5 +451,5 @@ window.createPWStore=function(host){
   const canUse=k=>!demo&&walletOn&&readyForPayments&&!busy&&(wallet[k]||0)>0&&!(wallet.redeemed?.day===S.iso(Date.now())&&wallet.redeemed[k]>=3);
   const useKind=k=>perform(async()=>{await action('use-'+k);host.toast(k==='bombs'?t('+1 бомба из резерва','+1 bomb from Reserve'):t('Энергия из резерва добавлена','Energy added from Reserve'),false,3000)});
   const buyNow=id=>perform(()=>action('buy-'+id));
-  return {canUse,useKind,buyNow,payOpen:()=>pay.open,price,have:k=>wallet[k]||0,_wallet:w=>{wallet=w;inboxTick()},watch,start,book,view,progressView,levelState,link,move,name,whenReady,ready:()=>effectsReady,inject,limitText:capText};
+  return {canUse,useKind,buyNow,payOpen:()=>pay.open,price,have:k=>wallet[k]||0,_wallet:w=>{wallet=w;inboxTick()},watch,start,book,view,progressView,levelState,mark,link,move,name,whenReady,ready:()=>effectsReady,inject,limitText:capText};
 };
