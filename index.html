@@ -69,7 +69,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visi
 @keyframes stormp{50%{box-shadow:0 0 0 4px rgba(143,42,32,.18)}}
 @media(prefers-reduced-motion:reduce){#storm.on{animation:none}}
 #stage #feed{top:calc(var(--sb,74px) - 1px)}#stage.stormy #feed{top:calc(var(--sb,74px) + 30px)}
-@media(max-width:760px){#storm .wm{display:none}#storm.on b{letter-spacing:.02em}}
+@media(max-width:760px){#storm .wm{display:none}#storm.on b{letter-spacing:0}#stage #storm.w0{font-size:11.5px;padding:3px 8px}#storm .wl{margin-right:5px}}
 #onb{position:absolute;z-index:4;bottom:112px;left:50%;transform:translateX(-50%);background:#1D2224;color:#fff;font-size:14px;font-weight:600;border-radius:4px;padding:9px 14px;max-width:calc(100% - 24px);text-align:center;box-shadow:0 6px 18px rgba(0,0,0,.18);pointer-events:none}
 @media(max-width:760px){#onb{bottom:calc(env(safe-area-inset-bottom,0px) + 168px)}}
 #stage.picking #onb{display:none}
