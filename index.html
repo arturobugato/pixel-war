@@ -53,6 +53,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visi
 #me .up{color:var(--good)}#me .dn{color:var(--foe)}
 #season{top:12px;left:50%;transform:translateX(-50%);padding:7px 16px 8px;text-align:center;font-size:13px;color:var(--muted);min-width:270px}
 #season b{color:var(--ink)}
+#stlive{margin:0;font-size:13.5px;line-height:1.45;color:var(--muted)}#stlive b{color:var(--ink)}#stlive[hidden]{display:none}
 #season .sb{height:4px;border-radius:2px;background:rgba(29,34,36,.14);margin-top:5px;overflow:hidden}
 #season .sb i{display:block;height:100%;background:var(--ink)}
 #feed{position:absolute;z-index:3;top:66px;left:50%;transform:translateX(-50%);font-size:12.5px;color:var(--ink2);background:rgba(246,247,243,.94);border:1px solid var(--line);border-radius:3px;padding:3px 10px;white-space:nowrap;max-width:calc(100% - 200px);overflow:hidden;text-overflow:ellipsis;pointer-events:none}
@@ -941,12 +942,13 @@ img.flag{display:inline-block;vertical-align:-1px;margin-right:5px;border-radius
   .startp.pv{height:auto;max-height:66%;bottom:0}
   #stage.picking .dock{left:50%}
   .sthd{padding:14px 14px 8px}.sthd h2{font-size:21px}
-  .sthd p{display:none}
+  .sthd p:not(#stlive){display:none}
 }
 </style>
 <section class="startp" id="start" hidden aria-labelledby="sth">
   <div class="sthd" id="sthd"><div class="brand"><i aria-hidden="true"></i>Пиксельная война</div>
     <h2 id="sth">Выбери страну</h2>
+    <p id="stlive" hidden></p>
     <p class="mute" id="stintro">Страна — твоя команда на весь сезон. Сила страны — её живые игроки: маленькая страна с активным сообществом обходит большую, но сонную.</p>
     <div id="startx" style="display:flex;flex-direction:column;gap:10px"></div>
     <input id="q" type="search" autocomplete="off" placeholder="Страна, столица или код" aria-label="Найти страну">
@@ -1111,14 +1113,14 @@ img.flag{display:inline-block;vertical-align:-1px;margin-right:5px;border-radius
 </style>
 <script src="config.js?v=0a202165"></script>
 <script src="fb.js?v=d38fb298"></script>
-<script src="en.js?v=5f8ccb6e"></script>
+<script src="en.js?v=8921d78e"></script>
 <script src="news.js?v=fedb48b4"></script>
 <script src="qr.js?v=d894840b"></script>
 <script src="payments/catalog.js?v=24ade8e6"></script>
 <script src="store.js?v=c2715082"></script>
 <script src="quiz.js?v=47ebf696"></script>
 <script src="pen.js?v=b648e7cd"></script>
-<script src="game.js?v=aedfded2"></script>
+<script src="game.js?v=175c17da"></script>
 <script defer src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{"token": "ed4d61533bcb4823b5f036ac5a02ff21"}'></script>
 </body>
 </html>
