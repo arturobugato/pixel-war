@@ -1467,6 +1467,22 @@
     if (now === 'f') { stamp(T('Энергия +300%'), T('4 часа копится вчетверо быстрее')); jingle('city-won'); }
     else if (was === 'f') toast(T('Ускорение новичка закончилось: энергия копится как обычно'), false, 5000);
   }
+  // подарок создателя: окно у получателя один раз за подарок, когда экран свободен
+  function giftNote(p) {
+    if (!p || !p.gift || !me || !B || !bagReady || liveLoading || lapse || document.hidden || crBusy() || season.start === undefined) return;
+    const seen = B.gf.s === season.start ? B.gf.n : 0, n = p.gift.tot - seen; if (n <= 0) return;
+    B.gf = { s: season.start, n: p.gift.tot }; bagTouch(); closeMenus();
+    const el = document.createElement('div'), from = document.activeElement;
+    el.id = 'giftbox'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-labelledby', 'gfh');
+    el.innerHTML = '<div class="pinc"><span class="gfi" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 11h16v9H4zM3 7h18v4H3zM12 7v13M12 7c-1.500-4-6-4.500-6-1.800C6 7 9 7 12 7c3 0 6 0 6-1.800C18 2.500 13.500 3 12 7z"/></svg></span>' +
+      '<p class="gff">' + esc(T('От создателя игры')) + '</p><h2 id="gfh">' + esc(T('Тебе подарок')) + '</h2><p class="gfn">+' + n + '</p><p class="gfs">' + esc(plural(n, T('бонусный ход'), T('бонусных хода'), T('бонусных ходов'))) + '</p>' +
+      '<p>' + esc(T('Создатель Pixel War подарил их лично тебе. Они тратятся первыми, а обычный запас остаётся полным.')) + '</p>' +
+      '<div class="pnb"><button type="button" class="btn gold">' + esc(T('Забрать')) + '</button></div></div>';
+    const close = () => { el.remove(); if (from && from.isConnected && from.focus) from.focus({ preventScroll: true }); toast('+' + n + ' · ' + T('подарок создателя'), false, 3000); };
+    el.addEventListener('click', e => { if (e.target.closest('button')) close(); });
+    el.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Escape') { e.preventDefault(); close(); } else if (e.key === 'Tab') e.preventDefault(); });
+    document.body.appendChild(el); el.querySelector('button').focus({ preventScroll: true }); jingle('city-won');
+  }
   function renderEnergy() {
     if (!st) return;
     tickEnergy();
@@ -1475,13 +1491,13 @@
     if (segs.children.length !== m) segs.innerHTML = '<i></i>'.repeat(m);
     [...segs.children].forEach((el, n) => { el.className = n < e.n ? 'on' : n === e.n && part > 0 ? 'part' : ''; if (n === e.n) el.style.setProperty('--p', Math.round(part * 100) + '%'); });
     const spare=storeRemaining().energy;
-    const wp = LIVE ? players.get(myPid) : null, wn = unl() ? 0 : welLeft(wp), wf = !unl() && !wn && welFast(wp, Date.now()), box = $('#energy');
+    const wp = LIVE ? players.get(myPid) : null, gn = unl() ? 0 : giftLeft(wp), wl = unl() ? 0 : welLeft(wp), wn = gn + wl, wf = !unl() && !wn && welFast(wp, Date.now()), box = $('#energy');
     $('#ecount').textContent = unl() ? '∞' : e.n + '/' + m + (spare?' +'+spare:'');
     const wt = $('#ewel'); wt.hidden = !wn && !wf; box.classList.toggle('wel', !!wn); box.classList.toggle('fast', wf);
-    if (wn || wf) { const x = wn ? '+' + wn : '×' + WEL_X; if (wt.textContent !== x) wt.textContent = x; wt.title = wn ? T('Приветственный бонус: тратится первым') : T('Энергия копится на 300% быстрее'); box.style.setProperty('--wel', (wn ? wn / WEL_N : (wp.wel.until - Date.now()) / WEL_MS) * 100 + '%'); }
-    welNote(wn, wf);
+    if (wn || wf) { const x = wn ? '+' + wn : '×' + WEL_X; if (wt.textContent !== x) wt.textContent = x; wt.title = gn ? T('Подарок от создателя: тратится первым') : wn ? T('Приветственный бонус: тратится первым') : T('Энергия копится на 300% быстрее'); box.style.setProperty('--wel', (wn ? Math.min(1, wn / WEL_N) : (wp.wel.until - Date.now()) / WEL_MS) * 100 + '%'); }
+    welNote(wl, !unl() && !wl && welFast(wp, Date.now())); giftNote(wp);
     const sec = Math.ceil((r - (Date.now() - e.t)) / 1000);
-    $('#etimer').textContent = (unl() ? T('безлимит') : wn ? T('бонус новичка') : e.n >= m ? (wf ? T('ускорение ещё ') + fmtLeft(wp.wel.until - Date.now()) : T('полный запас')) : T('+1 через ') + Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0')) + (marchLeft() > 0 ? T(' · марш') : '');
+    $('#etimer').textContent = (unl() ? T('безлимит') : gn ? T('подарок создателя') : wn ? T('бонус новичка') : e.n >= m ? (wf ? T('ускорение ещё ') + fmtLeft(wp.wel.until - Date.now()) : T('полный запас')) : T('+1 через ') + Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0')) + (marchLeft() > 0 ? T(' · марш') : '');
     const fill = unl() ? 1 : Math.min(1, (e.n + part) / m);
     $('#ebarf').style.width = (fill * 100).toFixed(1) + '%';
     $('#ringf').style.strokeDashoffset = (113.1 * (1 - fill)).toFixed(1);
@@ -1537,7 +1553,7 @@
   }
   $('#refE').onclick=()=>refill('energy');
   function renderRefill(){
-    const can=refCan(),eDry=can&&st.energy.n===0&&!welLeft(LIVE&&players.get(myPid))&&!storeRemaining().energy,bDry=can&&!bombArmed&&!availableBombs();
+    const can=refCan(),eDry=can&&st.energy.n===0&&!extraLeft(LIVE&&players.get(myPid))&&!storeRemaining().energy,bDry=can&&!bombArmed&&!availableBombs();
     const e=$('#refE'),b=$('#bomb'),ef=eDry&&refFrom('energy'),bf=bDry&&refFrom('bombs');
     const et=!eDry?'':ef==='item'?T('Восполнить +10'):ef==='store'?T('Восполнить +')+Math.min(10,store.have('energy')):T('Купить энергию');
     if(e.textContent!==et)e.textContent=et;e.hidden=!eDry;$('#energy').classList.toggle('dry',eDry);
@@ -2007,7 +2023,9 @@
   function boostCore() {
     const d = st.streak.days, rows = [[2, T('+5 к запасу энергии')], [3, T('энергия восстанавливается в 1,5 раза быстрее')], [5, T('+1 бомба каждый день')], [7, T('ещё +5 к запасу энергии')]];
     const wp = LIVE ? players.get(myPid) : null, wn = welLeft(wp), wf = welFast(wp, Date.now());
-    let h = !wn && !wf ? '' : '<div class="box welb"><h3>' + T('Бонус новичка') + '</h3><p style="margin:0">' + (wn ? T('Осталось ') + '<b>' + wn + '</b>' + T(' из 100 бонусных зарядов. Они тратятся первыми, базовый запас остаётся полным. Когда закончатся, энергия 4 часа будет копиться на 300% быстрее.') : T('Энергия копится на 300% быстрее ещё ') + '<b>' + fmtLeft(wp.wel.until - Date.now()) + '</b>.') + '</p></div>';
+    const gl = giftLeft(wp);
+    let h = !gl ? '' : '<div class="box welb"><h3>' + T('Подарок от создателя') + '</h3><p style="margin:0">' + T('Осталось бонусных ходов: ') + '<b>' + gl + '</b>. ' + T('Они тратятся первыми, обычный запас остаётся полным.') + '</p></div>';
+    h += !wn && !wf ? '' : '<div class="box welb"><h3>' + T('Бонус новичка') + '</h3><p style="margin:0">' + (wn ? T('Осталось ') + '<b>' + wn + '</b>' + T(' из 100 бонусных зарядов. Они тратятся первыми, базовый запас остаётся полным. Когда закончатся, энергия 4 часа будет копиться на 300% быстрее.') : T('Энергия копится на 300% быстрее ещё ') + '<b>' + fmtLeft(wp.wel.until - Date.now()) + '</b>.') + '</p></div>';
     h += T('<div class="box"><h3>Серия дней: ') + d + T('</h3><p class="mute" style="margin:0 0 4px">Смена дня в 00:00 UTC. Заходи каждый день — награды копятся. Пропустил день — серия начнётся заново.</p>') +
       rows.map(([n, t]) => '<div class="rw"><span>' + n + ' ' + plural(n, T('день'), T('дня'), T('дней')) + T(' подряд: ') + t + '</span>' + (d >= n ? '<span class="ok">' + TICK + '</span>' : T('<span class="lock">ещё ') + (n - d) + '</span>') + '</div>').join('') + '</div>';
     if (LIVE) h += T('<div class="box"><h3>Приглашения: ') + st.invites + T('</h3><p class="mute" style="margin:0 0 6px">Отправь другу свою ссылку. Когда он захватит 5 разных клеток, ты получишь +2 к запасу, бомбу и 100 опыта. До 5 друзей за сезон.</p>') +
@@ -3374,7 +3392,7 @@
   const shieldHP = i => { const s = shields.get(i); return s && s[0] === own[i] && seasonT() < s[1] ? 1 : 0; };
   function newBag() {
     return { v: 1, t: 0, pass:{}, coins: 0, it: { bomb: 0, ration: 0, march: 0, shield: 0 }, ch: { c: 0, r: 0, g: 0, s: 0 }, dd: '', q: [], qr: 0, qChest: 0, rd: '', h: {},
-      tot: { p: 0, r: 0, f: 0, hits: 0, cap: 0, b: 0, q: 0, best: 0, sm: 0, ch: 0, inv: 0 }, ord: {}, cc: { d: '', n: 0, a: 0 }, invS: '', buy: { d: '', n: {} }, szn: [], szl: [], caps: [], skd: '', inv0: 0, march: 0, snap: null, qz: {}, cer: [], sord: [], rw: {} };
+      tot: { p: 0, r: 0, f: 0, hits: 0, cap: 0, b: 0, q: 0, best: 0, sm: 0, ch: 0, inv: 0 }, ord: {}, cc: { d: '', n: 0, a: 0 }, invS: '', buy: { d: '', n: {} }, szn: [], szl: [], caps: [], skd: '', inv0: 0, march: 0, snap: null, qz: {}, cer: [], sord: [], rw: {}, gf: { s: 0, n: 0 } };
   }
   // старые сохранения дополняем недостающими полями
   function fixBag(o) {
@@ -3698,7 +3716,7 @@
   const CHUTE = '<svg class="chute" viewBox="0 0 220 150" aria-hidden="true"><path class="ln" d="M12 74L88 148M66 74L98 148M110 70V148M154 74L122 148M208 74L132 148"/><path class="cn" d="M8 76C8 30 52 4 110 4s102 26 102 72c-14-12-36-12-50 0-14-12-36-12-52 0-16-12-38-12-52 0-14-12-36-12-50 0z"/><path class="cs" d="M58 76C58 34 78 8 110 4c32 4 52 30 52 72-14-12-36-12-52 0-16-12-38-12-52 0z"/><path class="ln" d="M58 76C58 34 78 8 110 4M162 76C162 34 142 8 110 4M110 4v72"/></svg>';
   let CR = null, ARR = null, crThen = null, arrT = [];
   // занят ли экран окном, поверх которого ящик показывать нельзя
-  const crBusy = () => !$('#chestov').hidden || !!document.querySelector('#namebox,#quiz,#pwbuy,#sndbox,#pinbox,#invbox') || !$('#news').hidden || !$('#cer').hidden || !$('#start').hidden || !$('#over').hidden;
+  const crBusy = () => !$('#chestov').hidden || !!document.querySelector('#namebox,#quiz,#pwbuy,#sndbox,#pinbox,#invbox,#giftbox') || !$('#news').hidden || !$('#cer').hidden || !$('#start').hidden || !$('#over').hidden;
   // ящик спускается на парашюте поверх карты и ждёт, пока его вскроют; then — что показать после
   function crateArrive(k, then) {
     const ov = $('#chestov'), day = k === 'c';
@@ -4871,7 +4889,7 @@
     if(!list.length||areaSignature(list)!==signature){inspectCell(j);return toast(T('Обстановка изменилась. Проверь цель ещё раз.'),true)}
     tickEnergy();
     if(area&&!unl()&&bombLimit(LIVE?players.get(myPid):st,Date.now()))return toast(store.limitText,true);
-    if(area?(!availableBombs()&&!unl()):(!st.energy.n&&!welLeft(LIVE&&players.get(myPid))&&!storeRemaining().energy&&!unl()))return toast(area?T('Бомбы закончились'):T('Подожди восстановления энергии'),true);
+    if(area?(!availableBombs()&&!unl()):(!st.energy.n&&!extraLeft(LIVE&&players.get(myPid))&&!storeRemaining().energy&&!unl()))return toast(area?T('Бомбы закончились'):T('Подожди восстановления энергии'),true);
     if(LIVE){submit(area?'area':'hit',{c:me,i:j,owner:own[j],sig:area?signature:''});clearTarget();return}
     if(area){
       if(!unl()){countBomb(st,Date.now());if(st.bombs)st.bombs--;else st.usedPaidBombs=(st.usedPaidBombs||0)+1}
@@ -4929,6 +4947,7 @@
   const WEL_N=100, WEL_MS=4*36e5, WEL_X=4, WEL_T0=(/^localhost$/.test(location.hostname)&&window.__welT0)||Date.UTC(2026,11,23,16,35);
   const welNew=(s,t)=>!s&&LIVE&&season&&(season.shopRules===1||t>=WEL_T0);
   const welLeft=p=>p&&p.wel?p.wel.n:0;
+  const GIFT_MAX=1000, giftLeft=p=>p&&p.gift?p.gift.n:0, extraLeft=p=>giftLeft(p)+welLeft(p);
   // Подарок владельца: в первом сезоне в WEL_ALL тот же бонус получают все, кто уже вступил и его не имеет
   const WEL_ALL=(/^localhost$/.test(location.hostname)&&window.__welAll)||Date.UTC(2026,11,23,16,45);
   let welAll=false;
@@ -5093,9 +5112,14 @@
   }
   function accept(e){
     const t=season.start+e.t,p=players.get(e.pid),c=e.c;
-    if(e.op==='grant'||e.op==='atk'||e.op==='war'||e.op==='rev'){
+    if(e.op==='grant'||e.op==='gift'||e.op==='atk'||e.op==='war'||e.op==='rev'){
       if(!season.owner||e.u!==season.owner)return T('Это может только владелец карты');
       if(e.op==='grant'){if(e.on)grantMap.set(e.g,true);else grantMap.delete(e.g);return true}
+      if(e.op==='gift'){
+        // подарок создателя: столько ударов тратится раньше бонуса новичка и обычного запаса; tot — сколько подарено за сезон
+        const q=players.get(e.g);if(!q)return T('Игрок ещё не выбрал страну');
+        const n=Math.max(1,Math.min(GIFT_MAX,e.n|0));q.gift={n:giftLeft(q)+n,tot:(q.gift?q.gift.tot:0)+n};return true;
+      }
       if(e.op==='rev'){
         const m=Math.max(1,Math.min(100,e.m|0)),list=c?[c]:fallenList();let n=0,k=0;
         for(const x of list){const got=revive(x,m,!!c);if(got){n+=got;k++}}
@@ -5134,7 +5158,8 @@
       }
       p.stats.bombs++;
     }else if(!free){
-      if(welLeft(p)){if(!--p.wel.n)p.wel.until=t+WEL_MS}
+      if(giftLeft(p))p.gift.n--;
+      else if(welLeft(p)){if(!--p.wel.n)p.wel.until=t+WEL_MS}
       else if(p.energy.n>0)p.energy.n--;
       else if(reserve(p,t,store.book(p.u),season).energy>0)p.usedPaidEnergy=(p.usedPaidEnergy||0)+1;
       else return T('Нет энергии');
@@ -5292,8 +5317,8 @@
   }
   function addEvent(e){
     if(ledger.has(e.id)||!Number.isSafeInteger(e.t)||e.t<0||e.t>=closedAt||
-      !['hit','area','join','switch','day','grant','atk','item','war','rev'].includes(e.op)||typeof e.u!=='string'||!e.u||e.pid!==safeId(e.u)||
-      (e.op==='grant'?typeof e.g!=='string'||!e.g:e.op!=='day'&&e.op!=='war'&&!(e.op==='rev'&&e.c===0)&&(!Number.isInteger(e.c)||e.c<1||e.c>N)))return;
+      !['hit','area','join','switch','day','grant','gift','atk','item','war','rev'].includes(e.op)||typeof e.u!=='string'||!e.u||e.pid!==safeId(e.u)||
+      (e.op==='grant'||e.op==='gift'?typeof e.g!=='string'||!e.g||e.op==='gift'&&!Number.isInteger(e.n):e.op!=='day'&&e.op!=='war'&&!(e.op==='rev'&&e.c===0)&&(!Number.isInteger(e.c)||e.c<1||e.c>N)))return;
     ledger.set(e.id,e);
     if(!seq.length||turnOrder(seq[seq.length-1],e)<0)seq.push(e);
     else{
@@ -5312,6 +5337,7 @@
       case 'switch':return [e.t,3,e.c];
       case 'day':return [e.t,4];
       case 'grant':return [e.t,5,e.g,e.on?1:0];
+      case 'gift':return [e.t,11,e.g,e.n|0];
       case 'atk':if(e.on&&e.cs)return [e.t,10,e.cs,e.f||0];return [e.t,6,e.c,e.f||0,e.on?1:0];
       case 'rev':return [e.t,9,e.c,e.m|0];
       case 'war':return [e.t,8,e.on?1:0,e.lv|0,e.p?1:0,e.m|0];
@@ -5330,6 +5356,7 @@
       case 3:return {op:'switch',t,c:a[2],u,pid};
       case 4:return {op:'day',t,u,pid};
       case 5:return {op:'grant',t,g:String(a[2]||''),on:a[3]===1,u,pid};
+      case 11:return {op:'gift',t,g:String(a[2]||''),n:a[3]|0,u,pid};
       case 6:return {op:'atk',t,c:a[2],f:a[3]|0,on:a[4]===1,u,pid};
       case 10:return Array.isArray(a[2])&&a[2].length?{op:'atk',t,c:a[2][0]|0,cs:a[2].slice(0,200),f:a[3]|0,on:true,u,pid}:null;
       case 9:return {op:'rev',t,c:a[2]|0,m:a[3]|0,u,pid};
@@ -6025,7 +6052,8 @@
       for(const [pid,p] of players)if(pid!==myPid)rows.push([pid,adminRow(p)]);
       refreshNames();
       h+=T('<div class="box"><h3>Безлимит</h3><p class="mute" style="margin:0 0 6px;font-size:13px">Удары и бомбы не тратятся. Это запись в журнале сезона: работает на всех устройствах игрока, пока не снимешь.</p>')+
-        rows.map(([pid,nm])=>{const on=grantMap.get(pid)===true;return '<div class="rw" style="align-items:center;gap:8px"><span'+(pid===myPid?'':' data-apid="'+esc(pid)+'"')+'>'+esc(nm)+'</span><button type="button" class="btn'+(on?' gold':'')+'" data-act="grant" data-g="'+esc(pid)+'" data-on="'+(on?0:1)+'" style="width:auto;margin:0;padding:6px 10px">'+(on?T('Снять'):T('Выдать'))+'</button></div>'}).join('')+'</div>';
+        '<p class="mute" style="margin:0 0 6px;font-size:13px"><b>+100</b> — '+T('подарить 100 бонусных ходов. Игрок увидит окно «Подарок от создателя игры».')+'</p>'+
+        rows.map(([pid,nm])=>{const on=grantMap.get(pid)===true;return '<div class="rw" style="align-items:center;gap:8px"><span'+(pid===myPid?'':' data-apid="'+esc(pid)+'"')+'>'+esc(nm)+'</span>'+(players.has(pid)?'<button type="button" class="btn" data-act="gift" data-g="'+esc(pid)+'" style="width:auto;margin:0 0 0 auto;padding:6px 10px;flex:none">+100</button>':'')+'<button type="button" class="btn'+(on?' gold':'')+'" data-act="grant" data-g="'+esc(pid)+'" data-on="'+(on?0:1)+'" style="width:auto;margin:0;padding:6px 10px">'+(on?T('Снять'):T('Выдать'))+'</button></div>'}).join('')+'</div>';
       h+=atkBox();
       h+=revBox();
       const w=warOn()?warOrder:null,left=w?Math.ceil((w.until-timeNow())/60000):0;
@@ -6092,6 +6120,11 @@
       case 'clear':clearTarget();break;
       case 'practice':if(st&&!LIVE){st.practice=!st.practice;save();renderEnergy();tacticalStatus();renderPanel()}break;
       case 'grant':if(LIVE&&amOwner){const on=b.dataset.on==='1';submit('grant',{g:b.dataset.g,on}).then(()=>{toast(on?T('Безлимит выдан'):T('Безлимит снят'));renderEnergy();renderPanel()})}break;
+      case 'gift':if(LIVE&&amOwner){
+        const g=b.dataset.g,who=b.parentNode.querySelector('span').textContent;
+        if(!b.dataset.sure){b.dataset.sure='1';b.textContent=T('Подарить?');setTimeout(()=>{if(b.isConnected){b.textContent='+100';delete b.dataset.sure}},4000);break}
+        submit('gift',{g,n:100}).then(x=>{if(x===true)toast(T('Подарено +100 ходов: ')+who,false,5000);renderPanel()});
+      }break;
       case 'rev':if(LIVE&&amOwner&&revC){
         const all=revC===-1,c=revC,was=!!cellsOf[c]?.length;
         if(all&&!b.dataset.sure){b.dataset.sure='1';b.textContent=T('Точно вернуть все? Нажми ещё раз');break}
@@ -6121,7 +6154,7 @@
     ownAll: () => Array.from(own),
     ownAt: q => Array.from(ownAtLive(timeNow() * q)), idAt: () => C.map(c => c && c.id),
     welList: () => [...players.values()].map(p => [names.get(p.u) || p.u.slice(0, 5), C[p.ci].n, p.wel ? p.wel.n : null]),
-    welP: () => { const p = players.get(myPid); return p && { wel: p.wel || null, e: { ...p.energy }, cap: capacity(p), ms: interval(p), pid: myPid }; },
+    welP: () => { const p = players.get(myPid); return p && { gift: p.gift || null, wel: p.wel || null, e: { ...p.energy }, cap: capacity(p), ms: interval(p), pid: myPid }; },
     hitN: (n, lim = 1e9) => { let k = 0; for (let g = 0; g < 40 && k < n; g++) { buildMine(); for (const i of myFront.slice(0, lim)) { if (k >= n) break; if (canPaint(me, i)) continue; const o = own[i]; submit('hit', { c: me, i, owner: o, sig: '' }); k++; } } return k; },
     front: n => { if (myDirty) buildMine(); const r = cv.fx.getBoundingClientRect(), out = []; for (const i of myFront) { if (!inView(i)) continue; const [x, y] = xyOf(i); out.push([r.left + sx(x + S / 2), r.top + sy(y + S / 2), i]); if (out.length >= n) break; } return out; },
     owner: i => C[own[i]] ? C[own[i]].id : own[i],
