@@ -1966,7 +1966,7 @@
       [sv('<rect x="1" y="3" width="42" height="20" fill="#E39AA8"/><path d="M1 3h28v8h14" fill="none" stroke="#2457A6" stroke-width="2.6"/><rect x="29" y="11" width="14" height="12" fill="#D8C98F"/>'), T('Твоя страна — в полном цвете, контур синим карандашом')],
       [sv('<rect x="1" y="3" width="42" height="20" fill="#D8C98F"/><g fill="rgba(29,34,36,.62)"><circle cx="8" cy="9" r="2"/><circle cx="17" cy="9" r="2"/><circle cx="26" cy="9" r="2"/><circle cx="8" cy="18" r="2"/></g>'), T('Точки — клетки, которые можно закрасить')],
       [sv('<rect x="12" y="3" width="20" height="20" fill="#C8DDA5"/><rect x="12" y="13" width="20" height="10" fill="#E39AA8"/><path d="M12 13h20" stroke="rgba(29,34,36,.45)" stroke-width="1"/>'), T('Клетка в двух цветах — её атакуют: цвет нападающего заходит с его стороны, а доля показывает, сколько ударов уже нанесено')],
-      [sv('<rect x="1" y="3" width="42" height="20" fill="#C8DDA5"/><rect x="8" y="8" width="16" height="12" fill="rgba(184,50,42,.32)" stroke="#B8322A" stroke-width="1.4" stroke-dasharray="3 2"/><path d="M8 14l6-6M8 20l12-12M14 20l10-10M20 20l4-4" stroke="rgba(184,50,42,.7)" stroke-width="1"/><rect x="26" y="4" width="17" height="9" rx="4.5" fill="#F6F4EC" stroke="#B8322A"/><path d="M30 8.5h9" stroke="#B8322A" stroke-width="1.4"/>'), T('Красная штриховка с отсчётом — захваченный участок отрезан от своих. Через 60 секунд он вернётся хозяевам, если не пробиться к нему.')],
+      [sv('<rect x="1" y="3" width="42" height="20" fill="#C8DDA5"/><rect x="8" y="8" width="16" height="12" fill="rgba(184,50,42,.32)" stroke="#B8322A" stroke-width="1.4" stroke-dasharray="3 2"/><path d="M8 14l6-6M8 20l12-12M14 20l10-10M20 20l4-4" stroke="rgba(184,50,42,.7)" stroke-width="1"/><rect x="26" y="4" width="17" height="9" rx="4.5" fill="#F6F4EC" stroke="#B8322A"/><path d="M30 8.5h9" stroke="#B8322A" stroke-width="1.4"/>'), T('Красная штриховка с отсчётом — участок, захваченный твоей страной, отрезан от своих. Через 60 секунд он вернётся хозяевам, если не пробиться к нему.')],
       [sv('<rect x="1" y="3" width="42" height="20" fill="#E39AA8"/><path d="M1 17h12v-8h14v-5h16" fill="none" stroke="#1D2224" stroke-width="2.2"/>'), T('Граница твоей страны на старте сезона. Её видишь только ты')],
       [sv('<rect x="1" y="3" width="21" height="20" fill="#B9C9E6"/><rect x="22" y="3" width="21" height="20" fill="#C8DDA5"/><path d="M22 3v20" stroke="rgba(29,34,36,.8)" stroke-width="1.6"/>'), T('Граница между странами сейчас')],
       [sv('<rect x="1" y="3" width="42" height="20" fill="#C8DDA5"/><rect x="9" y="6" width="26" height="15" fill="none" stroke="#B8322A" stroke-width="1.8" stroke-dasharray="4 2.5"/><rect x="18" y="9.5" width="8" height="8" fill="#F6F7F3" stroke="#1D2224" stroke-width="1.3"/><rect x="20.6" y="12.1" width="2.8" height="2.8" fill="#1D2224"/>'), T('Зона столицы включает домашние клетки в квадрате 7×7. Захвати город и больше половины зоны.')],
@@ -4069,17 +4069,18 @@
       g.strokeStyle = 'rgba(29,34,36,.55)'; g.strokeRect(x + a * 2, y + a * 2, S - 4 * a, S - 4 * a);
     }
   }
-  // отрезанные участки: красная штриховка мигает, пунктир по краю и обратный отсчёт до стирания
+  // отрезанные участки своей страны (чужие не показываем): красная штриховка мигает, пунктир по краю и обратный отсчёт до стирания
   function drawCuts(g, kk, cp) {
-    if (!cuts.size || lapse) return;
+    if (!cuts.size || lapse || !me) return;
     const Tv = seasonT(), now = performance.now(), pulse = (Math.sin(now / 260) + 1) / 2; let any = false;
     for (const z of cuts.values()) {
+      if (z.c !== me) continue;
       const left = z.dl - Tv; if (left <= 0) continue;
       const cells = z.cells.filter(i => own[i] === z.c); if (!cells.length) continue;
       const set = new Set(cells); let ax = 0, ay = 0, vis = false;
       for (const i of cells) { const [x, y] = xyOf(i); ax += x; ay += y; if (inView(i)) vis = true; }
       if (!vis) continue; any = true;
-      const cx = ax / cells.length + S / 2, cy = ay / cells.length + S / 2, mine = z.c === me;
+      const cx = ax / cells.length + S / 2, cy = ay / cells.length + S / 2;
       g.save();
       if (cp >= 3) {
         g.fillStyle = 'rgba(184,50,42,' + (0.16 + 0.26 * pulse).toFixed(3) + ')';
@@ -4103,7 +4104,7 @@
         g.beginPath(); g.arc(cx, cy, (10 + 4 * pulse) / kk, 0, 6.29); g.lineWidth = 2 / kk; g.strokeStyle = '#B8322A'; g.stroke();
       }
       // отсчёт — подпись в экранных пикселях над центром участка
-      if (cp >= 2 || mine) {
+      {
         const sec = Math.ceil(left / 1000), txt = '✂ ' + Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0');
         g.setTransform(dpr, 0, 0, dpr, 0, 0);
         const px = sx(cx), py = sy(cy) - Math.max(16, S * k() * 1.2);
