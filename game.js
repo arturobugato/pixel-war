@@ -2280,23 +2280,38 @@
     computeLabels(); renderAll(); if (fly) centerOn(me, 900);
   }
   function hideHUD() { $('#tactics').hidden=true;$('#me').hidden = true; $('#energy').hidden = true; $('#dock').hidden = !(LIVE && season); $('#legend').hidden = true; }
-  let namesBusy = false;
+  // Ники игроков. Запрос, пришедший во время другого, не теряем — повторим сразу после него; не загрузился ник — пробуем ещё, всё реже.
+  let namesBusy = false, namesAgain = false, namesT = 0; const nameMiss = new Map();
   async function refreshNames() {
-    if (!usr || namesBusy) return;
-    const all = [...players.values()].filter(p=>!p.anon).map(p=>p.u);
+    if (!usr) return;
+    if (namesBusy) { namesAgain = true; return; }
+    clearTimeout(namesT);
+    const all = [...players.values()].filter(p=>!p.anon).map(p=>p.u), now = Date.now();
     for (const s of sups.values()) all.push(s.u);
     for (const h of hall.values()) for (const r of h.pl) if (Array.isArray(r)) all.push(r[0]);
-    const ids = [...new Set(all.filter(u => typeof u === 'string' && u && !names.has(u)))].slice(0, 200);
-    if (!ids.length) return;
-    namesBusy = true;
-    try {
-      const ps = await wait(usr.profiles(ids), 6000);
-      if (ps) for (const id of ids) names.set(id, (ps[id] && ps[id].name) || '');
-    } catch (e) { /* без имён */ }
-    namesBusy = false;
-    if (panel === 'rank' || panel === 'sup') renderPanel();
-    if (!$('#start').hidden) renderStartX();
+    const lack = [...new Set(all.filter(u => typeof u === 'string' && u && !names.get(u)))], due = lack.filter(u => !(nameMiss.get(u)?.next > now)), ids = due.slice(0, 200);
+    if (ids.length) {
+      namesBusy = true; let ps = null, got = false;
+      try { ps = await wait(usr.profiles(ids), 7000); } catch (e) { /* без имён */ }
+      for (const id of ids) {
+        const n = (ps && ps[id] && ps[id].name) || '';
+        if (n) { names.set(id, n); nameMiss.delete(id); got = true; }
+        else { const k = (nameMiss.get(id)?.k || 0) + 1; nameMiss.set(id, { k, next: Date.now() + Math.min(600000, 4000 * 3 ** (k - 1)) }); }
+      }
+      namesBusy = false;
+      if (got) {
+        if (panel === 'rank' || panel === 'sup') renderPanel();
+        if (panel === 'admin') adminNames();
+        if (!$('#start').hidden) renderStartX();
+      }
+    }
+    if (namesAgain || due.length > ids.length) { namesAgain = false; refreshNames(); return; }
+    let next = Infinity; for (const u of lack) if (!names.get(u) && nameMiss.has(u)) next = Math.min(next, nameMiss.get(u).next);
+    if (next < Infinity) namesT = setTimeout(refreshNames, Math.max(500, next - Date.now()));
   }
+  // в админке меняем только подписи: выбранные страны и галочки остаются как были
+  const adminRow = p => publicName(p.u, T('Игрок')) + ' — ' + C[p.ci].n;
+  function adminNames() { for (const el of document.querySelectorAll('#sbody [data-apid]')) { const p = players.get(el.dataset.apid); if (p) el.textContent = adminRow(p); } }
   const nameOf = p => publicName(p.u);
   function countPeers(peers) {
     realOn = new Int32Array(N + 1); viewers = 0; onlineU = new Set();
@@ -5845,9 +5860,10 @@
     setTimeout(loadFunnel,0);
     if(LIVE&&season&&seasonActive()&&!liveLoading){
       const rows=[[myPid,T('Ты')+(me?' — '+C[me].n:'')]];
-      for(const [pid,p] of players)if(pid!==myPid)rows.push([pid,publicName(p.u,T('Игрок'))+' — '+C[p.ci].n]);
+      for(const [pid,p] of players)if(pid!==myPid)rows.push([pid,adminRow(p)]);
+      refreshNames();
       h+=T('<div class="box"><h3>Безлимит</h3><p class="mute" style="margin:0 0 6px;font-size:13px">Удары и бомбы не тратятся. Это запись в журнале сезона: работает на всех устройствах игрока, пока не снимешь.</p>')+
-        rows.map(([pid,nm])=>{const on=grantMap.get(pid)===true;return '<div class="rw" style="align-items:center;gap:8px"><span>'+esc(nm)+'</span><button type="button" class="btn'+(on?' gold':'')+'" data-act="grant" data-g="'+esc(pid)+'" data-on="'+(on?0:1)+'" style="width:auto;margin:0;padding:6px 10px">'+(on?T('Снять'):T('Выдать'))+'</button></div>'}).join('')+'</div>';
+        rows.map(([pid,nm])=>{const on=grantMap.get(pid)===true;return '<div class="rw" style="align-items:center;gap:8px"><span'+(pid===myPid?'':' data-apid="'+esc(pid)+'"')+'>'+esc(nm)+'</span><button type="button" class="btn'+(on?' gold':'')+'" data-act="grant" data-g="'+esc(pid)+'" data-on="'+(on?0:1)+'" style="width:auto;margin:0;padding:6px 10px">'+(on?T('Снять'):T('Выдать'))+'</button></div>'}).join('')+'</div>';
       const list=C.slice(1).filter(Boolean).sort((a,b)=>a.n.localeCompare(b.n,LANG)),o=atkOrder;
       const opt=(v,sel)=>list.map(c=>'<option value="'+c.i+'"'+(c.i===sel?' selected':'')+'>'+esc(c.n)+'</option>').join('');
       h+=T('<div class="box"><h3>Атака ботов</h3><p class="mute" style="margin:0 0 6px;font-size:13px">Для теста, как будто в игре много игроков: боты выбранной страны (или всех соседей) нападают на цель, а цель отбивается. Это запись в журнале — работает без открытой вкладки, пока не выключишь.</p>')+
