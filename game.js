@@ -171,6 +171,14 @@
     if (vecDirty) req();
   }
   const CAPIT_MAX = 20, CAPIT_WAIT = 32000;
+  // Страна сдаётся, когда у неё осталось меньше 7% от стартового размера (считается вся её земля). Маленькие страны
+  // из-за округления держатся до последних клеток. В первом сезоне правило действует с момента PCT_T0: более ранние ходы
+  // пересчитываются по-старому. Вернувшаяся после капитуляции страна под 7% не попадает, пока снова их не перерастёт (spared).
+  const CAPIT_PCT = 7, PCT_T0 = (/^localhost$/.test(location.hostname) && window.__pctT0) || Date.UTC(2026, 11, 23, 3, 50);
+  let pctRule = false, spared = new Set();
+  const pctLim = c => Math.ceil((start0[c] || 0) * CAPIT_PCT / 100); // столько клеток нужно, чтобы не сдаться
+  const pctLow = c => pctRule && !spared.has(c) && cellsOf[c].length < pctLim(c);
+  const pctRuleAt = () => LIVE && season && season.shopRules !== 1 ? Math.max(0, PCT_T0 - season.start) : 0;
   // Выбывание: страна без единой клетки (пала или капитулировала) закрыта на 12 часов — её игроки не могут высадиться,
   // но могут пока воевать за другую страну. Потом 2 часа открыта: высаживайся на исконные клетки. Если к концу этих
   // 2 часов у страны меньше 20 клеток — снова капитуляция и снова 12 часов. Время падения берётся из журнала, у всех одинаковое.
@@ -244,7 +252,7 @@
     if (LIVE && warOn() && c !== me && by !== me) return; // в войну чужие падения — только в сводке
     // последние клетки были чужой землёй и их было мало — это капитуляция
     const capit = capitSince.has(c) || Date.now() - (capitDone.get(c) || 0) < 5000;
-    if (capit) countryStamp(c, 'capit', T('Земли за границей вернулись хозяевам'));
+    if (capit) countryStamp(c, 'capit', T('Осталось слишком мало земли'));
     else countryStamp(c, 'fall', C[by] ? T('Последний удар — ') + C[by].n : '');
     if (c === me) setTimeout(() => showOutPopup(c), 3400);
   }
@@ -1872,7 +1880,7 @@
       '<div class="rw"><span>' + (LIVE ? T('Игроки') : T('Активные боты')) + '</span><span>' + ppl + '</span></div>' +
       '<p class="lvp"><span class="lv ' + L.k + '">' + L.t + '</span> ' + esc(L.why) + '</p>' +
       (others.length ? T('<label>Кто тебя позвал? Бонус после 5 разных захватов<select id="inv"><option value="">Никто, я сам</option>') + others.map(([id, p]) => { const ci = C.findIndex(c2 => c2 && c2.id === p.c); return '<option value="' + esc(id) + '"' + (id === (invSel || URL_BY) ? ' selected' : '') + '>' + esc(nameOf(p)) + (ci > 0 ? ' — ' + esc(C[ci].n) : '') + '</option>'; }).join('') + '</select></label>' : '') +
-      (backBy[c]?T('<p>Окно возвращения ')+untilTxt(backBy[c])+T(' · нужно ')+goal(c)+T(' клеток.</p>'):capitSince.has(c)?T('<p class="warn">Опасность капитуляции. Верни домашнюю клетку.</p>'):outOf(c)&&!outOf(c).out?T('<p>Высадка ')+untilTxt(outOf(c).until)+'</p>':'')+
+      (backBy[c]?T('<p>Окно возвращения ')+untilTxt(backBy[c])+T(' · нужно ')+goal(c)+T(' клеток.</p>'):capitSince.has(c)?T('<p class="warn">Опасность капитуляции: осталось слишком мало земли.</p>'):outOf(c)&&!outOf(c).out?T('<p>Высадка ')+untilTxt(outOf(c).until)+'</p>':'')+
       (LIVE&&(!me||signOpen())?'<label class="layer"><input id="anon" type="checkbox" '+(maskPref?'checked':'')+T('>Скрыть имя в игре и титрах</label>'):'')+
       (LIVE && signOpen() ? (canWrite ? '<button type="button" class="btn gold" data-x="sign">' + esc((mySign() && cidOf(mySign().c) === c ? T('Ты записан за ') : T('Записаться за ')) + accName(C[c].n)) + '</button><p class="warn">' + esc(T('Сезон ') + signNext() + (nextSeasonAt() ? T(' начнётся через ') + leftTxt(nextSeasonAt() - Date.now()) : T(' скоро начнётся')) + T('. Сменить страну можно до старта.')) + '</p>' : '') :
       outOf(c) && outOf(c).out ? T('<p class="warn">Страна выбыла — вернуться за неё можно ') + hhmm(outOf(c).until) + '</p>' :
@@ -4437,10 +4445,11 @@
     if(cutChk.size)cutScan(t);
     for(const c of changed){
       const n=cellsOf[c].length;
-      if(backBy[c]||!n||homeN[c]||n>CAPIT_MAX)capitSince.delete(c);
+      if(n>=pctLim(c))spared.delete(c);
+      if(backBy[c]||!n||!pctLow(c)&&(homeN[c]||n>CAPIT_MAX))capitSince.delete(c);
       else if(!capitSince.has(c)){
         capitSince.set(c,t);
-        if(c===me)eventNote(T('До капитуляции ')+CAPIT_WAIT/1000+T(' с. Верни домашнюю клетку или набери 21.'),capOf[c]?.core,true);
+        if(c===me)eventNote(T('До капитуляции ')+CAPIT_WAIT/1000+(pctLow(c)?T(' с. Нужно клеток: ')+pctLim(c):T(' с. Верни домашнюю клетку или набери 21.')),capOf[c]?.core,true);
       }
     }
     changed.clear();
@@ -4521,20 +4530,21 @@
     }
   }
   function dueTime(){
-    let next=Infinity;
+    let next=pctRule?Infinity:pctRuleAt();
     for(const t of capitSince.values())next=Math.min(next,t+CAPIT_WAIT);
     for(let c=1;c<=N;c++)if(backBy[c])next=Math.min(next,backBy[c]);
     for(const z of cuts.values())next=Math.min(next,z.dl);
     return next;
   }
   function settle(t){
+    if(!pctRule&&t>=pctRuleAt()){pctRule=true;for(let c=1;c<=N;c++)changed.add(c)}
     reconcile(t);
     cutSettle(t);
     for(let c=1;c<=N;c++){
       if(backBy[c]&&t>=backBy[c]){
         const end=backBy[c];
         if(survived(c)){
-          fallAt[c]=null;backBy[c]=0;
+          fallAt[c]=null;backBy[c]=0;spared.add(c);
           if(c===me||c===homeIdx())eventNote(C[c].n+T(' удержалась'),capOf[c].core,true);
         }else surrender(c,end,true);
         changed.add(c);reconcile(t);
@@ -4899,7 +4909,7 @@
   }
   function rewind(){
     quietRun=true;playingBack=true;ckpts=[];shields.clear();grantMap.clear();atkOrder=null;warOrder=null;atkCredit=new Float64Array(N+1);
-    own=orig.slice();resetCore();indexCells();changed.clear();capitSince.clear();capitDone.clear();capTaker.clear();cuts.clear();cutChk.clear();
+    own=orig.slice();resetCore();indexCells();changed.clear();capitSince.clear();capitDone.clear();capTaker.clear();cuts.clear();cutChk.clear();pctRule=false;spared.clear();
     activeDefense.clear();controlDirty.clear();lost=Array.from({length:N+1},()=>new Set());
     capFall.fill(0);cursor=recN=0;nextDef=stepMs;modelEdge=-1;defCredit=new Float64Array(N+1);
     players.clear();results.clear();statU.clear();xps.clear();paintsBy=[];wfeed=[];brk.clear();brkLast.clear();dmgSet.clear();
@@ -4961,7 +4971,7 @@
     const si=Int32Array.from(sp),sv=new Float64Array(sp.length);for(let q=0;q<sp.length;q++)sv[q]=since[sp[q]];
     return {t,cursor,recN,nextDef,modelEdge,own:own.slice(),core:core.slice(),si,sv,
       dm:[...dmgSet].map(i=>[i,dmg[i],dmgT[i],dmgBy[i]]),lost:lost.map(x=>[...x]),capFall:capFall.slice(),defCredit:defCredit.slice(),
-      fallAt:fallAt.slice(),backBy:backBy.slice(),changed:[...changed],capitSince:[...capitSince],capitDone:[...capitDone],
+      fallAt:fallAt.slice(),backBy:backBy.slice(),pctRule,spared:[...spared],changed:[...changed],capitSince:[...capitSince],capitDone:[...capitDone],
       capTaker:[...capTaker].map(([a,b])=>[a,{...b}]),activeDefense:[...activeDefense],controlDirty:[...controlDirty],
       players:structuredClone(players),paintsBy:paintsBy.slice(),caps:caps.map(z=>[z.by,z.hit,z.hold,z.atkT]),
       grants:[...grantMap],atk:atkOrder&&{...atkOrder},war:warOrder&&{...warOrder},atkCredit:atkCredit.slice(),shields:[...shields].map(([a,b])=>[a,b.slice()]),
@@ -4974,7 +4984,7 @@
     core.set(k.core);since.fill(0);for(let q=0;q<k.si.length;q++)since[k.si[q]]=k.sv[q];
     for(const i of dmgSet)dmg[i]=0;dmgSet.clear();for(const [i,a,b,c] of k.dm){dmg[i]=a;dmgT[i]=b;dmgBy[i]=c;dmgSet.add(i)}
     lost=k.lost.map(a=>new Set(a));capFall.set(k.capFall);defCredit=k.defCredit.slice();fallAt=k.fallAt.slice();backBy=k.backBy.slice();
-    changed=new Set(k.changed);
+    changed=new Set(k.changed);pctRule=k.pctRule;spared=new Set(k.spared);
     capitSince.clear();for(const [a,b] of k.capitSince)capitSince.set(a,b);
     capitDone.clear();for(const [a,b] of k.capitDone)capitDone.set(a,b);
     capTaker.clear();for(const [a,b] of k.capTaker)capTaker.set(a,{...b});
@@ -5635,7 +5645,7 @@
     }
     if(me){
       const c=capOf[me],idx=ranking().indexOf(me),ahead=ranking()[idx-1];
-      h+='<div class="box"><h3>'+esc(C[me].n)+T('</h3><div>Дома ')+fmt(homeN[me])+T(' из ')+fmt(start0[me])+(ahead?T(' · для обгона «')+esc(C[ahead].n)+T('» ещё ')+fmt(cellsOf[ahead].length-cellsOf[me].length+1):T(' · первое место'))+'</div>'+
+      h+='<div class="box"><h3>'+esc(C[me].n)+T('</h3><div>Дома ')+fmt(homeN[me])+T(' из ')+fmt(start0[me])+(ahead?T(' · для обгона «')+esc(C[ahead].n)+T('» ещё ')+fmt(cellsOf[ahead].length-cellsOf[me].length+1):T(' · первое место'))+'</div>'+(pctLim(me)>1?'<div class="warn">'+T('Капитуляция — если останется меньше ')+fmt(pctLim(me))+' '+plural(pctLim(me),T('клетки'),T('клеток'),T('клеток'))+'</div>':'')+
       (c?'<button class="btn" data-jump="'+c.core+T('">Столица · ')+esc(c.n)+' · '+(c.zone.length-c.foe)+'/'+c.zone.length+'</button>':'')+
       T('<button class="btn" data-act="front">К следующей цели</button>')+
       (LIVE&&myTier()>=4&&window.PIXWAR_DISCORD?'<button type="button" class="btn" data-x="rally">'+esc(rallyUsed()?T('«Сбор!» уже был сегодня'):T('📣 Сбор! Позвать страну в Discord'))+'</button>':'')+
@@ -5663,7 +5673,7 @@
       [T('Звания'),[T('Звания за игру — Ефрейтор, Сержант, Лейтенант, Полковник и Генерал — даются за опыт за последние 30 дней: 300, 1 000, 2 200, 3 800 и 5 500. Они дают запас энергии, быстрый заряд, бомбы, метки союзникам и кнопку «Сбор!». Подробно — в «Бустах».'),T('Донатные звания — Сторонник, Знаменосец, Покровитель, Меценат и Основатель — действуют 30 дней. Бонусы к энергии и бомбам не складываются со званием за игру: действует больший. Оформление (цвет вспышки, девиз, салют, титры) складывается.'),T('Генералы сезона попадают в титры таймлапса отдельной строкой.')]],
       [T('Штурм и помощь отстающим'),[T('Каждый день с 20:00 до 20:30 по Москве (17:00–17:30 UTC) идёт штурм: опыт за закраски удваивается сверх дневного лимита, а все клетки вдвое слабее — карта двигается быстрее всего. За час до начала появляется отсчёт.'),T('Страна, у которой осталась половина родной земли или меньше, держится крепче: её родные клетки ×1,5, а если осталась четверть — ×2. Вместе с бонусом маленьких стран — не больше ×3.')]],
       [T('Столицы и защита'),[T('Возьми город и строго больше половины домашних клеток его зоны 7×7 одной командой. Пока столица под твоим контролем, её боты остановлены. Каждая из первых трёх столиц ускоряет зарядку на 10% от базовой скорости.'),T('Если захватчик потеряет контроль, защитники возобновят работу. Выход к океану даёт защитникам 10%. Каспий не считается.'),LIVE?T('В общей игре боты только отбивают свою землю. Они активнее вечером по местному времени.'):T('В локальной игре боты могут расширяться. После долгого отсутствия моделируется до 20 минут пропущенных ходов.')]],
-      [T('Падение и возвращение'),[T('Если дома не осталось земли, на стартовой территории можно высадиться без соседства. При 1–20 клетках за рубежом на спасение есть 32 секунды. Верни одну домашнюю клетку или набери 21.'),T('При потере всей земли команда выбывает на 12 часов. Затем у неё есть 2 часа на возвращение. Нужно удержать 20 клеток или исходный размер, если он меньше. При 20 и менее сохрани хотя бы одну дома.'),T('Повторная потеря всех клеток в этом окне не сбрасывает таймер. При неудаче пауза повторится. В паузу можно сменить команду и затем вернуться кнопкой под названием страны.')]],
+      [T('Падение и возвращение'),[T('Если дома не осталось земли, на стартовой территории можно высадиться без соседства. Страна капитулирует, когда у неё остаётся меньше 7% от стартового размера: например, меньше 40 клеток из 569 у Ирака. На спасение есть 32 секунды: отбей землю, чтобы снова стало не меньше. Если своей земли дома нет совсем, а за рубежом 1–20 клеток, отсчёт тоже идёт: верни домашнюю клетку или набери 21.'),T('После потери всей земли или капитуляции команда выбывает на 12 часов. Затем у неё есть 2 часа на возвращение. Нужно удержать 20 клеток или исходный размер, если он меньше. При 20 и менее сохрани хотя бы одну дома. После возвращения правило 7% не действует, пока страна снова не вырастет выше этого порога.'),T('Повторная потеря всех клеток в этом окне не сбрасывает таймер. При неудаче пауза повторится. В паузу можно сменить команду и затем вернуться кнопкой под названием страны.')]],
       [T('Итоги и ресурсы'),[T('Побеждает страна с наибольшей территорией. «Экспансия» учитывает чужую землю, «Прорыв» — относительный прирост от базы не меньше 200 клеток.'),T('Базовый заряд восстанавливается за ')+(LIVE?15:8)+T(' с. Лимиты — 30 зарядов, двойная скорость и 10 бомб. Новый день начинается в 00:00 UTC.'),LIVE?T('В личном зачёте каждый переход земли даёт очко, повторно за ту же клетку — через 5 минут. Бонус за команду требует очков. Метки «Атака» и «Защита» ставят только Генералы, метка видна союзникам час.'):T('Локальная тренировка включает бесконечные ресурсы до отключения. Её результаты не попадают в общий рейтинг.')]],
       [T('Обоз: жетоны, ящики, задания'),[T('Жетоны дают за вход раз в день (+10), задания дня (+20…40), каждые 5 взятых клеток (+1, до 60 в день), последний удар по столице (+50), ордена и места в тройке сезона.'),T('Ящики: обычный — каждый день за вход, редкий — за все три задания дня, генеральский — за каждые 7 дней подряд и место в тройке игроков сезона. В ящиках жетоны и предметы.'),T('Предметы: бомба, сухпаёк (+10 энергии до полного запаса), марш-бросок (час заряды в 1,5 раза быстрее, вместе с бонусами не больше ×2) и щит (клетки 3×3 своей страны 10 минут крепче на 1 удар). Каждый можно применить не больше 2–3 раз в день.'),T('В лавке предметы продаются за жетоны — не больше 3 штук каждого в день. Ордена дают за достижения в три степени: бронза, серебро, золото.'),T('Каждый день при входе приходит «Донесение»: итоги вчерашнего дня, звание, серия и новые задания. «Послужной список» в обозе показывает, сколько ты брал клеток по дням.')]],
       [T('Клавиши и повтор'),[T('J — к фронту, I — осмотр, H — домой, B — бомба, M — метка, F — фокус. Стрелки перемещают выбор. Enter подтверждает ход, Esc отменяет.'),T('В повторе стрелки влево и вправо идут по одной закраске, пробел включает паузу. Для выхода из режима без кнопок нажми на карту.'),T('Координаты клетки X:Y видны в строке у края экрана: на компьютере — клетка под курсором, на телефоне — в перекрестье по центру. Кнопка рядом копирует их для союзников, лупа переносит карту к присланным координатам.')]]
