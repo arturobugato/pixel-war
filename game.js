@@ -1455,9 +1455,14 @@
     if (e.n >= m) e.t = now;
   }
   // бонус новичка: штамп при вступлении, когда +100 потрачены и когда ускорение закончилось
-  let welWas = null;
+  let welWas = null, welSeen = '';
   function welNote(n, fast) {
     const now = n ? 'n' : fast ? 'f' : '', was = welWas; welWas = now;
+    // о бонусе говорим один раз за сезон, когда экран свободен
+    if (n === WEL_N && me && !liveLoading && !lapse && !crBusy() && $('#start').hidden) {
+      const key = 'pixwar-wel:' + uid + ':' + season.n; let seen = welSeen === key; try { seen = seen || localStorage.getItem(key) === '1'; localStorage.setItem(key, '1'); } catch (e) { /* */ }
+      if (!seen) setTimeout(() => stamp(T('+100 энергии'), T('приветственный бонус: тратится первым')), 700); welSeen = key;
+    }
     if (was === null || was === now || !me || liveLoading || lapse) return;
     if (now === 'f') { stamp(T('Энергия +300%'), T('4 часа копится вчетверо быстрее')); jingle('city-won'); }
     else if (was === 'f') toast(T('Ускорение новичка закончилось: энергия копится как обычно'), false, 5000);
@@ -2048,7 +2053,7 @@
     if (panel === 'boost' && st) { st.seen = boostLevel(); $('#bd-boost').hidden = true; }
   }
   const boostLevel = () => [2, 3, 5, 7].filter(n => st.streak.days >= n).length + st.invites;
-  function openPanel(p) { if(lapse)return;clearTarget();$('#toast').hidden=true; panel = panel === p ? null : p; renderPanel(); if (panel) $('#sbody').scrollTop = 0; }
+  function openPanel(p) { if(lapse)return;atkSel=null;clearTarget();$('#toast').hidden=true; panel = panel === p ? null : p; renderPanel(); if (panel) $('#sbody').scrollTop = 0; }
   // ---------- таймлапс ----------
   function openLapse() {
     clearTarget();$('#tactics').hidden=true;
@@ -4749,12 +4754,14 @@
   function dueTime(){
     let next=pctRule?Infinity:pctRuleAt();
     if(!ringRule)next=Math.min(next,ringRuleAt());
+    if(!welAll)next=Math.min(next,welAllAt());
     for(const t of capitSince.values())next=Math.min(next,t+CAPIT_WAIT);
     for(let c=1;c<=N;c++)if(backBy[c])next=Math.min(next,backBy[c]);
     for(const z of cuts.values())next=Math.min(next,z.dl);
     return next;
   }
   function settle(t){
+    if(!welAll&&t>=welAllAt()){welAll=true;for(const p of players.values())if(!p.wel)p.wel={n:WEL_N,until:0}}
     if(!ringRule&&t>=ringRuleAt()){ringRule=true;ringSweep()}
     if(!pctRule&&t>=pctRuleAt()){pctRule=true;for(let c=1;c<=N;c++)changed.add(c)}
     reconcile(t);
@@ -4908,6 +4915,10 @@
   const WEL_N=100, WEL_MS=4*36e5, WEL_X=4, WEL_T0=(/^localhost$/.test(location.hostname)&&window.__welT0)||Date.UTC(2026,11,23,16,35);
   const welNew=(s,t)=>!s&&LIVE&&season&&(season.shopRules===1||t>=WEL_T0);
   const welLeft=p=>p&&p.wel?p.wel.n:0;
+  // Подарок владельца: в первом сезоне в WEL_ALL тот же бонус получают все, кто уже вступил и его не имеет
+  const WEL_ALL=(/^localhost$/.test(location.hostname)&&window.__welAll)||Date.UTC(2026,11,23,16,45);
+  let welAll=false;
+  const welAllAt=()=>LIVE&&season&&season.shopRules!==1?Math.max(0,WEL_ALL-season.start):Infinity;
   const welFast=(p,t)=>!!(p&&p.wel&&p.wel.until>t);
   const interval=(p,t=Date.now())=>LIVE_REGEN/(welFast(p,t)?WEL_X:1)/Math.min(2,(p.streak.days>=3?1.5:1)*rankR(p,t)*(1+Math.min(3,p.caps)*0.1)*((p.march||0)>t?1.5:1));
   function charge(p,t){
@@ -4968,6 +4979,7 @@
   }
   // Номер такта и страна полностью определяют выбор бота. Боты не требуют открытой вкладки владельца.
   // Безлимит игрокам и тестовая атака ботов — события владельца в журнале, у всех считаются одинаково.
+  const ATK_MAX=60;
   const grantMap=new Map();let atkOrder=null,atkCredit=new Float64Array(1);
   // ---------- всемирная война: владелец включает, боты всех стран нападают на соседей ----------
   // Каждый такт берём случайные клетки суши (случай зависит только от номера такта) и, если рядом чужая страна, она бьёт.
@@ -4999,9 +5011,14 @@
     }
   }
   function attackStep(t){
-    const o=atkOrder;if(!o||!cellsOf[o.c]||!cellsOf[o.c].length)return;
-    const to=o.c,cand=[];
-    for(const j of cellsOf[to])for(const n of nbs(j)){const v=own[n];if(land(v)&&v!==to&&(!o.f||v===o.f)){cand.push(j*256+v);break}}
+    const o=atkOrder;if(!o)return;
+    // несколько целей: на каждую нападают в полную силу, а друг на друга цели не нападают
+    if(o.cs){const set=new Set(o.cs);for(const to of o.cs)attackOne(t,to,o.f,set)}else attackOne(t,o.c,o.f,null);
+  }
+  function attackOne(t,to,from,targets){
+    if(!cellsOf[to]||!cellsOf[to].length)return;
+    const cand=[];
+    for(const j of cellsOf[to])for(const n of nbs(j)){const v=own[n];if(land(v)&&v!==to&&(!from||v===from)&&!(targets&&targets.has(v))){cand.push(j*256+v);break}}
     if(!cand.length)return;
     cand.sort((a,b)=>a-b);
     const att=[...new Set(cand.map(x=>x&255))].sort((a,b)=>a-b);
@@ -5072,7 +5089,9 @@
         return n?{rev:n,k}:T('Возвращать нечего');
       }
       if(e.op==='war'){warOrder=e.on?{lv:Math.max(0,Math.min(2,e.lv|0)),p:e.p===true,until:e.t+Math.max(1,Math.min((e.lv|0)>=2?180:1440,e.m|0))*60000}:null;return true}
-      atkOrder=e.on?{c,f:Number.isInteger(e.f)&&e.f>0&&e.f<=N&&e.f!==c?e.f:0}:null;atkCredit.fill(0);return true;
+      const cs=e.on&&Array.isArray(e.cs)?[...new Set(e.cs)].filter(x=>Number.isInteger(x)&&x>0&&x<=N&&C[x]&&x!==e.f).sort((a,b)=>a-b).slice(0,ATK_MAX):null;
+      if(cs&&!cs.length)return T('Выбери хотя бы одну страну');
+      atkOrder=e.on?{c:cs?cs[0]:c,f:Number.isInteger(e.f)&&e.f>0&&e.f<=N&&e.f!==c?e.f:0,...(cs?{cs}:{})}:null;atkCredit.fill(0);return true;
     }
     if(e.op==='join'){
       if(p||!C[c]||outOf(c)?.out)return T('Страну уже выбрали или она выбыла');
@@ -5151,7 +5170,7 @@
   }
   function rewind(){
     quietRun=true;playingBack=true;ckpts=[];shields.clear();grantMap.clear();atkOrder=null;warOrder=null;atkCredit=new Float64Array(N+1);capHr=[];botT=new Float64Array(N+1);
-    own=orig.slice();resetCore();indexCells();changed.clear();capitSince.clear();capitDone.clear();capTaker.clear();cuts.clear();cutChk.clear();pctRule=false;ringRule=false;spared.clear();
+    own=orig.slice();resetCore();indexCells();changed.clear();capitSince.clear();capitDone.clear();capTaker.clear();cuts.clear();cutChk.clear();pctRule=false;ringRule=false;welAll=false;spared.clear();
     activeDefense.clear();controlDirty.clear();lost=Array.from({length:N+1},()=>new Set());
     capFall.fill(0);cursor=recN=0;nextDef=stepMs;modelEdge=-1;defCredit=new Float64Array(N+1);
     players.clear();results.clear();statU.clear();xps.clear();paintsBy=[];wfeed=[];brk.clear();brkLast.clear();dmgSet.clear();
@@ -5166,7 +5185,7 @@
       Object.assign(st,{stats:{...p.stats},energy:{...p.energy},streak:{...p.streak},xpDays:{...p.xpDays},xpG:p.xpG,xpDay:p.xpDay,home:p.home,invites:p.invites,bombs:p.bombs});
       if(old!==ci){
         st.openSeen=0;clearTarget();$('#away').hidden=true;markArmed='';setMe(ci,true);
-        if(!old&&!liveLoading){if(onbDone())eventNote(T('Выбери точку на границе. Сначала проверь прочность.'),capOf[ci].core,true);else onbStart();if(welLeft(p)===WEL_N)setTimeout(()=>stamp(T('+100 энергии'),T('приветственный бонус новичка')),700)}
+        if(!old&&!liveLoading){if(onbDone())eventNote(T('Выбери точку на границе. Сначала проверь прочность.'),capOf[ci].core,true);else onbStart()}
       }
     }else if(me){me=0;hideHUD()}
   }
@@ -5213,7 +5232,7 @@
     const si=Int32Array.from(sp),sv=new Float64Array(sp.length);for(let q=0;q<sp.length;q++)sv[q]=since[sp[q]];
     return {t,cursor,recN,nextDef,modelEdge,own:own.slice(),core:core.slice(),si,sv,
       dm:[...dmgSet].map(i=>[i,dmg[i],dmgT[i],dmgBy[i]]),lost:lost.map(x=>[...x]),capFall:capFall.slice(),defCredit:defCredit.slice(),
-      fallAt:fallAt.slice(),backBy:backBy.slice(),pctRule,ringRule,spared:[...spared],changed:[...changed],capitSince:[...capitSince],capitDone:[...capitDone],
+      fallAt:fallAt.slice(),backBy:backBy.slice(),pctRule,ringRule,welAll,spared:[...spared],changed:[...changed],capitSince:[...capitSince],capitDone:[...capitDone],
       capTaker:[...capTaker].map(([a,b])=>[a,{...b}]),activeDefense:[...activeDefense],controlDirty:[...controlDirty],
       players:structuredClone(players),paintsBy:paintsBy.slice(),caps:caps.map(z=>[z.by,z.hit,z.hold,z.atkT]),
       grants:[...grantMap],atk:atkOrder&&{...atkOrder},war:warOrder&&{...warOrder},atkCredit:atkCredit.slice(),shields:[...shields].map(([a,b])=>[a,b.slice()]),
@@ -5226,7 +5245,7 @@
     core.set(k.core);since.fill(0);for(let q=0;q<k.si.length;q++)since[k.si[q]]=k.sv[q];
     for(const i of dmgSet)dmg[i]=0;dmgSet.clear();for(const [i,a,b,c] of k.dm){dmg[i]=a;dmgT[i]=b;dmgBy[i]=c;dmgSet.add(i)}
     lost=k.lost.map(a=>new Set(a));capFall.set(k.capFall);defCredit=k.defCredit.slice();fallAt=k.fallAt.slice();backBy=k.backBy.slice();
-    changed=new Set(k.changed);pctRule=k.pctRule;ringRule=k.ringRule;spared=new Set(k.spared);
+    changed=new Set(k.changed);pctRule=k.pctRule;ringRule=k.ringRule;welAll=k.welAll;spared=new Set(k.spared);
     capitSince.clear();for(const [a,b] of k.capitSince)capitSince.set(a,b);
     capitDone.clear();for(const [a,b] of k.capitDone)capitDone.set(a,b);
     capTaker.clear();for(const [a,b] of k.capTaker)capTaker.set(a,{...b});
@@ -5279,7 +5298,7 @@
       case 'switch':return [e.t,3,e.c];
       case 'day':return [e.t,4];
       case 'grant':return [e.t,5,e.g,e.on?1:0];
-      case 'atk':return [e.t,6,e.c,e.f||0,e.on?1:0];
+      case 'atk':if(e.on&&e.cs)return [e.t,10,e.cs,e.f||0];return [e.t,6,e.c,e.f||0,e.on?1:0];
       case 'rev':return [e.t,9,e.c,e.m|0];
       case 'war':return [e.t,8,e.on?1:0,e.lv|0,e.p?1:0,e.m|0];
       case 'item':return [e.t,7,e.c,ITEM_KEYS.indexOf(e.k),e.i|0];
@@ -5298,6 +5317,7 @@
       case 4:return {op:'day',t,u,pid};
       case 5:return {op:'grant',t,g:String(a[2]||''),on:a[3]===1,u,pid};
       case 6:return {op:'atk',t,c:a[2],f:a[3]|0,on:a[4]===1,u,pid};
+      case 10:return Array.isArray(a[2])&&a[2].length?{op:'atk',t,c:a[2][0]|0,cs:a[2].slice(0,200),f:a[3]|0,on:true,u,pid}:null;
       case 9:return {op:'rev',t,c:a[2]|0,m:a[3]|0,u,pid};
       case 8:return {op:'war',t,on:a[2]===1,lv:a[3]|0,p:a[4]===1,m:a[5]|0,u,pid};
       case 7:return {op:'item',t,c:a[2],k:ITEM_KEYS[a[3]]||'',i:a[4]|0,u,pid};
@@ -5935,6 +5955,27 @@
       (src.size?'<p class="mute" style="font-size:12.5px;margin:6px 0 0">'+esc(T('Откуда пришли (?from=…): '))+[...src].sort((a,b)=>b[1]-a[1]).map(([k,n])=>esc(k)+' '+n).join(' · ')+'</p>':'')+
       '<p class="mute" style="font-size:12.5px;margin:6px 0 0">'+esc(T('Посещения, страны и устройства — в Cloudflare Web Analytics.'))+'</p>';
   }
+  // «Атака ботов»: целей может быть несколько. Пока атака идёт, цели можно добавлять и убирать — изменения вступают в силу по кнопке
+  let atkSel=null,atkFrom=0;
+  const atkNow=()=>atkOrder?atkOrder.cs||[atkOrder.c]:[];
+  const atkSame=()=>{const a=atkNow();return !!atkOrder&&atkFrom===(atkOrder.f||0)&&a.length===atkSel.size&&a.every(c=>atkSel.has(c))};
+  function atkBox(){
+    if(!atkSel){atkSel=new Set(atkNow());atkFrom=atkOrder?atkOrder.f||0:0}
+    const o=atkOrder,list=C.slice(1).filter(Boolean).sort((a,b)=>a.n.localeCompare(b.n,LANG)),op=(v,n,on)=>'<option value="'+v+'"'+(on?' selected':'')+'>'+esc(n)+'</option>',same=atkSame();
+    const chips=[...atkSel].sort((a,b)=>C[a].n.localeCompare(C[b].n,LANG)).map(c=>'<button type="button" class="tgt" data-act="atkdel" data-c="'+c+'" aria-label="'+esc(T('Убрать из целей: ')+C[c].n)+'">'+(hasFlag(c)?flagImg(c,11):'')+esc(C[c].n)+(cellsOf[c].length?'':' · '+T('выбыла'))+'<i aria-hidden="true">×</i></button>').join('');
+    return '<div class="box" id="atkbox"><h3>'+T('Атака ботов')+'</h3><p class="mute" style="margin:0 0 6px;font-size:13px">'+T('Боты выбранной страны (или всех соседей) нападают на цели, а цели отбиваются. Целей может быть несколько: друг на друга они не нападают. Атака идёт без открытой вкладки, пока не выключишь.')+'</p>'+
+      (o?'<p style="margin:0 0 8px"><b>'+T('Сейчас:')+'</b> '+esc(o.f?C[o.f].n:T('все соседи'))+' → '+atkNow().map(c=>esc(C[c].n)).join(', ')+'</p>':'')+
+      '<label class="mute" style="font-size:13px" for="atkfrom">'+T('Кто нападает')+'</label><select id="atkfrom" style="width:100%;margin:2px 0 8px">'+op(0,T('Все соседи'),!atkFrom)+list.map(c=>op(c.i,c.n,c.i===atkFrom)).join('')+'</select>'+
+      '<label class="mute" style="font-size:13px" for="atkto">'+T('На кого')+(atkSel.size?' · '+atkSel.size:'')+'</label>'+(chips?'<div class="tgts">'+chips+'</div>':'')+
+      '<select id="atkto" style="width:100%;margin:2px 0 8px">'+op('',atkSel.size?T('Добавить ещё страну…'):T('Выбери страну…'),true)+list.filter(c=>!atkSel.has(c.i)&&c.i!==atkFrom).map(c=>op(c.i,c.n+(cellsOf[c.i].length?'':' · '+T('выбыла')))).join('')+'</select>'+
+      (o&&!same&&atkSel.size?'<button type="button" class="btn gold" data-act="atk" data-on="1">'+T('Применить новые цели')+'</button>':'')+
+      (o?'<button type="button" class="btn" data-act="atk" data-on="0">'+T('Выключить атаку ботов')+'</button>':'<button type="button" class="btn gold" data-act="atk" data-on="1"'+(atkSel.size?'':' disabled')+'>'+T('Включить атаку ботов')+'</button>')+'</div>';
+  }
+  const atkDraw=()=>{const b=$('#atkbox');if(b)b.outerHTML=atkBox()};
+  document.addEventListener('change',e=>{
+    if(e.target.id==='atkfrom'){atkFrom=+e.target.value||0;atkSel.delete(atkFrom);atkDraw()}
+    else if(e.target.id==='atkto'){const v=+e.target.value;if(!v)return;if(atkSel.size>=ATK_MAX)toast(T('Больше целей добавить нельзя'),true);else atkSel.add(v);atkDraw();$('#atkto')?.focus({preventScroll:true})}
+  });
   // «Вернуть страну»: только в админке владельца
   let revC=0,revM=100;
   function revBox(){
@@ -5971,13 +6012,7 @@
       refreshNames();
       h+=T('<div class="box"><h3>Безлимит</h3><p class="mute" style="margin:0 0 6px;font-size:13px">Удары и бомбы не тратятся. Это запись в журнале сезона: работает на всех устройствах игрока, пока не снимешь.</p>')+
         rows.map(([pid,nm])=>{const on=grantMap.get(pid)===true;return '<div class="rw" style="align-items:center;gap:8px"><span'+(pid===myPid?'':' data-apid="'+esc(pid)+'"')+'>'+esc(nm)+'</span><button type="button" class="btn'+(on?' gold':'')+'" data-act="grant" data-g="'+esc(pid)+'" data-on="'+(on?0:1)+'" style="width:auto;margin:0;padding:6px 10px">'+(on?T('Снять'):T('Выдать'))+'</button></div>'}).join('')+'</div>';
-      const list=C.slice(1).filter(Boolean).sort((a,b)=>a.n.localeCompare(b.n,LANG)),o=atkOrder;
-      const opt=(v,sel)=>list.map(c=>'<option value="'+c.i+'"'+(c.i===sel?' selected':'')+'>'+esc(c.n)+'</option>').join('');
-      h+=T('<div class="box"><h3>Атака ботов</h3><p class="mute" style="margin:0 0 6px;font-size:13px">Для теста, как будто в игре много игроков: боты выбранной страны (или всех соседей) нападают на цель, а цель отбивается. Это запись в журнале — работает без открытой вкладки, пока не выключишь.</p>')+
-        (o?T('<p style="margin:0 0 8px"><b>Сейчас:</b> ')+esc(o.f?C[o.f].n:T('все соседи'))+' → '+esc(C[o.c].n)+'</p>':'')+
-        T('<label class="mute" style="font-size:13px" for="atkfrom">Кто нападает</label><select id="atkfrom" style="width:100%;margin:2px 0 8px"><option value="0">Все соседи</option>')+opt(0,o?o.f:0)+'</select>'+
-        T('<label class="mute" style="font-size:13px" for="atkto">На кого</label><select id="atkto" style="width:100%;margin:2px 0 8px">')+opt(0,o?o.c:me)+'</select>'+
-        '<button type="button" class="btn'+(o?' gold':'')+'" data-act="atk">'+(o?T('Выключить атаку ботов'):T('Включить атаку ботов'))+'</button></div>';
+      h+=atkBox();
       h+=revBox();
       const w=warOn()?warOrder:null,left=w?Math.ceil((w.until-timeNow())/60000):0;
       h+='<div class="box"><h3>'+T('Война ботов')+'</h3><p class="mute" style="margin:0 0 6px;font-size:13px">'+T('Боты всех стран нападают на соседей. Идёт у всех игроков, даже если твоя вкладка закрыта. Закончится сама. После войны боты понемногу отбивают свою землю обратно.')+'</p>'+
@@ -6053,10 +6088,12 @@
         submit('war',on?q:{on:false,lv:0,m:0,p:false}).then(()=>{if(!on)toast(T('Война остановлена'));warUI();renderPanel()});
       }break;
       case 'atk':if(LIVE&&amOwner){
-        const on=!atkOrder,to=+($('#atkto')?.value||0),f=+($('#atkfrom')?.value||0);
-        if(on&&!(to>=1&&to<=N))break;
-        submit('atk',{c:on?to:atkOrder.c,f:on&&f!==to?f:0,on}).then(()=>{toast(on?(f&&f!==to?C[f].n:T('Соседи'))+T(' нападают на ')+C[to].n:T('Атака ботов выключена'));renderPanel()});
+        const on=b.dataset.on==='1',cs=[...(atkSel||[])].sort((x,y)=>x-y),f=atkFrom;
+        if(on&&!cs.length)break;
+        // одна цель — прежняя короткая запись: её понимают и вкладки со старой версией
+        submit('atk',on?(cs.length>1?{c:cs[0],cs,f,on}:{c:cs[0],f,on}):{c:atkOrder?atkOrder.c:1,f:0,on}).then(()=>{toast(on?(f?C[f].n:T('Соседи'))+T(' нападают на ')+(cs.length>3?cs.length+' '+plural(cs.length,T('страну'),T('страны'),T('стран')):cs.map(x=>C[x].n).join(', ')):T('Атака ботов выключена'),false,4000);atkSel=null;renderPanel()});
       }break;
+      case 'atkdel':if(atkSel){atkSel.delete(+b.dataset.c);atkDraw()}break;
       case 'lprev':stepLapse(-1);break;
       case 'lnext':stepLapse(1);break;
       case 'plus':$('#zin').click();break;
