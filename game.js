@@ -1454,6 +1454,14 @@
     while (e.n < m && now - e.t >= r) { e.n++; e.t += r; }
     if (e.n >= m) e.t = now;
   }
+  // бонус новичка: штамп при вступлении, когда +100 потрачены и когда ускорение закончилось
+  let welWas = null;
+  function welNote(n, fast) {
+    const now = n ? 'n' : fast ? 'f' : '', was = welWas; welWas = now;
+    if (was === null || was === now || !me || liveLoading || lapse) return;
+    if (now === 'f') { stamp(T('Энергия +300%'), T('4 часа копится вчетверо быстрее')); jingle('city-won'); }
+    else if (was === 'f') toast(T('Ускорение новичка закончилось: энергия копится как обычно'), false, 5000);
+  }
   function renderEnergy() {
     if (!st) return;
     tickEnergy();
@@ -1462,13 +1470,17 @@
     if (segs.children.length !== m) segs.innerHTML = '<i></i>'.repeat(m);
     [...segs.children].forEach((el, n) => { el.className = n < e.n ? 'on' : n === e.n && part > 0 ? 'part' : ''; if (n === e.n) el.style.setProperty('--p', Math.round(part * 100) + '%'); });
     const spare=storeRemaining().energy;
+    const wp = LIVE ? players.get(myPid) : null, wn = unl() ? 0 : welLeft(wp), wf = !unl() && !wn && welFast(wp, Date.now()), box = $('#energy');
     $('#ecount').textContent = unl() ? '∞' : e.n + '/' + m + (spare?' +'+spare:'');
+    const wt = $('#ewel'); wt.hidden = !wn && !wf; box.classList.toggle('wel', !!wn); box.classList.toggle('fast', wf);
+    if (wn || wf) { const x = wn ? '+' + wn : '×' + WEL_X; if (wt.textContent !== x) wt.textContent = x; wt.title = wn ? T('Приветственный бонус: тратится первым') : T('Энергия копится на 300% быстрее'); box.style.setProperty('--wel', (wn ? wn / WEL_N : (wp.wel.until - Date.now()) / WEL_MS) * 100 + '%'); }
+    welNote(wn, wf);
     const sec = Math.ceil((r - (Date.now() - e.t)) / 1000);
-    $('#etimer').textContent = (unl() ? T('безлимит') : e.n >= m ? T('полный запас') : T('+1 через ') + Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0')) + (marchLeft() > 0 ? T(' · марш') : '');
+    $('#etimer').textContent = (unl() ? T('безлимит') : wn ? T('бонус новичка') : e.n >= m ? (wf ? T('ускорение ещё ') + fmtLeft(wp.wel.until - Date.now()) : T('полный запас')) : T('+1 через ') + Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0')) + (marchLeft() > 0 ? T(' · марш') : '');
     const fill = unl() ? 1 : Math.min(1, (e.n + part) / m);
     $('#ebarf').style.width = (fill * 100).toFixed(1) + '%';
     $('#ringf').style.strokeDashoffset = (113.1 * (1 - fill)).toFixed(1);
-    $('#ringn').textContent = unl() ? '∞' : e.n;
+    $('#ringn').textContent = unl() ? '∞' : wn ? '+' + wn : e.n;
     const bn = unl() ? '∞' : String(availableBombs()); if (!(bn === '0' && $('#bomb').classList.contains('ref'))) $('#bombn').textContent = bn; $('#bomb').disabled = !unl() && !availableBombs() && !bombArmed;
     renderRefill();
   }
@@ -1520,7 +1532,7 @@
   }
   $('#refE').onclick=()=>refill('energy');
   function renderRefill(){
-    const can=refCan(),eDry=can&&st.energy.n===0&&!storeRemaining().energy,bDry=can&&!bombArmed&&!availableBombs();
+    const can=refCan(),eDry=can&&st.energy.n===0&&!welLeft(LIVE&&players.get(myPid))&&!storeRemaining().energy,bDry=can&&!bombArmed&&!availableBombs();
     const e=$('#refE'),b=$('#bomb'),ef=eDry&&refFrom('energy'),bf=bDry&&refFrom('bombs');
     const et=!eDry?'':ef==='item'?T('Восполнить +10'):ef==='store'?T('Восполнить +')+Math.min(10,store.have('energy')):T('Купить энергию');
     if(e.textContent!==et)e.textContent=et;e.hidden=!eDry;$('#energy').classList.toggle('dry',eDry);
@@ -1565,13 +1577,15 @@
     if (p >= CROWD_MIN) a.push(T('Игроков за сезон: ') + '<b>' + fmt(p) + '</b>');
     return (short ? a.slice(0, 1) : a).join('<br>');
   }
+  // бонус обещаем только тому, кто его получит: ещё не играл в этом и прошлых сезонах
+  const welPromo = () => LIVE && season && seasonActive() && !liveLoading && !me && !players.has(myPid) && welNew(Object.prototype.hasOwnProperty.call(seasonSeed, myPid) ? 1 : null, Date.now());
   let dayTxt = '';
   function renderSeason() {
     if (LIVE) { signTick(); renderSignBar(); }
     dayTxt = '';
     if (LIVE) {
       const mine = me && C[me] ? playersNow(me) : 0, chip = crowdTxt() + (mine > 1 ? T(' · за ') + esc(accName(C[me].n)) + ' <b>' + mine + '</b>' : '');
-      const tot = totalsTxt(), sl = $('#stlive'); if (sl) { sl.innerHTML = season ? crowdTxt() + (tot ? '<br>' + tot : '') : ''; sl.hidden = !season; }
+      const tot = totalsTxt(), sl = $('#stlive'); if (sl) { sl.innerHTML = season ? crowdTxt() + (tot ? '<br>' + tot : '') + (welPromo() ? '<span class="welp">' + T('Новичкам: <b>+100 энергии</b>, потом 4 часа она копится на 300% быстрее') + '</span>' : '') : ''; sl.hidden = !season; }
       if (!season) { $('#stxt').innerHTML = chip + T(' · сезон не начат'); $('#sbar').style.width = '0'; return; }
       const el = Date.now() - season.start, left = Math.max(0, closedAt - el), day = Math.min(7, Math.floor(el / 864e5) + 1);
       dayTxt = left > 0 ? T('день ') + day + T(' из 7') : T('сезон окончен');
@@ -1986,7 +2000,9 @@
   }
   function boostCore() {
     const d = st.streak.days, rows = [[2, T('+5 к запасу энергии')], [3, T('энергия восстанавливается в 1,5 раза быстрее')], [5, T('+1 бомба каждый день')], [7, T('ещё +5 к запасу энергии')]];
-    let h = T('<div class="box"><h3>Серия дней: ') + d + T('</h3><p class="mute" style="margin:0 0 4px">Смена дня в 00:00 UTC. Заходи каждый день — награды копятся. Пропустил день — серия начнётся заново.</p>') +
+    const wp = LIVE ? players.get(myPid) : null, wn = welLeft(wp), wf = welFast(wp, Date.now());
+    let h = !wn && !wf ? '' : '<div class="box welb"><h3>' + T('Бонус новичка') + '</h3><p style="margin:0">' + (wn ? T('Осталось ') + '<b>' + wn + '</b>' + T(' из 100 бонусных зарядов. Они тратятся первыми, базовый запас остаётся полным. Когда закончатся, энергия 4 часа будет копиться на 300% быстрее.') : T('Энергия копится на 300% быстрее ещё ') + '<b>' + fmtLeft(wp.wel.until - Date.now()) + '</b>.') + '</p></div>';
+    h += T('<div class="box"><h3>Серия дней: ') + d + T('</h3><p class="mute" style="margin:0 0 4px">Смена дня в 00:00 UTC. Заходи каждый день — награды копятся. Пропустил день — серия начнётся заново.</p>') +
       rows.map(([n, t]) => '<div class="rw"><span>' + n + ' ' + plural(n, T('день'), T('дня'), T('дней')) + T(' подряд: ') + t + '</span>' + (d >= n ? '<span class="ok">' + TICK + '</span>' : T('<span class="lock">ещё ') + (n - d) + '</span>') + '</div>').join('') + '</div>';
     if (LIVE) h += T('<div class="box"><h3>Приглашения: ') + st.invites + T('</h3><p class="mute" style="margin:0 0 6px">Друг при входе выбирает, кто его позвал. После захвата 5 разных клеток другом ты получишь +2 к запасу, бомбу и 100 опыта. До 5 друзей за сезон.</p>') +
       T('<button type="button" class="btn" data-x="copy">Скопировать ссылку на карту</button>') +
@@ -4834,7 +4850,7 @@
     if(!list.length||areaSignature(list)!==signature){inspectCell(j);return toast(T('Обстановка изменилась. Проверь цель ещё раз.'),true)}
     tickEnergy();
     if(area&&!unl()&&bombLimit(LIVE?players.get(myPid):st,Date.now()))return toast(store.limitText,true);
-    if(area?(!availableBombs()&&!unl()):(!st.energy.n&&!storeRemaining().energy&&!unl()))return toast(area?T('Бомбы закончились'):T('Подожди восстановления энергии'),true);
+    if(area?(!availableBombs()&&!unl()):(!st.energy.n&&!welLeft(LIVE&&players.get(myPid))&&!storeRemaining().energy&&!unl()))return toast(area?T('Бомбы закончились'):T('Подожди восстановления энергии'),true);
     if(LIVE){submit(area?'area':'hit',{c:me,i:j,owner:own[j],sig:area?signature:''});clearTarget();return}
     if(area){
       if(!unl()){countBomb(st,Date.now());if(st.bombs)st.bombs--;else st.usedPaidBombs=(st.usedPaidBombs||0)+1}
@@ -4886,8 +4902,20 @@
   const rankE=(p,t)=>Math.max(RANKS[p.rank]?.e||0,DONS[donAt(p.u,t)]?.e||0);
   const rankR=(p,t)=>Math.max(RANKS[p.rank]?.r||1,DONS[donAt(p.u,t)]?.r||1);
   const capacity=(p,t=worldNow())=>Math.min(30,BASE_MAX+(p.streak.days>=2?5:0)+(p.streak.days>=7?5:0)+Math.min(10,p.invites*2)+rankE(p,t));
-  const interval=(p,t=Date.now())=>LIVE_REGEN/Math.min(2,(p.streak.days>=3?1.5:1)*rankR(p,t)*(1+Math.min(3,p.caps)*0.1)*((p.march||0)>t?1.5:1));
+  // Приветственный бонус новичка: +100 энергии сверх базового запаса — тратятся первыми и не восстанавливаются.
+  // Когда они кончились, 4 часа базовый запас копится на 300% быстрее (вчетверо). Новичок — тот, кого нет в итогах прошлых
+  // сезонов. В первом сезоне бонус получают вступившие после WEL_T0: сыгранные раньше ходы считаются по-старому.
+  const WEL_N=100, WEL_MS=4*36e5, WEL_X=4, WEL_T0=(/^localhost$/.test(location.hostname)&&window.__welT0)||Date.UTC(2026,11,23,16,35);
+  const welNew=(s,t)=>!s&&LIVE&&season&&(season.shopRules===1||t>=WEL_T0);
+  const welLeft=p=>p&&p.wel?p.wel.n:0;
+  const welFast=(p,t)=>!!(p&&p.wel&&p.wel.until>t);
+  const interval=(p,t=Date.now())=>LIVE_REGEN/(welFast(p,t)?WEL_X:1)/Math.min(2,(p.streak.days>=3?1.5:1)*rankR(p,t)*(1+Math.min(3,p.caps)*0.1)*((p.march||0)>t?1.5:1));
   function charge(p,t){
+    // ускорение новичка кончилось между двумя расчётами: считаем до этого момента быстро, после — обычно
+    const w=p.wel?p.wel.until:0;if(w>p.energy.t&&w<t)chargeTo(p,w-1);
+    chargeTo(p,t);
+  }
+  function chargeTo(p,t){
     const e=p.energy,dt=Math.max(0,t-e.t),top=capacity(p,t);
     if(e.n>=top){e.n=top;e.f=0;e.t=t;return}
     const q=e.f+dt/interval(p,t);e.n=Math.min(top,e.n+Math.floor(q));e.f=e.n>=top?0:q-Math.floor(q);e.t=t;
@@ -4922,6 +4950,7 @@
       streak:{days:s?.days||0,last:s?.day||''},xpDays:{...s?.xp},rank:0,lastLogin:s?.login||'',xpG:s?.g||0,xpDay:s?.gd||'',
       bombs:1,bombDay:s?.bombDay||'',supBombDay:s?.supDay||'',invites:0,caps:0,scored:new Map(),useful:new Set(),
       activity:{},byCountry:{},vs:{},invited:false};
+    if(welNew(s,t))p.wel={n:WEL_N,until:0};
     p.caps=capFall.reduce((n,v)=>n+(v===c),0);players.set(e.pid,p);login(p,t);credit(p,0,'bonus',t);return p;
   }
   function controlUpdate(){
@@ -5072,7 +5101,8 @@
       }
       p.stats.bombs++;
     }else if(!free){
-      if(p.energy.n>0)p.energy.n--;
+      if(welLeft(p)){if(!--p.wel.n)p.wel.until=t+WEL_MS}
+      else if(p.energy.n>0)p.energy.n--;
       else if(reserve(p,t,store.book(p.u),season).energy>0)p.usedPaidEnergy=(p.usedPaidEnergy||0)+1;
       else return T('Нет энергии');
     }
@@ -5136,7 +5166,7 @@
       Object.assign(st,{stats:{...p.stats},energy:{...p.energy},streak:{...p.streak},xpDays:{...p.xpDays},xpG:p.xpG,xpDay:p.xpDay,home:p.home,invites:p.invites,bombs:p.bombs});
       if(old!==ci){
         st.openSeen=0;clearTarget();$('#away').hidden=true;markArmed='';setMe(ci,true);
-        if(!old&&!liveLoading){if(onbDone())eventNote(T('Выбери точку на границе. Сначала проверь прочность.'),capOf[ci].core,true);else onbStart()}
+        if(!old&&!liveLoading){if(onbDone())eventNote(T('Выбери точку на границе. Сначала проверь прочность.'),capOf[ci].core,true);else onbStart();if(welLeft(p)===WEL_N)setTimeout(()=>stamp(T('+100 энергии'),T('приветственный бонус новичка')),700)}
       }
     }else if(me){me=0;hideHUD()}
   }
@@ -5888,7 +5918,7 @@
       [T('Штурм и помощь отстающим'),[T('Каждый день с 20:00 до 20:30 по Москве (17:00–17:30 UTC) идёт штурм: опыт за закраски удваивается сверх дневного лимита, а все клетки вдвое слабее — карта двигается быстрее всего. За час до начала появляется отсчёт.'),T('Страна, у которой осталась половина родной земли или меньше, держится крепче: её родные клетки ×1,5, а если осталась четверть — ×2. Вместе с бонусом маленьких стран — не больше ×3.')]],
       [T('Столицы и защита'),[T('Возьми город и строго больше половины домашних клеток его зоны 7×7 одной командой. Пока столица под твоим контролем, её боты остановлены. Каждая из первых трёх столиц ускоряет зарядку на 10% от базовой скорости.'),T('Если захватчик потеряет контроль, защитники возобновят работу. Выход к океану даёт защитникам 10%. Каспий не считается.'),LIVE?T('В общей игре боты только отбивают свою землю. Они активнее вечером по местному времени.'):T('В локальной игре боты могут расширяться. После долгого отсутствия моделируется до 20 минут пропущенных ходов.')]],
       [T('Падение и возвращение'),[T('Если дома не осталось земли, на стартовой территории можно высадиться без соседства. Страна капитулирует, когда у неё остаётся меньше 7% от стартового размера: например, меньше 40 клеток из 569 у Ирака. На спасение есть 32 секунды: отбей землю, чтобы снова стало не меньше. Если своей земли дома нет совсем, а за рубежом 1–20 клеток, отсчёт тоже идёт: верни домашнюю клетку или набери 21.'),T('После потери всей земли или капитуляции команда выбывает на 12 часов. Затем у неё есть 2 часа на возвращение. Нужно удержать 20 клеток или исходный размер, если он меньше. При 20 и менее сохрани хотя бы одну дома. После возвращения правило 7% не действует, пока страна снова не вырастет выше этого порога.'),T('Повторная потеря всех клеток в этом окне не сбрасывает таймер. При неудаче пауза повторится. В паузу можно сменить команду и затем вернуться кнопкой под названием страны.')]],
-      [T('Итоги и ресурсы'),[T('Побеждает страна с наибольшей территорией. «Экспансия» учитывает чужую землю, «Прорыв» — относительный прирост от базы не меньше 200 клеток.'),T('Базовый заряд восстанавливается за ')+(LIVE?15:8)+T(' с. Лимиты — 30 зарядов, двойная скорость и 10 бомб. Новый день начинается в 00:00 UTC.'),LIVE?T('В личном зачёте каждый переход земли даёт очко, повторно за ту же клетку — через 5 минут. Бонус за команду требует очков. Метки «Атака» и «Защита» ставят только Генералы, метка видна союзникам час.'):T('Локальная тренировка включает бесконечные ресурсы до отключения. Её результаты не попадают в общий рейтинг.')]],
+      [T('Итоги и ресурсы'),[T('Побеждает страна с наибольшей территорией. «Экспансия» учитывает чужую землю, «Прорыв» — относительный прирост от базы не меньше 200 клеток.'),T('Базовый заряд восстанавливается за ')+(LIVE?15:8)+T(' с. Лимиты — 30 зарядов, двойная скорость и 10 бомб. Новый день начинается в 00:00 UTC.')+(LIVE?T(' Новичок получает +100 энергии: они тратятся первыми. Потом 4 часа базовый запас копится на 300% быстрее.'):''),LIVE?T('В личном зачёте каждый переход земли даёт очко, повторно за ту же клетку — через 5 минут. Бонус за команду требует очков. Метки «Атака» и «Защита» ставят только Генералы, метка видна союзникам час.'):T('Локальная тренировка включает бесконечные ресурсы до отключения. Её результаты не попадают в общий рейтинг.')]],
       [T('Обоз: жетоны, ящики, задания'),[T('Жетоны дают за вход раз в день (+10), задания дня (+20…40), каждые 5 взятых клеток (+1, до 60 в день), последний удар по столице (+50), ордена и места в тройке сезона.'),T('Ящики: обычный — каждый день за вход, редкий — за все три задания дня, генеральский — за каждые 7 дней подряд и место в тройке игроков сезона. В ящиках жетоны и предметы.'),T('Предметы: бомба, сухпаёк (+10 энергии до полного запаса), марш-бросок (час заряды в 1,5 раза быстрее, вместе с бонусами не больше ×2) и щит (клетки 3×3 своей страны 10 минут крепче на 1 удар). Каждый можно применить не больше 2–3 раз в день.'),T('В лавке предметы продаются за жетоны — не больше 3 штук каждого в день. Ордена дают за достижения в три степени: бронза, серебро, золото.'),T('Каждый день при входе приходит «Донесение»: итоги вчерашнего дня, звание, серия и новые задания. «Послужной список» в обозе показывает, сколько ты брал клеток по дням.')]],
       [T('Клавиши и повтор'),[T('J — к фронту, I — осмотр, H — домой, B — бомба, M — метка, F — фокус. Стрелки перемещают выбор. Enter подтверждает ход, Esc отменяет.'),T('В повторе стрелки влево и вправо идут по одной закраске, пробел включает паузу. Для выхода из режима без кнопок нажми на карту.'),T('Координаты клетки X:Y видны в строке у края экрана: на компьютере — клетка под курсором, на телефоне — в перекрестье по центру. Кнопка рядом копирует их для союзников, лупа переносит карту к присланным координатам.')]]
     ];
@@ -6036,6 +6066,8 @@
 
   if (/^(localhost|127\.0\.0\.1)(:|$)/.test(location.host)) window.__v2 = {
     state: () => ({ me: me && C[me] && C[me].id, cells: me ? cellsOf[me].length : 0, season, loading: liveLoading, pending, players: players.size, energy: st && st.energy && st.energy.n, bombs: st && st.bombs, net: netState }),
+    welP: () => { const p = players.get(myPid); return p && { wel: p.wel || null, e: { ...p.energy }, cap: capacity(p), ms: interval(p), pid: myPid }; },
+    hitN: n => { let k = 0; for (let g = 0; g < 40 && k < n; g++) { buildMine(); for (const i of myFront.slice()) { if (k >= n) break; if (canPaint(me, i)) continue; const o = own[i]; submit('hit', { c: me, i, owner: o, sig: '' }); k++; } } return k; },
     front: n => { if (myDirty) buildMine(); const r = cv.fx.getBoundingClientRect(), out = []; for (const i of myFront) { if (!inView(i)) continue; const [x, y] = xyOf(i); out.push([r.left + sx(x + S / 2), r.top + sy(y + S / 2), i]); if (out.length >= n) break; } return out; },
     owner: i => C[own[i]] ? C[own[i]].id : own[i],
     replayMs: () => { const t0 = performance.now(); dirtyHistory = true; applyStream(); return Math.round(performance.now() - t0); },
