@@ -1604,7 +1604,7 @@
     if(!LIVE||!season||liveLoading||lapse)return;
     const on=warOn();
     if(warWas!==null&&on!==warWas&&me){
-      if(on){stamp(warUi().n,warUi().s,true);if(mus&&!mus.paused)musNext()}
+      if(on){stamp(warUi().n,warUi().s,true);jingle('war-'+warOrder.lv)} // музыку не трогаем: сигнал звучит поверх неё
       else toast(warWasUi.e,false,6000);
     }
     warWas=on;if(on)warWasUi=warUi();renderStorm();
@@ -3606,7 +3606,7 @@
   }
   function musSwap() { musVol(0.0001, 1.1); setTimeout(() => { if (!mus || !musOn) return; musNext(); musVol(musLvl(), 1.6); }, 1200); }
   function musPick() {
-    if (typeof stormOn === 'function' && LIVE && season && (stormOn(Date.now()) || warOn())) { const l = MUS_WAR.filter(x => x !== musCur); return l[(Math.random() * l.length) | 0]; }
+    if (typeof stormOn === 'function' && LIVE && season && stormOn(Date.now())) { const l = MUS_WAR.filter(x => x !== musCur); return l[(Math.random() * l.length) | 0]; }
     const fk = folkOf(); if (fk && folkTurn) { folkTurn = false; return 'f-' + fk[folkN++ % fk.length]; } folkTurn = true;
     if (!musBag.length) { musBag = MUS_ALL.slice(); for (let i = MUS_N - 1; i > 0; i--) { const j = (Math.random() * (i + 1)) | 0; [musBag[i], musBag[j]] = [musBag[j], musBag[i]]; } if (musBag[MUS_N - 1] === musCur) musBag.unshift(musBag.pop()); }
     return musBag.pop();
@@ -3625,11 +3625,11 @@
     } else if (mus.paused) musPlay();
   }
   function musSet(on) { musOn = on; try { localStorage.setItem('pixwar-music', on ? '1' : '0'); } catch (e) { /* */ } if (on) { musStart(); musVol(musLvl(), 1); } else if (mus) mus.pause(); }
-  for (const ev of ['pointerup', 'keydown']) window.addEventListener(ev, () => { if (!touched) { touched = true; setTimeout(() => { if (sndOn) for (const k in JING) jingLoad(k); }, 8000); } if (musOn && (!mus || mus.paused)) musStart(); }, true);
+  for (const ev of ['pointerup', 'keydown']) window.addEventListener(ev, () => { if (!touched) { touched = true; setTimeout(() => { if (sndOn) for (const k in JING) if (JING[k] < 3) jingLoad(k); }, 8000); } if (musOn && (!mus || mus.paused)) musStart(); }, true);
   document.addEventListener('visibilitychange', () => { if (!mus) return; if (document.hidden) mus.pause(); else { ac0(); musPlay(); } });
 
   // ---------- судьба городов и стран: слышат только проигравшая и победившая стороны ----------
-  const JING = { 'city-won': 1, 'city-lost': 1, 'country-won': 2, 'country-lost': 2 }, jingBuf = {};
+  const JING = { 'city-won': 1, 'city-lost': 1, 'country-won': 2, 'country-lost': 2, 'war-0': 3, 'war-1': 3, 'war-2': 3 }, jingBuf = {};
   let jing = null;
   function jingLoad(k) {
     return jingBuf[k] = jingBuf[k] || fetch('audio/' + k + '.mp3').then(r => { if (!r.ok) throw Error(r.status); return r.arrayBuffer(); }).then(b => new Promise((ok, no) => ac0().decodeAudioData(b, ok, no))).catch(e => { delete jingBuf[k]; throw e; });
@@ -3643,7 +3643,7 @@
     jingLoad(k).then(buf => {
       const a = ac(); if (jing !== me0) return; if (!a || document.hidden) { jing = null; return; }
       const s = me0.s = a.createBufferSource(), g = a.createGain(); g.gain.value = 0.6; s.buffer = buf; s.connect(g).connect(bus('jing'));
-      musVol(musLvl() * 0.15, 0.3); s.onended = () => { if (jing === me0) { jing = null; musVol(musLvl(), 2); } }; s.start();
+      musVol(musLvl() * (JING[k] > 2 ? 0.4 : 0.15), 0.3); s.onended = () => { if (jing === me0) { jing = null; musVol(musLvl(), 2); } }; s.start();
     }).catch(() => { if (jing === me0) jing = null; });
   }
   const jingLog = [];
