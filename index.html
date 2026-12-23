@@ -58,12 +58,18 @@ button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visi
 #season .sb i{display:block;height:100%;background:var(--ink)}
 #feed{position:absolute;z-index:3;top:66px;left:50%;transform:translateX(-50%);font-size:12.5px;color:var(--ink2);background:rgba(246,247,243,.94);border:1px solid var(--line);border-radius:3px;padding:3px 10px;white-space:nowrap;max-width:calc(100% - 200px);overflow:hidden;text-overflow:ellipsis;pointer-events:none}
 #feed:empty{display:none}
-#storm{position:absolute;z-index:3;top:74px;left:50%;transform:translateX(-50%);font-size:12.5px;color:var(--ink);background:rgba(246,247,243,.96);border:1px solid var(--gold,#b8862b);border-radius:3px;padding:3px 10px;white-space:nowrap;font-variant-numeric:tabular-nums}
+#storm{position:absolute;z-index:3;top:var(--sb,74px);left:50%;transform:translateX(-50%);font-size:12.5px;color:var(--ink);background:rgba(246,247,243,.96);border:1px solid var(--gold,#b8862b);border-radius:3px;padding:3px 10px;white-space:nowrap;font-variant-numeric:tabular-nums}
 #storm.on{background:#8f2a20;color:#fff;border-color:#8f2a20;animation:stormp 2.4s ease-in-out infinite}
 #storm.on b{letter-spacing:.06em}
+#storm.w0{background:#8A5A0B;border-color:#8A5A0B}
+#storm.w2{background:#3A0B0B;border-color:#D2382B;animation-duration:1.1s}
+#storm .wl{display:inline-flex;align-items:flex-end;gap:2px;margin-right:7px;vertical-align:-1px}
+#storm .wl u{width:3px;background:#fff;opacity:.32}#storm .wl u:nth-child(1){height:5px}#storm .wl u:nth-child(2){height:8px}#storm .wl u:nth-child(3){height:11px}
+#storm .wl u:first-child,#storm.w1 .wl u:nth-child(2),#storm.w2 .wl u{opacity:1}
 @keyframes stormp{50%{box-shadow:0 0 0 4px rgba(143,42,32,.18)}}
 @media(prefers-reduced-motion:reduce){#storm.on{animation:none}}
-#stage.stormy #feed{top:104px}
+#stage #feed{top:calc(var(--sb,74px) - 1px)}#stage.stormy #feed{top:calc(var(--sb,74px) + 30px)}
+@media(max-width:760px){#storm .wm{display:none}#storm.on b{letter-spacing:.02em}}
 #onb{position:absolute;z-index:4;bottom:112px;left:50%;transform:translateX(-50%);background:#1D2224;color:#fff;font-size:14px;font-weight:600;border-radius:4px;padding:9px 14px;max-width:calc(100% - 24px);text-align:center;box-shadow:0 6px 18px rgba(0,0,0,.18);pointer-events:none}
 @media(max-width:760px){#onb{bottom:calc(env(safe-area-inset-bottom,0px) + 168px)}}
 #stage.picking #onb{display:none}
@@ -83,7 +89,7 @@ td.ff img,td.ff .chip{outline:2px solid #C9971E;outline-offset:1px}
 .wfeed .wx{flex:1}
 .wfeed .wt{display:block;font-size:11.5px;color:var(--muted)}
 .wfeed .textlink{flex:none;font-size:12.5px}
-@media(max-width:760px){#season{display:none}#feed{top:80px;left:10px;transform:none;max-width:calc(100% - 20px)}#storm{top:198px;left:10px;transform:none;max-width:calc(100% - 84px);white-space:normal;font-size:12px}#me{top:10px;left:10px;min-height:0;padding:7px 12px 7px 9px;max-width:calc(100% - 20px)}#me .on{display:none}#me .sd{display:inline}}
+@media(max-width:760px){#season{display:none}#stage #feed{top:80px;left:10px;transform:none;max-width:calc(100% - 20px)}#storm{top:198px;left:10px;transform:none;max-width:calc(100% - 84px);white-space:normal;font-size:12px}#me{top:10px;left:10px;min-height:0;padding:7px 12px 7px 9px;max-width:calc(100% - 20px)}#me .on{display:none}#me .sd{display:inline}}
 #stage.picking #season{left:calc(404px + (100% - 404px) / 2)}
 @media(max-width:1100px){#stage.picking #season{display:none}}
 </style>
@@ -984,7 +990,7 @@ img.flag{display:inline-block;vertical-align:-1px;margin-right:5px;border-radius
 @keyframes qzQ{0%,55%,100%{fill:#194F93}20%,35%{fill:#F2B632}}#qzbtn.blink text{animation:qzQ 1.6s ease-in-out infinite}
 @keyframes qzPop{0%,55%,100%{transform:none}27%{transform:scale(1.18)}}
 @media(prefers-reduced-motion:reduce){#tactics #qzbtn.blink,#qzbtn.blink svg,#qzbtn.blink text{animation:none}#qzbtn.blink text{fill:#F2B632}#tactics #qzbtn.blink{background:#F2B632;color:#172531}}
-@media(min-width:761px) and (max-width:1000px){#stage #storm{left:auto;right:84px;transform:none;top:80px}}
+@media(min-width:761px) and (max-width:1000px){#stage #storm{left:auto;right:84px;transform:none}}
 #goPrev:disabled{opacity:.42}
 #linkState,#orders{display:block;font-size:12px;color:var(--muted);background:#eff2ed;border-top:1px solid var(--line);padding:4px 10px}
 #orders{padding:0 5px}
@@ -1118,14 +1124,14 @@ img.flag{display:inline-block;vertical-align:-1px;margin-right:5px;border-radius
 </style>
 <script src="config.js?v=0a202165"></script>
 <script src="fb.js?v=e2346370"></script>
-<script src="en.js?v=7a9bd139"></script>
+<script src="en.js?v=47c05acd"></script>
 <script src="news.js?v=fedb48b4"></script>
 <script src="qr.js?v=d894840b"></script>
 <script src="payments/catalog.js?v=24ade8e6"></script>
 <script src="store.js?v=c2715082"></script>
 <script src="quiz.js?v=47ebf696"></script>
 <script src="pen.js?v=b648e7cd"></script>
-<script src="game.js?v=8623015d"></script>
+<script src="game.js?v=7f538df0"></script>
 <script defer src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{"token": "ed4d61533bcb4823b5f036ac5a02ff21"}'></script>
 </body>
 </html>

@@ -1593,24 +1593,31 @@
   }
   // ---------- ежедневный штурм: плашка с отсчётом за час до начала и во время ----------
   let stormTxt = '', stormWas = false;
-  // начало и конец всемирной войны видят все игроки
-  let warWas=null;
+  // войну ботов видят все игроки: у каждого режима своя плашка, штамп и сообщение о конце
+  const WAR_UI=[
+    {b:T('ПОГРАНИЧНЫЕ КОНФЛИКТЫ'),n:T('Пограничные конфликты'),s:T('боты пробуют границы соседей'),e:T('Пограничные конфликты закончились')},
+    {b:T('БОЛЬШАЯ ВОЙНА'),n:T('Большая война'),s:T('боты всех стран пошли в атаку'),e:T('Большая война окончена')},
+    {b:T('МЯСОРУБКА'),n:T('Мясорубка'),s:T('боты бьют изо всех сил по всей карте'),e:T('Мясорубка окончена')}];
+  const warUi=()=>WAR_UI[warOrder?warOrder.lv:1]||WAR_UI[1];
+  let warWas=null,warWasUi=WAR_UI[1];
   function warUI(){
     if(!LIVE||!season||liveLoading||lapse)return;
     const on=warOn();
     if(warWas!==null&&on!==warWas&&me){
-      if(on){stamp(T('Всемирная война'),T('боты всех стран пошли в атаку'),true);if(mus&&!mus.paused)musNext()}
-      else toast(T('Всемирная война окончена'),false,6000);
+      if(on){stamp(warUi().n,warUi().s,true);if(mus&&!mus.paused)musNext()}
+      else toast(warWasUi.e,false,6000);
     }
-    warWas=on;renderStorm();
+    warWas=on;if(on)warWasUi=warUi();renderStorm();
   }
+  // плашка войны и штурма всегда стоит под плашкой сезона, какой бы высоты та ни была
+  if (window.ResizeObserver) new ResizeObserver(() => { const q = $('#season'); if (q && q.offsetHeight) $('#stage').style.setProperty('--sb', (q.offsetTop + q.offsetHeight + 7) + 'px'); }).observe($('#season'));
   function renderStorm() {
     const el = $('#storm'); if (!el) return;
     const now = Date.now(), on = stormOn(now), at = stormNext(now), live = LIVE ? !!(season && seasonActive()) : !!(st && !st.season.over);
-    const mmss = ms => { const x = Math.max(0, Math.ceil(ms / 1000)); return Math.floor(x / 60) + ':' + String(x % 60).padStart(2, '0'); };
+    const mmss = ms => { const x = Math.max(0, Math.ceil(ms / 1000)); const p = v => String(v).padStart(2, '0'); return x >= 3600 ? Math.floor(x / 3600) + ':' + p(Math.floor(x % 3600 / 60)) + ':' + p(x % 60) : Math.floor(x / 60) + ':' + p(x % 60); };
     let txt = '', cls = '';
     if (live && on) { txt = '<b>' + T('⚡ ШТУРМ') + '</b> · ' + T('опыт ×2 · клетки вдвое слабее') + ' · ' + mmss(at + STORM_LEN - now); cls = 'on'; }
-    else if (live && LIVE && warOn()) { txt = '<b>' + T('ВСЕМИРНАЯ ВОЙНА') + '</b> · ' + T('ещё ') + mmss(warOrder.until - timeNow()); cls = 'on'; }
+    else if (live && LIVE && warOn()) { txt = '<i class="wl" aria-hidden="true"><u></u><u></u><u></u></i><b>' + warUi().b + '</b> · <span class="wm">' + T('ещё ') + '</span>' + mmss(warOrder.until - timeNow()); cls = 'on w' + warOrder.lv; }
     else if (live && at - now <= 36e5) txt = T('⚡ Штурм через ') + mmss(at - now) + T(' · опыт ×2, клетки вдвое слабее');
     if (live && on && !stormWas && me) { toast(T('Штурм начался! 30 минут: опыт ×2, вражеские клетки вдвое слабее.'), false, 6000); if (mus && !mus.paused) musNext(); }
     stormWas = live && on;
@@ -5872,12 +5879,12 @@
         T('<label class="mute" style="font-size:13px" for="atkto">На кого</label><select id="atkto" style="width:100%;margin:2px 0 8px">')+opt(0,o?o.c:me)+'</select>'+
         '<button type="button" class="btn'+(o?' gold':'')+'" data-act="atk">'+(o?T('Выключить атаку ботов'):T('Включить атаку ботов'))+'</button></div>';
       const w=warOn()?warOrder:null,left=w?Math.ceil((w.until-timeNow())/60000):0;
-      h+='<div class="box"><h3>'+T('Всемирная война')+'</h3><p class="mute" style="margin:0 0 6px;font-size:13px">'+T('Боты всех стран нападают на соседей. Идёт у всех игроков, даже если твоя вкладка закрыта. Закончится сама. После войны боты понемногу отбивают свою землю обратно.')+'</p>'+
-        (w?'<p style="margin:0 0 8px"><b>'+T('Идёт, осталось ')+left+T(' мин')+'</b></p>':
-        '<label class="mute" style="font-size:13px" for="warlv">'+T('Сила')+'</label><select id="warlv" style="width:100%;margin:2px 0 8px"><option value="0">'+T('Стычки на границах')+'</option><option value="1" selected>'+T('Большая война')+'</option><option value="2">'+T('Мясорубка (до 3 часов)')+'</option></select>'+
+      h+='<div class="box"><h3>'+T('Война ботов')+'</h3><p class="mute" style="margin:0 0 6px;font-size:13px">'+T('Боты всех стран нападают на соседей. Идёт у всех игроков, даже если твоя вкладка закрыта. Закончится сама. После войны боты понемногу отбивают свою землю обратно.')+'</p>'+
+        (w?'<p style="margin:0 0 8px"><b>'+T('Идёт: ')+warUi().n+T(', осталось ')+left+T(' мин')+'</b></p>':
+        '<label class="mute" style="font-size:13px" for="warlv">'+T('Режим')+'</label><select id="warlv" style="width:100%;margin:2px 0 8px"><option value="0">'+T('Пограничные конфликты')+'</option><option value="1" selected>'+T('Большая война')+'</option><option value="2">'+T('Мясорубка (до 3 часов)')+'</option></select>'+
         '<label class="mute" style="font-size:13px" for="warm">'+T('Сколько идёт')+'</label><select id="warm" style="width:100%;margin:2px 0 8px">'+[[15,T('15 минут')],[60,T('1 час')],[180,T('3 часа')],[720,T('12 часов')]].map(([v,n])=>'<option value="'+v+'"'+(v===60?' selected':'')+'>'+n+'</option>').join('')+'</select>'+
         '<label style="display:flex;gap:8px;align-items:center;font-size:14px;margin:0 0 10px"><input type="checkbox" id="warp"> '+T('Страны с живыми игроками тоже воюют')+'</label>')+
-        '<button type="button" class="btn'+(w?'':' gold')+'" data-act="war">'+(w?T('Остановить войну'):T('Начать всемирную войну'))+'</button></div>';
+        '<button type="button" class="btn'+(w?'':' gold')+'" data-act="war">'+(w?T('Остановить войну'):T('Начать войну'))+'</button></div>';
     }
     h+=T('<div class="box"><h3>Проверка обоза</h3><p class="mute" style="margin:0 0 6px;font-size:13px">Только тебе: +500 жетонов и по одному ящику каждого вида.</p><button type="button" class="btn" data-bag="test">Выдать себе</button></div>');
     return h+T('<button class="btn" data-open="sup">Оформление профилей</button><button class="btn" data-x="nextseason">Завершить сезон и открыть следующий</button><p>Досрочное завершение сохраняет результаты без призового опыта и начинает новую карту для всех.</p>');
