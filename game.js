@@ -2676,7 +2676,7 @@
       g.font = golos(800, 260); g.fillStyle = C[c].colFull || C[c].col; g.fillText(fmtE(n), W / 2, 610);
       g.lineWidth = 6; g.strokeStyle = INK; g.strokeText(fmtE(n), W / 2, 610); g.fillStyle = INK;
       g.font = disp(72); sp(cellE(n).toUpperCase(), W / 2, 706, 6);
-    } else { g.font = disp(120); sp('I\'M IN THE FIGHT', W / 2, 600, 8); }
+    } else { g.font = disp(130); sp('I\'M IN', W / 2, 470, 8); sp('THE FIGHT', W / 2, 620, 8); }
     g.font = golos(600, 30); g.fillStyle = MUT; sp('MY COUNTRY', W / 2, 760, 4); g.fillStyle = INK;
     // флаг и страна
     let cn = nameE(c).toUpperCase(), fs = 92; g.font = disp(fs); while (g.measureText(cn).width + cn.length * 5 > W - 360 && fs > 48) { fs -= 4; g.font = disp(fs); }
@@ -2687,7 +2687,7 @@
     // карта: своя страна яркая, рамка по её главной части с запасом
     let x1 = 1e9, y1 = 1e9, x2 = -1, y2 = -1;
     for (const i of cellsOf[c]) { const cx = i % COLS, cy = (i - cx) / COLS; if (cx < x1) x1 = cx; if (cx > x2) x2 = cx; if (cy < y1) y1 = cy; if (cy > y2) y2 = cy; }
-    const mw = 840, mh = 620, mx = (W - mw) / 2, my = 910;
+    const mw = 840, mh = 560, mx = (W - mw) / 2, my = 910;
     if (x2 >= 0) {
       let bw = Math.max(x2 - x1 + 1, 24) * 1.7, bh = Math.max(y2 - y1 + 1, 18) * 1.7;
       if (bw / bh > mw / mh) bh = bw * mh / mw; else bw = bh * mw / mh;
@@ -2711,9 +2711,9 @@
     // строка: место страны, звание
     const place = ranking().indexOf(c) + 1, r = LIVE ? rankOf(myXp()) : 0;
     g.font = golos(600, 40); g.fillStyle = INK;
-    g.fillText(ordE(place) + ' in the world' + (r ? ' · ' + (RANK_E[r] || '') : '') + ' · ' + fmtE(cellsOf[c].length) + ' ' + cellE(cellsOf[c].length), W / 2, 1600);
+    g.fillText(ordE(place) + ' in the world' + (r ? ' · ' + (RANK_E[r] || '') : '') + ' · ' + fmtE(cellsOf[c].length) + ' ' + cellE(cellsOf[c].length), W / 2, 1532);
     // QR и ссылка
-    const url = inviteUrl(), qs = 220, qx2 = 150, qy2 = 1648;
+    const url = inviteUrl(), qs = 220, qx2 = 150, qy2 = 1572;
     const hasQr = qrDraw(g, url, qx2, qy2, qs);
     g.textAlign = hasQr ? 'left' : 'center'; const tx = hasQr ? qx2 + qs + 36 : W / 2;
     g.font = disp(52); g.fillStyle = INK; sp('JOIN THE GAME', tx, qy2 + 70, 4);
