@@ -29,7 +29,8 @@ export function makeNick(deps = {}) {
     try {
       if (req.method === 'GET') {
         const n = cleanName(url.searchParams.get('n')), f = nameFault(n); if (f) return out({ free: false, error: f });
-        await seed(db); return out({ free: !(await db.doc('nickV1/' + await nickId(n)).get()).exists });
+        await seed(db); const k = await db.doc('nickV1/' + await nickId(n)).get(), u = url.searchParams.get('u');
+        return out({ free: !k.exists, ...(u ? { mine: k.exists && k.data().u === u } : {}) });
       }
       if (req.method !== 'POST') return out({ error: 'request' }, 405);
       const who = await (deps.user || userFrom)(env, req, fetcher); if (!who || !who.member) return out({ error: 'member' }, 401);
