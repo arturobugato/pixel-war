@@ -24,7 +24,8 @@ export async function userFrom(env, req, fetcher) {
   try { claims = JSON.parse(atob(tok.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))); } catch (e) { return null; }
   if (claims.sub !== u.localId) return null;
   const member = !!((claims.firebase && claims.firebase.identities && claims.firebase.identities['google.com']) || typeof claims.dc === 'string');
-  return { uid: u.localId, member };
+  const owner = !!(env.OWNER && u.emailVerified && String(u.email || '').toLowerCase() === String(env.OWNER).toLowerCase());
+  return { uid: u.localId, member, owner };
 }
 
 export function makeHandler(deps = {}) {

@@ -2216,7 +2216,12 @@
     else if(x==='acgoogle'&&window.PIXWAR_AUTH)window.PIXWAR_AUTH.linkGoogle().catch(err=>toast(err.message,true,7000));
     else if(x==='acdiscord'&&window.PIXWAR_AUTH){b.disabled=true;window.PIXWAR_AUTH.linkDiscord().catch(err=>toast(err.message,true,7000)).finally(()=>{b.disabled=false});}
     else if(x==='acout'&&window.PIXWAR_AUTH)window.PIXWAR_AUTH.signOut();
-    else if(x==='modname'&&window.PIXWAR_AUTH&&amOwner){const u=b.dataset.u;window.PIXWAR_AUTH.modName(u).then(n=>{names.set(u,n);toast(T('Ник сброшен: ')+n);closeProfile();if(panel)renderPanel()}).catch(()=>toast(T('Не получилось сбросить ник'),true))}
+    else if((x==='modname'||x==='freename'||x==='givename')&&window.PIXWAR_AUTH&&amOwner){
+      const u=b.dataset.u,A=window.PIXWAR_AUTH,v=($('#pcnick')||{}).value||'';b.disabled=true;
+      (x==='modname'?A.modName(u):x==='freename'?A.freeName(u):A.giveName(u,v)).then(n=>{
+        names.set(u,n);toast((x==='modname'?T('Ник сброшен: '):x==='freename'?T('Теперь игрок может сменить ник: '):T('Ник поставлен: '))+n,false,4500);closeProfile();if(panel)renderPanel();
+      }).catch(e=>{b.disabled=false;toast(e&&e.message||T('Не получилось'),true)});
+    }
     else if(x==='signopen'){$('#over').hidden=true;openStart()}
     else if (x === 'awayx') $('#away').hidden = true;
     else if (x === 'swap') { $('#away').hidden = true; panel=null;renderPanel();swapMode = true; openStart(); }
@@ -2889,7 +2894,11 @@
     const rows = (P.cur ? [{ n: season.n, c: p.ci, place: 0, pts: p.stats.points, now: true }] : []).concat(P.hist);
     if (rows.length) h += '<table class="pct"><thead><tr><th>' + esc(T('Сезон')) + '</th><th>' + esc(T('Страна')) + '</th><th class="n">' + esc(T('Место')) + '</th><th class="n">' + esc(T('Очков')) + '</th></tr></thead><tbody>' +
       rows.map(r => '<tr><td>' + r.n + '</td><td>' + (r.c > 0 ? flagBig(r.c, 11) + ' ' + esc(C[r.c].n) : '—') + '</td><td class="n">' + (r.now ? esc(T('идёт')) : esc(ord(r.place))) + '</td><td class="n">' + fmt(r.pts) + '</td></tr>').join('') + '</tbody></table>';
-    if (window.PIXWAR_SITE && amOwner && u !== uid) h += '<div class="row" style="margin-top:12px"><button type="button" class="btn" data-x="modname" data-u="' + esc(u) + '">' + esc(T('Сбросить ник')) + '</button></div>';
+    if (window.PIXWAR_SITE && amOwner && u !== uid) {
+      const ex = window.PIXWAR_AUTH && window.PIXWAR_AUTH.extra && window.PIXWAR_AUTH.extra(u) || {}, q = (k, t) => '<button type="button" class="btn" data-x="' + k + '" data-u="' + esc(u) + '">' + esc(t) + '</button>';
+      h += '<div class="pcadm"><label for="pcnick">' + esc(T('Ник игрока · видно только тебе')) + '</label><div class="pcar"><input id="pcnick" maxlength="20" autocomplete="off" value="' + esc(ex.mod && ex.was ? ex.was : publicName(u)) + '">' + q('givename', T('Поставить')) + '</div>' +
+        (ex.mod ? '<p class="mute">' + esc(T('Ник сброшен: сам игрок сменить его не может.')) + '</p>' + q('freename', T('Разрешить сменить ник')) : q('modname', T('Сбросить ник')) + '<p class="mute">' + esc(T('После сброса игрок не сможет сменить ник, пока ты не разрешишь здесь же.')) + '</p>') + '</div>';
+    }
     h += '</div>';
     const el = $('#pcard'); pcFrom = document.activeElement; el.innerHTML = h; el.setAttribute('aria-label', T('Карточка игрока ') + publicName(u)); el.hidden = false;
     el.querySelector('.pcx').focus();

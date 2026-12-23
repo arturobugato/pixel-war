@@ -1,6 +1,7 @@
 // Ники без повторов. GET /nick?n=… — свободен ли; POST /nick {n} с пропуском игрока — занять.
 // nickV1/<отпечаток> = { u, n, t } — кто держит ник; names/<uid> — сам ник. Обе записи меняются одной транзакцией,
 // а правила базы не дают браузеру менять ник напрямую, поэтому обойти проверку нельзя.
+// Владелец игры: POST {act, u, n} — reset (сбросить и запереть, старый ник освобождается), allow (отпереть), give (поставить ник).
 import { createFirestore } from './firestore-rest.js';
 import { userFrom } from './shop-worker.js';
 import { cleanName, nameFault, nickKey } from '../../wargame/sitebuild/nick.js';
@@ -19,6 +20,27 @@ async function seed(db) {
   }
   await db.doc('nickV1/_seed').set({ t: Date.now(), n: all.length }); seeded = true;
 }
+async function rule(db, act, uid, n) {
+  if (!['reset', 'allow', 'give'].includes(act) || !/^[\w-]{1,128}$/.test(uid)) return { error: 'request' };
+  if (act === 'give') { const f = nameFault(n); if (f) return { error: f }; }
+  const now = Date.now(), nid = act === 'give' ? await nickId(n) : '';
+  return db.runTransaction(async tx => {
+    const nr = db.doc('names/' + uid), cur = await tx.get(nr); if (!cur.exists) return { error: 'none' };
+    const { mod, was, ...c } = cur.data();
+    if (act === 'allow') { tx.set(nr, c); return { n: c.n }; }
+    const kr = act === 'give' ? db.doc('nickV1/' + nid) : null, key = kr ? await tx.get(kr) : null;
+    if (key && key.exists && key.data().u !== uid) {
+      // ник числится за другим: забрать можно, только если тот сейчас играет уже под другим именем
+      const h = await tx.get(db.doc('names/' + key.data().u));
+      if (h.exists && nickKey(h.data().n) === nickKey(n)) return { error: 'taken' };
+    }
+    const oldId = c.n ? await nickId(c.n) : '';
+    if (oldId && oldId !== nid) { const or = db.doc('nickV1/' + oldId), o = await tx.get(or); if (o.exists && o.data().u === uid) tx.delete(or); }
+    if (act === 'give') { tx.set(kr, { u: uid, n, t: now }); tx.set(nr, { ...c, n, t: now }); return { n }; }
+    const z = 'Игрок ' + (1000 + Math.floor(Math.random() * 9000));
+    tx.set(nr, { ...c, n: z, t: now, m: '', mod: true, was: mod ? was || '' : c.n }); return { n: z, was: mod ? was || '' : c.n };
+  });
+}
 export function makeNick(deps = {}) {
   return async function handle(req, env) {
     const fetcher = deps.fetch || ((...a) => fetch(...a)), url = new URL(req.url), origin = new URL(env.SITE).origin;
@@ -34,7 +56,13 @@ export function makeNick(deps = {}) {
       }
       if (req.method !== 'POST') return out({ error: 'request' }, 405);
       const who = await (deps.user || userFrom)(env, req, fetcher); if (!who || !who.member) return out({ error: 'member' }, 401);
-      const n = cleanName((await req.json().catch(() => ({}))).n), f = nameFault(n); if (f) return out({ error: f }, 400);
+      const body = await req.json().catch(() => ({}));
+      if (body.act) {
+        if (!who.owner) return out({ error: 'owner' }, 403);
+        await seed(db); const r = await rule(db, String(body.act), String(body.u || ''), cleanName(body.n));
+        return r.error ? out(r, r.error === 'taken' ? 409 : 400) : out({ ok: true, ...r });
+      }
+      const n = cleanName(body.n), f = nameFault(n); if (f) return out({ error: f }, 400);
       await seed(db);
       const id = await nickId(n), now = Date.now();
       const err = await db.runTransaction(async tx => {
