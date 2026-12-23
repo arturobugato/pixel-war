@@ -46,7 +46,7 @@ window.createPWStore=function(host){
   const book=u=>books.get(demo&&u&&u===host.uid?.()?'local':u);
   const own=()=>books.get(demo?'local':host.state().uid);
   const perks=()=>S.perks(own(),Date.now());
-  const rerender=()=>{if(host.state().page==='sup')host.rerender()};
+  const rerender=()=>{if(['sup','prog'].includes(host.state().page))host.rerender()};
   const info={
     pass:t('28 дней · 3 бомбы · задания дня и награды за уровни','28 days · 3 bombs · daily goals and level rewards'),
     command:t('Весь пропуск, 10 бомб, сразу пять уровней, корона, личный таймлапс и боевой отчёт.','Full pass, 10 bombs, five levels at once, a crown, a personal replay and battle report.'),
