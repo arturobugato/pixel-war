@@ -55,6 +55,10 @@ window.createPWStore=function(host){
     bombs3:t('В резерв аккаунта','Added to account reserves'),
     bombs10:t('В резерв аккаунта','Added to account reserves'),
     refill:t('Три пополнения по 10','Three refills of 10'),
+    lookav:t('22 аватарки и цвет фона · навсегда. Или со званием «Сторонник»','22 avatars and a background colour · forever. Or with the Supporter rank'),
+    lookshow:t('Три награды и любимая цифра в карточке · навсегда. Или со званием «Знаменосец»','Three awards and a favourite stat on your card · forever. Or with the Standard-bearer rank'),
+    lookmotto:t('До 40 знаков в карточке и рейтинге · навсегда. Или со званием «Покровитель»','Up to 40 characters on your card and in the ranking · forever. Or with the Patron rank'),
+    lookcard:t('7 фонов и 5 рамок карточки игрока · навсегда. Или со званием «Меценат»','7 backgrounds and 5 frames for your player card · forever. Or with the Benefactor rank'),
   };
   // донатные звания: описание даёт игра (те же бонусы, что в «Бустах»)
   for(let k=1;k<=5;k++)info['don'+k]=(host.donInfo&&host.donInfo(k))||t('30 дней','30 days');
@@ -78,13 +82,14 @@ window.createPWStore=function(host){
     const a=perks(),owned=!!wallet.once[id]||a.ends[id];
     let label=price(id);
     if(owned&&/^don/.test(id)&&canBuy(id))label=t('Продлить · ','Extend · ')+price(id);
+    else if(owned&&S.catalog[id].forever)label=t('Навсегда','Forever');
     else if(owned)label=a.ends[id]?t('До ','Until ')+date(a.ends[id]):t('Получено','Owned');
     else if(!canBuy(id)&&(pay.open||demo))label=t('Включено','Included');
     return button('buy-'+id,label,cls,!canBuy(id));
   }
   function card(id){
     const symbol={refill:'ration',starter:'coins'}[id]||(/^don/.test(id)?'':'bomb');
-    return `<div class="pw-item"><i>${symbol?host.icons()[symbol]||'★':(host.donStar?host.donStar(Number(id.slice(3))):'★')}</i><div><b>${product(id)}</b><small>${info[id]}</small></div>${buy(id)}</div>`;
+    return `<div class="pw-item"><i>${/^look/.test(id)?host.lookIcon(id):symbol?host.icons()[symbol]||'★':(host.donStar?host.donStar(Number(id.slice(3))):'★')}</i><div><b>${product(id)}</b><small>${info[id]}</small></div>${buy(id)}</div>`;
   }
   function offers(a){
     const pack=a.tier===1?'upgrade':'command';
@@ -98,6 +103,9 @@ window.createPWStore=function(host){
     ${a.tier===2?'':`<section class="pw-command"><div><b>${product(pack)}</b> ${buy(pack,'ink')}</div><p>${info[pack]} ${a.tier===1?date(a.until):t('Срок 28 дней.','Valid for 28 days.')}</p></section>`}
     <h4>${t('Снабжение','Supplies')}</h4>
     ${['starter','bombs3','bombs10','refill'].map(card).join('')}
+    <h4>${t('Оформление профиля · навсегда','Profile style · forever')}</h4>
+    <p class="pw-note">${t('Меняет только вид карточки, на бой не влияет.','Changes how your card looks. No effect in battle.')} <button type="button" class="linkbtn" data-x="look">${t('Примерить','Try it on')}</button></p>
+    ${['lookav','lookshow','lookmotto','lookcard'].map(card).join('')}
     <h4>${t('Донатные звания · 30 дней','Supporter ranks · 30 days')}</h4>
     <p class="pw-note">${t('Бонусы к энергии и бомбам не складываются со званием за игру — действует больший. Оформление складывается.','Energy and bomb bonuses don\'t stack with your earned rank — the bigger one applies. Style perks stack.')}</p>
     ${['don1','don2','don3','don4','don5'].map(card).join('')}
@@ -161,7 +169,7 @@ window.createPWStore=function(host){
       ${button('use-'+k,t('В бой +','Deploy +')+(k==='bombs'?1:Math.min(10,wallet[k]||10)),'ink',!g.active||!wallet[k])}</div>`).join('')}
       <p>${limitLabel()}${g.limitOn?' · '+spent+'/'+S.LIMIT:''}</p></section>
       ${g.st?`<div class="pw-line">${t('Запас энергии','Energy cap')} <b>${g.max()}</b></div><div class="pw-line">${t('Время заряда','Recharge time')} <b>${(g.interval()/1000).toFixed(1)} ${t('с','s')}</b></div>`:''}
-      ${Object.entries(a.ends).map(([id,end])=>`<div class="pw-line">${product(id)} <b>${date(end)}</b></div>`).join('')}
+      ${Object.entries(a.ends).map(([id,end])=>`<div class="pw-line">${product(id)} <b>${S.catalog[id]?.forever?t('навсегда','forever'):date(end)}</b></div>`).join('')}
       ${wallet.pending?button('verify',t('Проверить заказ','Check order'),'ink')+button('cancel',t('Отменить неоплаченный заказ','Cancel unpaid order')):''}
       <h4>${t('Последние покупки','Recent purchases')}</h4>
       ${wallet.history.map(o=>`<div class="pw-line"><span>${date(o.t)} · ${product(o.id)}</span><b>${demo?'DEMO · ':''}$${(o.price/100).toFixed(2)}</b></div>`).join('')||t('Покупок пока нет.','No purchases yet.')}`;
@@ -407,7 +415,7 @@ window.createPWStore=function(host){
     showBuy(it);
   }
   function showBuy(it){
-    const item=S.catalog[it.id],g=host.state(),stuff=item.bombs||item.energy,icon=/^don/.test(it.id)?(host.donStar?host.donStar(Number(it.id.slice(3))):'★'):host.icons()[item.bombs?'bomb':'ration'];
+    const item=S.catalog[it.id],g=host.state(),stuff=item.bombs||item.energy,icon=/^look/.test(it.id)?host.lookIcon(it.id):/^don/.test(it.id)?(host.donStar?host.donStar(Number(it.id.slice(3))):'★'):host.icons()[item.bombs?'bomb':'ration'];
     const got=[item.bombs?'+'+bombsTxt(item.bombs):'',item.energy?'+'+item.energy+' '+t('энергии','energy'):''].filter(Boolean).join(' · ');
     const el=box=document.createElement('div');el.id='pwbuy';el.setAttribute('role','dialog');el.setAttribute('aria-modal','true');el.setAttribute('aria-labelledby','pwbuyh');
     el.innerHTML=`<div class="pwb"><small>${t('Оплата прошла','Payment received')}</small><i>${icon||'★'}</i><h2 id="pwbuyh">${t('Ты купил: ','You bought: ')}${product(it.id)}</h2>${got&&!/^(bombs|refill)/.test(it.id)?`<b class="pwn">${got}</b>`:''}
@@ -425,6 +433,8 @@ window.createPWStore=function(host){
         const n=[r.bombs?bombsTxt(r.bombs):'',r.energy?r.energy+' '+t('энергии','energy'):''].filter(Boolean).join(' · ');
         host.toast(n?t('На карте: +','On the map: +')+n:stuff?t('Покупка лежит в резерве','Your purchase is in Reserve'):product(it.id)+t(' — действует',' is active'),false,5000);
         rerender();inboxTick();
+        // купил оформление — сразу открываем редактор с тем, что примерял
+        if(/^look|^don/.test(it.id)&&!box&&host.openLook)host.openLook();
       }catch(x){all.forEach(y=>y.disabled=false);el.querySelector('.pwe').textContent=(x.message!=='failed'&&errors[x.message])||t('Не получилось. Проверь связь и нажми ещё раз — покупка не пропадёт.','That didn’t work. Check your connection and try again — your purchase is safe.')}
     });
   }

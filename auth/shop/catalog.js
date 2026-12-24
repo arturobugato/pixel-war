@@ -17,9 +17,15 @@
     don3:[1000,'Покровитель','Patron',30,0,0],
     don4:[2000,'Меценат','Benefactor',30,0,0],
     don5:[5000,'Основатель','Founder',30,0,0],
+    // оформление профиля: покупается один раз и навсегда; со званием открыто, пока оно действует
+    lookav:[299,'Все аватарки','All avatars',0,0,0,1],
+    lookshow:[299,'Витрина наград','Award showcase',0,0,0,1],
+    lookmotto:[199,'Девиз под ником','Motto under your name',0,0,0,1],
+    lookcard:[399,'Фоны и рамки карточки','Card backgrounds and frames',0,0,0,1],
   };
-  const catalog=Object.fromEntries(Object.entries(goods).map(([id,[price,ru,en,days,bombs,energy]])=>
-    [id,Object.freeze({id,price,ru,en,days,bombs,energy})]));
+  const FOREVER=Date.UTC(2100,0,1);
+  const catalog=Object.fromEntries(Object.entries(goods).map(([id,[price,ru,en,days,bombs,energy,forever]])=>
+    [id,Object.freeze({id,price,ru,en,days,bombs,energy,...(forever?{forever:true}:{})})]));
   Object.freeze(catalog);
   const iso=t=>new Date(t).toISOString().slice(0,10);
   const amount=id=>'$'+(catalog[id].price/100).toFixed(2);
@@ -50,6 +56,7 @@
     if ((id==='pass'||id==='command')&&active.tier) throw Error('owned');
     // звание того же уровня можно продлить заранее (новые 30 дней начнутся после текущих), ниже текущего — не нужно
     if (/^don/.test(id)&&active.don>Number(id.slice(3))) throw Error('owned');
+    if (catalog[id].forever&&active.ends[id]) throw Error('owned');
     return {...catalog[id],passEnd:id==='upgrade'?active.until:0,passStart:id==='upgrade'?active.start:0};
   }
   // Apply once, inside a transaction keyed by the original order, never by webhook event id.
@@ -60,7 +67,7 @@
     if (order.id==='upgrade'&&order.passEnd<=t) throw Error('expired');
     // продление звания: следующий период начинается, когда кончится текущий того же уровня
     let from=t; if(/^don/.test(k)) for(const p of book.periods) if(p.k===k&&p.to>from&&p.from<=from) from=p.to;
-    const to=order.id==='upgrade'?order.passEnd:item.days?from+item.days*DAY:0;
+    const to=order.id==='upgrade'?order.passEnd:item.forever?FOREVER:item.days?from+item.days*DAY:0;
     if(to) book.periods.push({k,from,to,start:order.passStart||from});
     if (k==='starter') wallet.once[k]=true;
     wallet.bombs+=item.bombs; wallet.energy+=item.energy;
@@ -153,6 +160,6 @@
     }
     return list;
   }
-  const api=Object.freeze({DAY,LIMIT,catalog,amount,initial,empty,perks,quote,grant,redeem,accept,drops,boundaries,reward,goals,swaps,goalDone,track,advance,claim,iso});
+  const api=Object.freeze({DAY,LIMIT,FOREVER,catalog,amount,initial,empty,perks,quote,grant,redeem,accept,drops,boundaries,reward,goals,swaps,goalDone,track,advance,claim,iso});
   if(typeof module==='object'&&module.exports)module.exports=api;else root.PWStore=api;
 })(globalThis);

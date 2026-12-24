@@ -111,9 +111,10 @@ function createService(db,stripe,site,live,clock=Date.now){
           tx.set(walletRef(order.u),w);
           return {status:'review'};
         }
+        const had=b.periods.length;
         S.grant(w,b,order,now);
         w.inbox=[...(w.inbox||[]),{k,id:order.id}].slice(-20);
-        if(order.days||order.id==='upgrade'||order.id==='founder'){
+        if(b.periods.length>had){ // звание, пропуск или оформление навсегда
           b.periods.at(-1).ref=grantRef;
           tx.set(effectRef(order.u),b);
         }

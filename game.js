@@ -1157,7 +1157,7 @@
   function hudRects() {
     const now = performance.now(); if (now - hudT < 400) return hudR; hudT = now; hudR = [];
     const o = cv.fx.getBoundingClientRect();
-    for (const q of ['#me', '#tactics', '#lvl', '#season', '#storm', '#coord', '.ctl', '.dock', '#energy', '#legend', '#sheet', '#upd', '#feed']) {
+    for (const q of ['#me', '#mepr', '#tactics', '#lvl', '#season', '#storm', '#coord', '.ctl', '.dock', '#energy', '#legend', '#sheet', '#upd', '#feed']) {
       const e = $(q); if (!e || e.hidden) continue; const b = e.getBoundingClientRect();
       if (b.width && b.height) hudR.push([b.left - o.left - 4, b.top - o.top - 4, b.right - o.left + 4, b.bottom - o.top + 4]);
     }
@@ -1640,6 +1640,7 @@
     const d = snaps.length ? cnt - (snaps[0].cnt[me] || 0) : 0;
     $('#me').innerHTML = '<span class="sw" style="background:' + C[me].colFull + '"></span><span class="mt"><span class="nm">' + flagImg(me, 12) + esc(C[me].n) + (LIVE && playersNow(me) > 1 ? '<span class="monl"> · <i class="dot" style="background:var(--good)"></i>' + playersNow(me) + '</span>' : '') + (dayTxt ? '<span class="sd"> · ' + dayTxt + '</span>' : '') + '</span><span class="ln"><b>' + fmt(cnt) + '</b> ' + plural(cnt, T('клетка'), T('клетки'), T('клеток')) + ' · ' + ord(place) + T(' место') +
       (d ? ' · <span class="' + (d > 0 ? 'up' : 'dn') + '">' + (d > 0 ? '+' : '−') + Math.abs(d) + T(' за ')+Math.max(1,Math.round((Date.now()-snaps[0].t)/1000))+T(' с</span>') : '') + '</span><span class="ln on">' + onTxt + '</span></span>';
+    renderMyAv();
     $('#me').setAttribute('aria-label', C[me].n + ': ' + cnt + T(' клеток, ') + ord(place) + T(' место. Показать на карте'));
   }
   // Кто на карте. Людей меньше десяти — пишем «Карта в эфире» без числа; ботов всегда называем ботами
@@ -2238,6 +2239,7 @@
   function closeMenus() { $('#more').hidden = true; $('#zmore').setAttribute('aria-expanded', 'false'); $('#marks').hidden = true; $('#zmark').setAttribute('aria-expanded', 'false'); }
   $('#zme').onclick = () => { clearTarget(); if (me) centerOn(me); else fitWorld(); };
   $('#zworld').onclick = () => {clearTarget();fitWorld()};
+  $('#mepr').onclick = () => { try { localStorage.setItem('pixwar-prof', '1'); } catch (e) { /* */ } $('#mepr').classList.remove('nw'); openMe(); };
   $('#me').onclick = () => { clearTarget(); if (me) centerOn(me); };
   $('#lgbody').innerHTML = legendHtml();
   $('#parts').innerHTML = PARTS.map((p, i) => '<button type="button" role="menuitem" data-part="' + i + '">' + p[0] + '</button>').join('');
@@ -2273,9 +2275,9 @@
     else if(x==='sign')doSign(pv);
     else if(x==='rally')sendRally();
     else if(x==='fxset'){const A=window.PIXWAR_AUTH;if(A&&A.setExtra)A.setExtra({fx:Number(b.dataset.fx)||0}).then(()=>{toast(T('Цвет вспышки сохранён'));openProfile(uid)}).catch(e=>toast(e.message||T('Не получилось'),true))}
-    else if(x==='motto'){const A=window.PIXWAR_AUTH;if(A&&A.setExtra){const m=prompt(T('Девиз под ником (до 40 знаков)'),mottoOf(uid));if(m!=null)A.setExtra({m}).then(()=>{toast(T('Девиз сохранён'));openProfile(uid)}).catch(e=>toast(e.message||T('Не получилось'),true))}}
     else if(x==='acname'&&window.PIXWAR_AUTH)window.PIXWAR_AUTH.askName(()=>{if(panel==='tools')renderPanel();renderMeBtn();if(!$('#pcard').hidden){names.set(uid,window.PIXWAR_AUTH.name());openProfile(uid)}},{edit:true});
     else if(x==='me')openMe();
+    else if(x==='look'){const A=window.PIXWAR_SITE&&window.PIXWAR_AUTH;if(!A)return;if(A.member&&A.member()&&A.hasName())openLook();else openMe()}
     else if(x==='acgoogle'&&window.PIXWAR_AUTH)window.PIXWAR_AUTH.linkGoogle().catch(err=>toast(err.message,true,7000));
     else if(x==='acdiscord'&&window.PIXWAR_AUTH){b.disabled=true;window.PIXWAR_AUTH.linkDiscord().catch(err=>toast(err.message,true,7000)).finally(()=>{b.disabled=false});}
     else if(x==='acout'&&window.PIXWAR_AUTH)window.PIXWAR_AUTH.signOut();
@@ -2902,6 +2904,134 @@
     if (cur) painted += p.stats.painted || 0;
     return { u, p, cur, hist, best, painted, seasons: hist.length + (cur ? 1 : 0), ords, ments };
   }
+  // ---------- оформление профиля: аватарка, фон и рамка, витрина, девиз ----------
+  // Выбор лежит в names/<uid>, право на него — в покупках и званиях. Показываем только то, на что у игрока есть право,
+  // поэтому дописать себе чужое оформление нельзя, а после конца звания выбор не теряется.
+  const LK = window.PWLook, LI = LANG === 'en' ? 1 : 0, LOOK_KEY = 'pixwar-look';
+  const LOOK_NEED = { av: ['lookav', 1], show: ['lookshow', 2], motto: ['lookmotto', 3], card: ['lookcard', 4], own: ['', 5] };
+  const lookOpen = u => {
+    const d = supOfU(u), b = shopBookOf(u), n = Date.now(), has = k => !!(b && b.periods && b.periods.some(p => p.k === k && p.from <= n && n < p.to)), own = founderU(u);
+    return { av: d >= 1 || has('lookav'), show: d >= 2 || has('lookshow'), motto: d >= 3 || has('lookmotto'), card: d >= 4 || own || has('lookcard'), own };
+  };
+  const luckyAv = u => { let h = 2166136261; for (const q of String(u)) h = Math.imul(h ^ q.charCodeAt(0), 16777619); return (h >>> 0) % LK.FREE; };
+  // raw — черновик из редактора: показываем как есть, без проверки прав
+  function lookOf(u, raw) {
+    const x = raw || extraOf(u), o = raw ? { av: 1, show: 1, motto: 1, card: 1, own: 1 } : lookOpen(u), I = (v, n) => Number.isInteger(v) && v >= 0 && v < n ? v : -1;
+    let av = I(x.av, LK.AV.length); if (av < 0 || (av >= LK.FREE && !o.av)) av = luckyAv(u);
+    let bg = o.card ? Math.max(0, I(x.bg, LK.BG.length)) : 0, fr = o.card ? Math.max(0, I(x.fr, LK.FR.length)) : 0;
+    if (bg === LK.FOUND_BG && !o.own) bg = 0; if (fr === LK.FOUND_FR && !o.own) fr = 0;
+    return { av, ac: o.av ? I(x.ac, LK.COL.length) : -1, bg, fr, sh: o.show && Array.isArray(x.sh) ? x.sh.filter(q => typeof q === 'string').slice(0, 3) : [], sf: o.show && LSTAT.some(q => q[0] === x.sf) ? x.sf : '', m: o.motto && typeof x.m === 'string' ? x.m.slice(0, 40) : '' };
+  }
+  const avImg = (av, ac, cls) => '<img class="' + cls + '" src="' + LK.avatarUrl(av, ac >= 0 ? ac : undefined) + '" alt="">';
+  const avatarHtml = u => { const L = lookOf(u); return avImg(L.av, L.ac, 'av'); };
+  const lookIcon = id => id === 'lookav' ? avImg(6, -1, 'av big') : id === 'lookshow' ? medal(3) : id === 'lookcard' ? '<img class="av big" src="' + LK.bgUrl(4) + '" alt="" style="object-fit:cover">' : '<b style="font-size:22px">«»</b>';
+  const LSTAT = [['painted', T('Всего закрашено')], ['cap', T('Захвачено')], ['ret', T('Отбито')], ['city', T('Удары по городам')], ['days', T('Дней подряд')], ['best', T('Лучшее место')], ['inv', T('Друзей позвал')]];
+  function lookStat(P, k) {
+    const p = P.cur ? P.p : null, sum = f => P.hist.reduce((n, r) => n + (r[f] || 0), 0);
+    if (k === 'painted') return fmt(P.painted); if (k === 'best') return P.best ? ord(P.best) : '—';
+    if (k === 'days') return fmt(p && p.streak ? p.streak.days || 0 : 0);
+    if (k === 'inv') return fmt(sum('inv') + (p ? p.invites || 0 : 0));
+    return fmt(sum(k) + (p ? p.stats[{ cap: 'captured', ret: 'retaken', city: 'city' }[k]] || 0 : 0));
+  }
+  // награда из витрины: «o.storm.2» — личный орден и степень, «s.1.p» — орден сезона (его сверяем с залом славы)
+  function lookAward(q, P) {
+    const [a, k, v] = q.split('.');
+    if (a === 'o') { const o = ORDERS.find(z => z[0] === k), lv = +v; return o && lv >= 1 && lv <= 3 ? [medal(lv), o[1] + ' · ' + ORD_LV[lv - 1]] : null; }
+    if (a === 's' && P.ords.some(z => String(z[0]) === k && z[1] === v)) return [ordMedal(v, +k), ordName(v, +k)];
+    return null;
+  }
+  function showcase(u, L, P) {
+    const A = L.sh.map(q => lookAward(q, P)).filter(Boolean), st = L.sf && LSTAT.find(q => q[0] === L.sf);
+    if (!A.length && !st) return '';
+    return '<div class="pshow">' + A.map(q => '<figure>' + q[0] + '<figcaption>' + esc(q[1]) + '</figcaption></figure>').join('') + (st ? '<div class="pstat"><b>' + esc(lookStat(P, st[0])) + '</b><span>' + esc(st[1]) + '</span></div>' : '') + '</div>';
+  }
+  const profHead = (u, L, sub) => '<div class="pcb" style="background-image:url(' + LK.bgUrl(L.bg) + ')"></div><div class="pch"><span class="pavw">' + avImg(L.av, L.ac, 'pav') + '</span><div><b class="pcn">' + nameHtml(u, '', true) + '</b>' + (L.m ? '<span class="motto">«' + esc(L.m) + '»</span>' : '') + (sub || '') + '</div></div>';
+  function renderMyAv() {
+    const b = $('#mepr'), A = window.PIXWAR_SITE && window.PIXWAR_AUTH, on = !!(me && A && A.member && A.member()); b.hidden = !on; stage.classList.toggle('haspr', on); if (!on) return;
+    const L = lookOf(uid), src = LK.avatarUrl(L.av, L.ac >= 0 ? L.ac : undefined), im = b.querySelector('img'); if (im.src !== src) im.src = src;
+    let seen = '1'; try { seen = localStorage.getItem('pixwar-prof'); } catch (e) { /* */ } b.classList.toggle('nw', !seen);
+  }
+  // ---------- редактор ----------
+  let LE = null;
+  function openLook(tab) {
+    const A = window.PIXWAR_AUTH; if (!A || !A.setExtra) return;
+    const x = extraOf(uid), c = lookOf(uid); let d = null;
+    try { d = JSON.parse(localStorage.getItem(LOOK_KEY)); localStorage.removeItem(LOOK_KEY); } catch (e) { /* */ }
+    if (!d || typeof d !== 'object') d = { av: c.av, ac: c.ac, bg: c.bg, fr: c.fr, sh: Array.isArray(x.sh) ? x.sh.slice(0, 3) : [], sf: x.sf || '', m: mottoOf(uid) };
+    LE = { tab: tab || d.tab || 'av', d }; drawLook();
+  }
+  // что из выбранного пока закрыто
+  function lookLocks(d) {
+    const o = lookOpen(uid), out = [];
+    if (!o.av && (d.av >= LK.FREE || d.ac >= 0)) out.push('av');
+    if (!o.own && (d.bg === LK.FOUND_BG || d.fr === LK.FOUND_FR)) out.push('own'); else if (!o.card && (d.bg > 0 || d.fr > 0)) out.push('card');
+    if (!o.show && (d.sh.length || d.sf)) out.push('show');
+    if (!o.motto && d.m) out.push('motto');
+    return out;
+  }
+  const LTABS = { av: ['av'], card: ['card', 'own'], show: ['show'], motto: ['motto'] };
+  function lookFoot() {
+    const lock = lookLocks(LE.d).find(k => LTABS[LE.tab].includes(k)); if (!lock) return '';
+    const [id, rk] = LOOK_NEED[lock], pay = store.payOpen(), item = id && Shop.catalog[id], don = Shop.catalog['don' + rk];
+    const what = { av: T('Эта аватарка или цвет — из полного набора'), card: T('Фоны и рамки пока закрыты'), show: T('Витрина наград пока закрыта'), motto: T('Девиз пока закрыт'), own: T('Этот фон и рамка — только у Основателя') }[lock];
+    return '<div class="lkbuy"><p><svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M4 7V5a4 4 0 0 1 8 0v2h1v7H3V7zm2 0h4V5a2 2 0 0 0-4 0z" fill="currentColor"/></svg> ' + esc(what) + '</p>' +
+      (item ? '<button type="button" class="btn gold" data-lk="buy" data-id="' + id + '"' + (pay ? '' : ' disabled') + '>' + esc(T('Открыть навсегда · ') + store.price(id)) + '</button>' : '') +
+      '<button type="button" class="btn" data-lk="buy" data-id="don' + rk + '"' + (pay ? '' : ' disabled') + '>' + esc((item ? T('Или со званием «') : T('Звание «')) + DONS[rk].n + T('» · ') + store.price('don' + rk) + T(' · 30 дней')) + '</button></div>';
+  }
+  function drawLook() {
+    const el = $('#pcard'), d = LE.d, L = lookOf(uid, d), P = profileData(uid), o = lookOpen(uid), old = el.querySelector('.lkbody'), keep = old && el.dataset.tab === LE.tab ? old.scrollTop : 0;
+    const tab = (k, t) => '<button type="button" role="tab" aria-selected="' + (LE.tab === k) + '" data-lk="tab" data-k="' + k + '">' + esc(t) + '</button>', lockI = '<i class="lki" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="M4 7V5a4 4 0 0 1 8 0v2h1v7H3V7zm2 0h4V5a2 2 0 0 0-4 0z" fill="currentColor"/></svg></i>';
+    const pick = (act, k, on, inner, name, locked, cls) => '<button type="button" class="lkp ' + (cls || '') + '" data-lk="' + act + '" data-k="' + esc(k) + '" aria-pressed="' + !!on + '" aria-label="' + esc(name + (locked ? T(' · закрыто') : '')) + '" title="' + esc(name) + '">' + inner + (locked ? lockI : '') + '</button>';
+    let body = '';
+    if (LE.tab === 'av') {
+      body = '<h4>' + esc(T('Бесплатные')) + '</h4><div class="lkg">' + LK.AV.slice(0, LK.FREE).map((a, k) => pick('av', k, d.av === k, avImg(k, d.av === k ? d.ac : -1, 'av'), a[LI])).join('') + '</div>' +
+        '<h4>' + esc(T('Полный набор')) + '</h4><div class="lkg">' + LK.AV.slice(LK.FREE).map((a, i) => pick('av', i + LK.FREE, d.av === i + LK.FREE, avImg(i + LK.FREE, d.av === i + LK.FREE ? d.ac : -1, 'av'), a[LI], !o.av)).join('') + '</div>' +
+        '<h4>' + esc(T('Цвет фона')) + '</h4><div class="lkc">' + LK.COL.map((c, k) => pick('ac', k, d.ac === k || (d.ac < 0 && LK.AV[d.av][2] === k), '', T('Цвет ') + (k + 1), !o.av && LK.AV[d.av][2] !== k, 'c').replace('class="lkp c"', 'class="lkp c" style="background:' + c + '"')).join('') + '</div>';
+    } else if (LE.tab === 'card') {
+      body = '<h4>' + esc(T('Фон')) + '</h4><div class="lkb">' + LK.BG.map((b, k) => pick('bg', k, d.bg === k, '<img src="' + LK.bgUrl(k) + '" alt=""><span>' + esc(b[LI]) + '</span>', b[LI], k > 0 && !(k === LK.FOUND_BG ? o.own : o.card), 'b')).join('') + '</div>' +
+        '<h4>' + esc(T('Рамка')) + '</h4><div class="lkf">' + LK.FR.map((f, k) => pick('fr', k, d.fr === k, '<span class="fs" data-fr="' + k + '"></span><span>' + esc(f[LI]) + '</span>', f[LI], k > 0 && !(k === LK.FOUND_FR ? o.own : o.card), 'f')).join('') + '</div>';
+    } else if (LE.tab === 'show') {
+      const mine = []; for (const z of ORDERS) { const lv = B && B.ord ? B.ord[z[0]] || 0 : 0; if (lv) mine.push('o.' + z[0] + '.' + lv); } for (const z of P.ords) mine.push('s.' + z[0] + '.' + z[1]);
+      d.sh = d.sh.map(q => mine.find(m => m.split('.').slice(0, 2).join('.') === q.split('.').slice(0, 2).join('.') && (q[0] === 'o' || m === q))).filter(Boolean);
+      body = '<h4>' + esc(T('Награды · до трёх')) + '</h4>' + (mine.length ? '<div class="lkm">' + mine.map(q => { const a = lookAward(q, P); return pick('sh', q, d.sh.includes(q), a[0] + '<span>' + esc(a[1]) + '</span>', a[1], !o.show, 'm'); }).join('') + '</div>' : '<p class="mute">' + esc(T('Наград пока нет. Ордена дают за удары, серию дней, задания и сезоны: смотри «Обоз» → «Ордена».')) + '</p>') +
+        '<h4>' + esc(T('Любимая цифра')) + '</h4><div class="lks">' + LSTAT.map(([k, t]) => pick('sf', k, d.sf === k, '<b>' + esc(lookStat(P, k)) + '</b><span>' + esc(t) + '</span>', t, !o.show, 's')).join('') + '</div>';
+    } else {
+      body = '<h4><label for="lkmot">' + esc(T('Девиз под ником')) + '</label></h4><input id="lkmot" maxlength="40" autocomplete="off" value="' + esc(d.m) + '" placeholder="' + esc(T('Например: Ни шагу назад')) + '"><p class="mute">' + esc(T('До 40 знаков. Его видят все: в карточке и в рейтинге. Грубые слова не пройдут.')) + '</p>';
+    }
+    el.innerHTML = '<div class="pc lk" role="document" data-fr="' + L.fr + '"><button type="button" class="pcx" data-pcx aria-label="' + esc(T('Закрыть')) + '">×</button>' + profHead(uid, L) + '<div id="lkshow">' + showcase(uid, L, P) + '</div>' +
+      '<div class="lktabs" role="tablist">' + tab('av', T('Аватар')) + tab('card', T('Карточка')) + tab('show', T('Награды')) + tab('motto', T('Девиз')) + '</div><div class="lkbody">' + body + '</div>' +
+      '<div class="lkfoot"><div id="lkbuy">' + lookFoot() + '</div><div class="lkrow"><button type="button" class="btn" data-lk="back">' + esc(T('Назад')) + '</button><button type="button" class="btn gold" data-lk="save">' + esc(T('Сохранить')) + '</button></div></div></div>';
+    el.dataset.tab = LE.tab; el.hidden = false; el.setAttribute('aria-label', T('Настроить профиль')); el.querySelector('.lkbody').scrollTop = keep;
+  }
+  async function saveLook(btn) {
+    const d = LE.d, lock = lookLocks(d), out = {};
+    if (!lock.includes('av')) { out.av = d.av; out.ac = d.ac; }
+    if (!lock.includes('card') && !lock.includes('own')) { out.bg = d.bg; out.fr = d.fr; }
+    if (!lock.includes('show')) { out.sh = d.sh; out.sf = d.sf; }
+    if (!lock.includes('motto')) out.m = d.m;
+    btn.disabled = true;
+    try { await window.PIXWAR_AUTH.setExtra(out); } catch (e) { btn.disabled = false; return toast(e && e.message || T('Не получилось'), true, 5000); }
+    LE = null; renderMyAv(); if (panel === 'rank') renderPanel(); openProfile(uid);
+    toast(lock.length ? T('Сохранено. Закрытое появится после покупки') : T('Профиль сохранён'), false, 4000);
+  }
+  $('#pcard').addEventListener('click', e => {
+    const b = e.target.closest('[data-lk]'); if (!b || b.disabled) return; const a = b.dataset.lk, k = b.dataset.k, d = LE && LE.d;
+    if (a === 'open') return openLook(); if (!LE) return;
+    if (a === 'back') { LE = null; return openProfile(uid); }
+    if (a === 'save') return void saveLook(b);
+    if (a === 'buy') { try { localStorage.setItem(LOOK_KEY, JSON.stringify({ ...d, tab: LE.tab })); } catch (x) { /* */ } store.buyNow(b.dataset.id); return; }
+    if (a === 'tab') LE.tab = k;
+    else if (a === 'av') { d.av = +k; d.ac = -1; } else if (a === 'ac') d.ac = LK.AV[d.av][2] === +k ? -1 : +k;
+    else if (a === 'bg') d.bg = +k; else if (a === 'fr') d.fr = +k; else if (a === 'sf') d.sf = d.sf === k ? '' : k;
+    else if (a === 'sh') { if (d.sh.includes(k)) d.sh = d.sh.filter(q => q !== k); else if (d.sh.length < 3) d.sh = d.sh.concat(k); else return toast(T('В витрине три места: сними одну награду'), true); }
+    drawLook(); const f = $('#pcard').querySelector('[data-lk="' + a + '"][data-k="' + k + '"]'); if (f) f.focus({ preventScroll: true });
+  });
+  $('#pcard').addEventListener('input', e => {
+    if (e.target.id !== 'lkmot' || !LE) return; LE.d.m = e.target.value.replace(/\s+/g, ' ').trimStart();
+    const h = $('#pcard').querySelector('.pch > div'), old = h.querySelector('.motto'); if (old) old.remove();
+    if (LE.d.m) h.querySelector('.pcn').insertAdjacentHTML('afterend', '<span class="motto">«' + esc(LE.d.m) + '»</span>'); $('#lkbuy').innerHTML = lookFoot();
+  });
+  $('#pcard').addEventListener('keydown', e => { if (e.target.matches && e.target.matches('input') && e.key !== 'Escape') e.stopPropagation(); });
   function openProfile(u, n0) {
     if (!u || isHiddenU(u)) return;
     const P = profileData(u), p = P.p, sn = n0 || (CER ? CER.D.n : season ? season.n : 0);
@@ -2910,21 +3040,23 @@
     const cell = (v, t) => '<div><b>' + esc(v) + '</b><span>' + esc(t) + '</span></div>';
     const row = (t, v) => '<div class="rw"><span>' + esc(t) + '</span><b>' + v + '</b></div>';
     // шапка: имя, где сейчас, звание и поддержка
-    const on = onlineU && onlineU.has(u), last = p && p.ses && season ? season.start + p.ses[1] : 0;
+    const on = onlineU && onlineU.has(u), last = p && p.ses ? p.ses[1] : 0; // p.ses — обычное время, начало сезона прибавлять не нужно
     const status = on ? '<i class="dot" style="background:var(--good)"></i> ' + esc(T('в игре сейчас')) : last ? esc(T('был в игре ') + agoTxt(Date.now() - last)) : P.hist[0] ? esc(T('играл в сезоне ') + P.hist[0].n) : '';
     const er = earnedOfU(u), sp = supOfU(u), xp = u === uid ? myXp() : xp30(xps.get(u));
-    let h = '<div class="pc" role="document"><button type="button" class="pcx" data-pcx aria-label="' + esc(T('Закрыть')) + '">×</button>' +
-      '<div class="pch">' + (c > 0 ? flagBig(c, 34) : '') + '<div><b class="pcn">' + nameHtml(u, '', true) + '</b><span class="pcs">' + status + (c > 0 ? ' · ' + esc((live ? T('играет за ') : T('играл за ')) + accName(C[c].n)) : '') + '</span></div></div>' +
+    const L = lookOf(u);
+    let h = '<div class="pc" role="document" data-fr="' + L.fr + '"><button type="button" class="pcx" data-pcx aria-label="' + esc(T('Закрыть')) + '">×</button>' +
+      profHead(u, L, '<span class="pcs">' + status + (c > 0 ? ' · ' + flagBig(c, 11) + ' ' + esc((live ? T('играет за ') : T('играл за ')) + accName(C[c].n)) : '') + '</span>') +
       '<div class="pcr"><span class="pchip" style="--tc:' + (er ? RANKS[er].col : 'var(--muted)') + '">' + esc(T('Звание: ') + (er ? RANKS[er].n : T('Новобранец'))) + ' · ' + esc(fmt(xp) + T(' опыта за 30 дней')) + '</span>' +
       (sp ? '<span class="pchip" style="--tc:' + DONS[sp].col + '">' + STAR + ' ' + esc(T('Поддержал игру · ') + DONS[sp].n) + '</span>' : '') + (founderU(u) ? '<span class="pchip" style="--tc:#A06A00">' + esc(T('Основатель игры')) + '</span>' : '') + '</div>' +
-      (sp >= 3 && mottoOf(u) ? '<p class="motto">«' + esc(mottoOf(u)) + '»</p>' : '');
+      showcase(u, L, P);
     const A = window.PIXWAR_SITE && window.PIXWAR_AUTH;
     if (A && u === uid && A.member && A.member()) {
+      if (A.setExtra) h += '<button type="button" class="btn gold pced" data-lk="open">' + esc(T('Настроить профиль')) + '</button>';
       const g = A.hasGoogle && A.hasGoogle(), d = A.hasDiscord && A.hasDiscord();
       h += '<h4>' + esc(T('Аккаунт')) + '</h4><div class="pcl">' + row(T('Ник'), esc(A.name() || T('не выбран'))) +
         row(T('Вход'), esc([g ? 'Google · ' + A.email() : '', d ? 'Discord · ' + A.discordName() : ''].filter(Boolean).join(' · '))) + '</div>' +
-        (sp >= 2 && A.setExtra ? '<h4>' + esc(T('Оформление')) + '</h4><div class="fxrow" role="group" aria-label="' + esc(T('Цвет вспышки')) + '">' + FX_COLORS.map((c2, k) => '<button type="button" data-x="fxset" data-fx="' + k + '" aria-pressed="' + ((Number(extraOf(uid).fx) || 0) === k) + '" style="background:' + c2 + '" aria-label="' + esc(T('Цвет вспышки ') + (k + 1)) + '"></button>').join('') + '</div>' +
-          (sp >= 3 ? '<button type="button" class="btn" data-x="motto" style="margin-top:6px">' + esc(mottoOf(uid) ? T('Сменить девиз') : T('Добавить девиз')) + '</button>' : '') : '') +
+        (sp >= 2 && A.setExtra ? '<h4>' + esc(T('Цвет вспышки')) + '</h4><div class="fxrow" role="group" aria-label="' + esc(T('Цвет вспышки')) + '">' + FX_COLORS.map((c2, k) => '<button type="button" data-x="fxset" data-fx="' + k + '" aria-pressed="' + ((Number(extraOf(uid).fx) || 0) === k) + '" style="background:' + c2 + '" aria-label="' + esc(T('Цвет вспышки ') + (k + 1)) + '"></button>').join('') + '</div>' +
+          '' : '') +
         '<div class="row pcacc"><button type="button" class="btn" data-x="acname">' + esc(T('Сменить ник')) + '</button>' +
         (!g ? '<button type="button" class="btn" data-x="acgoogle">' + esc(T('Привязать Google')) + '</button>' : '') +
         (!d && A.discordOn && A.discordOn() ? '<button type="button" class="btn" data-x="acdiscord">' + esc(T('Привязать Discord')) + '</button>' : '') +
@@ -3093,11 +3225,11 @@
     { n: T('Меценат'), price: '$20', col: '#7A3E9D', e: 7, r: 1.2 },
     { n: T('Основатель'), price: '$50', col: '#A06A00', e: 10, r: 1.25 }];
   const DON_PERKS = [null,
-    [T('Звезда ★ и синее имя в рейтинге'), T('Имя в титрах таймлапса: «Сезон поддержали»')],
-    [T('Всё, что у Сторонника'), T('Свой цвет вспышки, когда ты закрашиваешь клетку, — её видят все'), T('Рамка флага в списке игроков'), T('+3 к запасу энергии')],
-    [T('Всё, что у Знаменосца'), T('Девиз под ником в карточке и списке игроков'), T('Сияющая звезда у имени'), T('+5 к запасу энергии, заряд в 1,1 раза быстрее')],
-    [T('Всё, что у Покровителя'), T('Салют на карте, когда ты берёшь клетку'), T('Золотая рамка на карточке 9:16'), T('+7 к запасу энергии, заряд в 1,2 раза быстрее'), T('+1 бомба каждый день')],
-    [T('Всё, что у Мецената'), T('Вечное место в «Зале основателей»'), T('Первая строка титров таймлапса'), T('+10 к запасу энергии, заряд в 1,25 раза быстрее'), T('+1 бомба каждый день')]];
+    [T('Звезда ★ и синее имя в рейтинге'), T('Все аватарки и цвета фона для них'), T('Имя в титрах таймлапса: «Сезон поддержали»')],
+    [T('Всё, что у Сторонника'), T('Витрина наград в профиле'), T('Свой цвет вспышки, когда ты закрашиваешь клетку, — её видят все'), T('Рамка флага в списке игроков'), T('+3 к запасу энергии')],
+    [T('Всё, что у Знаменосца'), T('Девиз под ником в карточке и рейтинге'), T('Сияющая звезда у имени'), T('+5 к запасу энергии, заряд в 1,1 раза быстрее')],
+    [T('Всё, что у Покровителя'), T('Фоны и рамки карточки игрока'), T('Салют на карте, когда ты берёшь клетку'), T('Золотая рамка на карточке 9:16'), T('+7 к запасу энергии, заряд в 1,2 раза быстрее'), T('+1 бомба каждый день')],
+    [T('Всё, что у Мецената'), T('Свои фон и рамка карточки — навсегда'), T('Вечное место в «Зале основателей»'), T('Первая строка титров таймлапса'), T('+10 к запасу энергии, заряд в 1,25 раза быстрее'), T('+1 бомба каждый день')]];
   const sups = new Map(), hall = new Map();
   const unl=()=>LIVE?grantMap.get(myPid)===true:!!st?.practice;
   let supUnsub = null, hallUnsub = null, plSort = 'p';
@@ -3124,7 +3256,7 @@
   const tierR = () => { const t = myTier(); return t ? RANKS[t].r : 1; };
   const dmy = t => { const d = new Date(t); return LANG === 'en' ? d.getDate() + ' ' + d.toLocaleDateString('en-GB', { month: 'short' }) : d.getDate() + '.' + String(d.getMonth() + 1).padStart(2, '0'); };
   const isHiddenU = u => !!(players.get(safeId(u))?.anon || [...hall.values()].some(h => h.hidden?.includes(u)));
-  if (window.PIXWAR_AUTH) window.PIXWAR_AUTH.onName = (u, n) => { names.set(u, n); if (panel === 'rank' || panel === 'tools') renderPanel(); renderMeBtn(); };
+  if (window.PIXWAR_AUTH) window.PIXWAR_AUTH.onName = (u, n) => { names.set(u, n); if (panel === 'rank' || panel === 'tools') renderPanel(); renderMeBtn(); renderMyAv(); };
   if (window.PIXWAR_AUTH && window.PIXWAR_AUTH.takeNotice) window.PIXWAR_AUTH.ready.then(() => { const n = window.PIXWAR_AUTH.takeNotice(); if (n) setTimeout(() => toast(n, false, 5000), 1500); authResume(); renderMeBtn(); });
   function nameHtml(u, fallback, plain) {
     const p = supOfU(u), e = earnedOfU(u), nm = esc(publicName(u,fallback));
@@ -3186,7 +3318,7 @@
     if (!list.length) return h + T('<p class="mute">В этом сезоне пока никто не выбрал страну.</p>');
     h += T('<table><thead><tr><th class="n">#</th><th>Игрок</th><th>Страна</th><th class="n">') + key[plSort] + '</th></tr></thead><tbody>' + list.map(([pid, p, v], n) => {
       const on = onlineU.has(p.u) || pid === myPid;
-      return '<tr' + (pid === myPid ? ' class="mine"' : '') + '><td class="n">' + (n + 1) + '</td><td>' + (on ? T('<i class="dot" style="background:var(--good)" title="на карте сейчас"></i> ') : '<i class="dot" style="border:1.5px solid var(--dim)"></i> ') + nameHtml(p.u) + (pid === myPid ? T(' <span class="mute">(ты)</span>') : '') + (supOfU(p.u) >= 3 && mottoOf(p.u) ? '<span class="motto sm">«' + esc(mottoOf(p.u)) + '»</span>' : '') + '</td><td' + (supOfU(p.u) >= 2 ? ' class="ff"' : '') + '>' + cChip(p.c) + '</td><td class="n">' + fmt(v) + '</td></tr>';
+      return '<tr' + (pid === myPid ? ' class="mine"' : '') + '><td class="n">' + (n + 1) + '</td><td>' + (on ? T('<i class="dot" style="background:var(--good)" title="на карте сейчас"></i> ') : '<i class="dot" style="border:1.5px solid var(--dim)"></i> ') + avatarHtml(p.u) + nameHtml(p.u) + (pid === myPid ? T(' <span class="mute">(ты)</span>') : '') + (lookOf(p.u).m ? '<span class="motto sm">«' + esc(lookOf(p.u).m) + '»</span>' : '') + '</td><td' + (supOfU(p.u) >= 2 ? ' class="ff"' : '') + '>' + cChip(p.c) + '</td><td class="n">' + fmt(v) + '</td></tr>';
     }).join('') + '</tbody></table>';
     return h + T('<p class="mute" style="font-size:12.5px">«Захватили» — чужие клетки, «Отбили» — клетки своей страны, которые вернули. В столбце «Позвали» — друзья, за которых начислена награда. Очки даются за взятие клетки, повторно раз в пять минут.</p>');
   }
@@ -3196,7 +3328,7 @@
     const tot = new Map();
     for (const s of list) for (const r of s.pl) { if (!Array.isArray(r) || typeof r[0] !== 'string') continue; const o = tot.get(r[0]) || { p: 0, cap: 0, inv: 0, n: 0 }; o.p += Number(r[2]) || 0; o.cap += Number(r[3]) || 0; o.inv += Number(r[5]) || 0; o.n++; tot.set(r[0], o); }
     const champs = [...tot.entries()].sort((a, b) => b[1].p - a[1].p).slice(0, 10);
-    let h = T('<div class="box"><h3>Лучшие игроки за всё время</h3>') + (champs.length ? T('<table><thead><tr><th class="n">#</th><th>Игрок</th><th class="n">Очков</th><th class="n">Сезонов</th></tr></thead><tbody>') + champs.map(([u, o], n) => '<tr' + (u === uid ? ' class="mine"' : '') + '><td class="n">' + (n + 1) + '</td><td>' + nameHtml(u) + '</td><td class="n">' + fmt(o.p) + '</td><td class="n">' + o.n + '</td></tr>').join('') + '</tbody></table>' : T('<p class="mute" style="margin:0">Пока пусто.</p>')) + '</div>';
+    let h = T('<div class="box"><h3>Лучшие игроки за всё время</h3>') + (champs.length ? T('<table><thead><tr><th class="n">#</th><th>Игрок</th><th class="n">Очков</th><th class="n">Сезонов</th></tr></thead><tbody>') + champs.map(([u, o], n) => '<tr' + (u === uid ? ' class="mine"' : '') + '><td class="n">' + (n + 1) + '</td><td>' + avatarHtml(u) + nameHtml(u) + '</td><td class="n">' + fmt(o.p) + '</td><td class="n">' + o.n + '</td></tr>').join('') + '</tbody></table>' : T('<p class="mute" style="margin:0">Пока пусто.</p>')) + '</div>';
     for (const s of list) {
       const best = s.pl[0], inv = s.pl.filter(r => Number(r[5]) > 0).sort((a, b) => b[5] - a[5])[0];
       h += T('<div class="box hallS"><h3>Сезон ') + s.n + '</h3><p class="mute" style="margin:0 0 8px;font-size:13px">' + dmy(s.start) + ' — ' + dmy(s.end) + (s.early ? T(' · закончен досрочно') : '') + '</p>';
@@ -3237,7 +3369,7 @@
   // Купленное ложится в shopEffectsV1 — его читают все, поэтому карта у всех считается одинаково.
   const Shop=window.PWStore;
   const store=window.createPWStore({
-    lang:LANG, esc, toast, icons:()=>ICON, uid:()=>uid,
+    lang:LANG, esc, toast, icons:()=>ICON, uid:()=>uid, lookIcon, openLook:()=>openLook(),
     donInfo:k=>DON_PERKS[k].join(' · '), donStar:k=>'<span style="color:'+DONS[k].col+'" class="'+(k>=3?'stk':'')+'">'+STAR+'</span>',
     state:()=>({live:LIVE,me,uid,ready:bagReady,bag:B,st,season:LIVE?season:st?.season,
       active:!!(me&&st&&!st.season.over&&!lapse&&(!LIVE||(seasonActive()&&!liveLoading&&canWrite))),
