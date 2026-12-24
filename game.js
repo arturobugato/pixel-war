@@ -1023,10 +1023,86 @@
     AUS: [['r', 'N', 0, 0, 3, 2], ['uj', 0, 0, 1.5, 1], ['s', 'W', 0.75, 1.5, 0.25, 7], ['s', 'W', 2.25, 0.45, 0.11, 7], ['s', 'W', 2.6, 0.92, 0.11, 7], ['s', 'W', 2.25, 1.65, 0.12, 7], ['s', 'W', 1.92, 0.85, 0.11, 7]],
     NZL: [['r', 'N', 0, 0, 3, 2], ['uj', 0, 0, 1.5, 1], ...[[2.25, 0.45], [2.58, 0.92], [2.25, 1.62], [1.94, 0.86]].flatMap(([x, y]) => [['s', 'W', x, y, 0.15], ['s', 'R', x, y, 0.1]])]
   };
+  // Флаги остальных стран: только для аватарок в профиле (на карте и в списках остаются прежние)
+  const FULL = c => ['r', c, 0, 0, 3, 2], EAGLE = [1.5, 0.52, 1.62, 0.36, 1.8, 0.46, 1.66, 0.64, 2.2, 0.62, 1.98, 0.95, 2.08, 1.14, 1.7, 1.2, 1.5, 1.7, 1.3, 1.2, 0.92, 1.14, 1.02, 0.95, 0.8, 0.62, 1.34, 0.64, 1.2, 0.46, 1.38, 0.36];
+  const FLAGS2 = {
+    URY: [['h', 'WBWBWBWBW'], ['r', 'W', 0, 0, 1.11, 1.11], ['s', 'Y', 0.55, 0.55, 0.42, 8], ['c', 'Y', 0.55, 0.55, 0.24]],
+    MYS: [['h', 'RWRWRWRWRWRWRW'], ['r', 'N', 0, 0, 1.5, 1.14], ['cr', 'Y', 0.58, 0.57, 0.4, 0.1, 'N'], ['s', 'Y', 1, 0.57, 0.3, 11]],
+    BOL: [['h', 'RYG'], ['c', 'T', 1.5, 1, 0.2]], PER: [['v', 'RWR']],
+    CYP: [FULL('W'), ['p', 'O', [0.8, 0.95, 1.4, 0.78, 2.2, 0.42, 1.85, 0.98, 1.4, 1.24, 0.95, 1.2]], ['l', 'G', 1, 1.45, 1.5, 1.66, 0.08], ['l', 'G', 2, 1.45, 1.5, 1.66, 0.08]],
+    PSE: [['h', 'KWG'], ['p', 'R', [0, 0, 1, 1, 0, 2]]],
+    LBN: [['h', 'RWR', [1, 2, 1]], ['p', 'G', [1.5, 0.56, 2.05, 1.32, 0.95, 1.32]], ['r', 'T', 1.42, 1.3, 0.16, 0.16]],
+    ETH: [['h', 'GYR'], ['c', 'B', 1.5, 1, 0.46], ['s', 'Y', 1.5, 1, 0.36]],
+    SSD: [['h', 'KWRWG', [6, 1, 6, 1, 6]], ['p', 'B', [0, 0, 1.2, 1, 0, 2]], ['s', 'Y', 0.4, 1, 0.28]],
+    SOM: [FULL('L'), ['s', 'W', 1.5, 1, 0.55]],
+    KEN: [['h', 'KWRWG', [6, 1, 6, 1, 6]], ['p', 'K', [1.5, 0.3, 1.9, 1, 1.5, 1.7, 1.1, 1]], ['p', 'R', [1.5, 0.5, 1.76, 1, 1.5, 1.5, 1.24, 1]], ['c', 'W', 1.5, 1, 0.11]],
+    MWI: [['h', 'KRG'], ['a', 'R', 1.5, 0.67, 0.42, Math.PI, 2 * Math.PI]],
+    TZA: [['p', 'G', [0, 0, 3, 0, 0, 2]], ['p', 'S', [3, 0, 3, 2, 0, 2]], ['p', 'Y', [0, 2, 0, 1.4, 2.1, 0, 3, 0, 3, 0.6, 0.9, 2]], ['p', 'K', [0, 2, 0, 1.6, 2.4, 0, 3, 0, 3, 0.4, 0.6, 2]]],
+    SYR: [['h', 'GWK'], ['s', 'R', 0.75, 1, 0.26], ['s', 'R', 1.5, 1, 0.26], ['s', 'R', 2.25, 1, 0.26]],
+    SOL: [['h', 'GWR'], ['s', 'K', 1.5, 1, 0.3]], SUR: [['h', 'GWRWG', [2, 1, 4, 1, 2]], ['s', 'Y', 1.5, 1, 0.38]],
+    GUY: [FULL('G'), ['p', 'W', [0, 0, 3, 1, 0, 2]], ['p', 'Y', [0, 0.1, 2.75, 1, 0, 1.9]], ['p', 'K', [0, 0, 1.6, 1, 0, 2]], ['p', 'R', [0, 0.14, 1.4, 1, 0, 1.86]]],
+    MAR: [FULL('R'), ['s', 'D', 1.5, 1, 0.5]],
+    ESH: [['h', 'KWG'], ['p', 'R', [0, 0, 1, 1, 0, 2]], ['cr', 'R', 1.62, 1, 0.24, 0.07, 'W'], ['s', 'R', 1.98, 1, 0.13]],
+    CRI: [['h', 'BWRWB', [1, 1, 2, 1, 1]]], NIC: [['h', 'LWL'], ['p', 'L', [1.5, 0.76, 1.76, 1.2, 1.24, 1.2]], ['p', 'Y', [1.5, 0.92, 1.64, 1.15, 1.36, 1.15]]],
+    COG: [['p', 'G', [0, 0, 2, 0, 0, 2]], ['p', 'Y', [1.9, 0, 3, 0, 3, 0.1, 1.1, 2, 0, 2, 0, 1.9]], ['p', 'R', [3, 0, 3, 2, 1, 2]]],
+    COD: [FULL('S'), ['p', 'Y', [0, 2, 0, 1.45, 2.35, 0, 3, 0, 3, 0.5, 0.6, 2]], ['p', 'R', [0, 2, 0, 1.6, 2.5, 0, 3, 0, 3, 0.36, 0.45, 2]], ['s', 'Y', 0.6, 0.45, 0.36]],
+    BTN: [['p', 'Y', [0, 0, 3, 0, 0, 2]], ['p', 'O', [3, 0, 3, 2, 0, 2]], ['l', 'W', 0.6, 1.5, 1.2, 1.3, 0.24], ['l', 'W', 1.1, 1.35, 1.8, 0.7, 0.24], ['l', 'W', 1.7, 0.72, 2.4, 0.5, 0.24]],
+    NAM: [['p', 'B', [0, 0, 3, 0, 0, 2]], ['p', 'G', [3, 0, 3, 2, 0, 2]], ['p', 'W', [0, 2, 0, 1.35, 2.05, 0, 3, 0, 3, 0.65, 0.95, 2]], ['p', 'R', [0, 2, 0, 1.5, 2.25, 0, 3, 0, 3, 0.5, 0.75, 2]], ['s', 'Y', 0.65, 0.5, 0.36, 12], ['c', 'Y', 0.65, 0.5, 0.22]],
+    OMN: [['h', 'WRG'], ['r', 'R', 0, 0, 0.8, 2], ['c', 'W', 0.4, 0.34, 0.13]],
+    KHM: [['h', 'BRB', [1, 2, 1]], ['r', 'W', 0.95, 1.15, 1.1, 0.2], ['r', 'W', 1.08, 0.92, 0.18, 0.25], ['r', 'W', 1.41, 0.72, 0.18, 0.45], ['r', 'W', 1.74, 0.92, 0.18, 0.25]],
+    LUX: [['h', 'RWS']],
+    MKD: [FULL('R'), ...[[0, 0, 0.45, 0], [1.25, 0, 1.75, 0], [2.55, 0, 3, 0], [0, 2, 0.45, 2], [1.25, 2, 1.75, 2], [2.55, 2, 3, 2], [0, 0.78, 0, 1.22], [3, 0.78, 3, 1.22]].map(q => ['p', 'Y', [1.5, 1, ...q]]), ['c', 'R', 1.5, 1, 0.44], ['c', 'Y', 1.5, 1, 0.36]],
+    ALB: [FULL('R'), ['p', 'K', EAGLE]], MNE: [FULL('Y'), ['r', 'R', 0.16, 0.13, 2.68, 1.74], ['p', 'Y', EAGLE]],
+    UNK: [FULL('B'), ['p', 'Y', [1.25, 0.9, 1.55, 0.68, 1.9, 1.05, 1.72, 1.38, 1.45, 1.62, 1.15, 1.25]], ...[[0.7, 0.5], [1.05, 0.36], [1.5, 0.3], [1.95, 0.36], [2.3, 0.5]].map(q => ['s', 'W', q[0], q[1], 0.12])],
+    LAO: [['h', 'RBR', [1, 2, 1]], ['c', 'W', 1.5, 1, 0.4]],
+    LBY: [['h', 'RKG', [1, 2, 1]], ['cr', 'W', 1.38, 1, 0.3, 0.08, 'K'], ['s', 'W', 1.84, 1, 0.15]],
+    TUN: [FULL('R'), ['c', 'W', 1.5, 1, 0.6], ['cr', 'R', 1.46, 1, 0.42, 0.09, 'W'], ['s', 'R', 1.68, 1, 0.22]],
+    ZMB: [FULL('G'), ['r', 'R', 1.95, 0.9, 0.35, 1.1], ['r', 'K', 2.3, 0.9, 0.35, 1.1], ['r', 'O', 2.65, 0.9, 0.35, 1.1], ['p', 'O', [1.95, 0.45, 2.3, 0.4, 2.47, 0.52, 2.65, 0.4, 3, 0.45, 2.47, 0.75]]],
+    SLE: [['h', 'GWL']], GIN: [['v', 'RYG']], LBR: [['h', 'RWRWRWRWRWR'], ['r', 'N', 0, 0, 1.1, 0.91], ['s', 'W', 0.55, 0.46, 0.34]],
+    CAF: [['h', 'NWGY'], ['r', 'R', 1.28, 0, 0.44, 2], ['s', 'Y', 0.5, 0.25, 0.2]], SDN: [['h', 'RWK'], ['p', 'G', [0, 0, 1, 1, 0, 2]]],
+    DJI: [['h', 'LG'], ['p', 'W', [0, 0, 1.7, 1, 0, 2]], ['s', 'R', 0.56, 1, 0.26]],
+    ERI: [['p', 'G', [0, 0, 3, 0, 3, 1]], ['p', 'L', [0, 2, 3, 2, 3, 1]], ['p', 'R', [0, 0, 3, 1, 0, 2]], ['c', 'Y', 0.8, 1, 0.34], ['c', 'R', 0.8, 1, 0.24], ['l', 'Y', 0.8, 0.8, 0.8, 1.3, 0.1]],
+    IRQ: [['h', 'RWK'], ['r', 'G', 0.75, 1.02, 1.5, 0.09], ['r', 'G', 0.75, 0.86, 0.1, 0.2], ['r', 'G', 1, 0.78, 0.1, 0.26], ['r', 'G', 1.27, 0.9, 0.1, 0.14], ['r', 'G', 1.52, 0.78, 0.1, 0.26], ['r', 'G', 1.79, 0.78, 0.1, 0.26], ['r', 'G', 2.15, 0.86, 0.1, 0.2]],
+    CIV: [['v', 'OWG']], MLI: [['v', 'GYR']], SEN: [['v', 'GYR'], ['s', 'G', 1.5, 1, 0.34]], NGA: [['v', 'GWG']], BEN: [['h', 'YR'], ['r', 'G', 0, 0, 1.2, 2]],
+    AGO: [['h', 'RK'], ['s', 'Y', 1.42, 0.9, 0.26], ['l', 'Y', 1.1, 1.25, 1.95, 1.5, 0.1], ['l', 'Y', 1.9, 0.75, 1.98, 1.3, 0.1]],
+    SVN: [['h', 'WBR'], ['p', 'B', [0.55, 0.36, 1.15, 0.36, 1.15, 0.86, 0.85, 1.12, 0.55, 0.86]], ['p', 'W', [0.62, 0.86, 0.85, 0.56, 1.08, 0.86, 0.85, 1.02]]],
+    QAT: [['v', 'WM', [1, 2]], ...[0, 1, 2, 3, 4, 5, 6, 7, 8].map(q => ['p', 'W', [0.98, q * 0.2222, 1.36, (q + 0.5) * 0.2222, 0.98, (q + 1) * 0.2222]])],
+    BWA: [['h', 'LWKWL', [9, 1, 4, 1, 9]]], ZWE: [['h', 'GYRKRYG'], ['p', 'W', [0, 0, 1.3, 1, 0, 2]], ['s', 'R', 0.46, 1, 0.34], ['c', 'Y', 0.46, 1, 0.13]],
+    HTI: [['h', 'BR'], ['r', 'W', 1, 0.62, 1, 0.76], ['p', 'G', [1.5, 0.7, 1.8, 1.2, 1.2, 1.2]]], DOM: [FULL('B'), ['r', 'R', 1.5, 0, 1.5, 1], ['r', 'R', 0, 1, 1.5, 1], ['x', 'W', 1.5, 0.36], ['c', 'G', 1.5, 1, 0.13]],
+    TCD: [['v', 'NYR']], KWT: [['h', 'GWR'], ['p', 'K', [0, 0, 0.8, 0.667, 0.8, 1.333, 0, 2]]], SLV: [['h', 'BWB'], ['c', 'Y', 1.5, 1, 0.24], ['c', 'B', 1.5, 1, 0.12]], GTM: [['v', 'LWL'], ['c', 'G', 1.5, 1, 0.26], ['c', 'W', 1.5, 1, 0.16]],
+    TLS: [FULL('R'), ['p', 'Y', [0, 0, 1.6, 1, 0, 2]], ['p', 'K', [0, 0, 1.1, 1, 0, 2]], ['s', 'W', 0.38, 1, 0.26]],
+    BRN: [FULL('Y'), ['p', 'W', [0, 0.1, 3, 1, 3, 1.45, 0, 0.55]], ['p', 'K', [0, 0.55, 3, 1.45, 3, 1.9, 0, 1]], ['l', 'R', 1.5, 0.55, 1.5, 1.4, 0.12], ['a', 'R', 1.5, 1, 0.42, 0.2, 2.94]],
+    DZA: [['v', 'GW'], ['cr', 'R', 1.5, 1, 0.46, 0.11, 'W'], ['r', 'G', 1.34, 0.76, 0.16, 0.48], ['s', 'R', 1.74, 1, 0.22]],
+    MOZ: [['h', 'GWKWY', [6, 1, 6, 1, 6]], ['p', 'R', [0, 0, 1.3, 1, 0, 2]], ['s', 'Y', 0.46, 1, 0.32]],
+    SWZ: [['h', 'BYRYB', [3, 1, 8, 1, 3]], ['l', 'W', 0.6, 1.24, 2.4, 1.24, 0.06], ['p', 'K', [0.9, 1, 1.5, 0.7, 2.1, 1, 1.5, 1.3]], ['p', 'W', [1.4, 0.76, 1.5, 0.7, 1.6, 0.76, 1.6, 1.24, 1.5, 1.3, 1.4, 1.24]]],
+    BDI: [FULL('R'), ['p', 'G', [0, 0, 1.5, 1, 0, 2]], ['p', 'G', [3, 0, 1.5, 1, 3, 2]], ['l', 'W', 0, 0, 3, 2, 0.26], ['l', 'W', 0, 2, 3, 0, 0.26], ['c', 'W', 1.5, 1, 0.52], ['s', 'R', 1.5, 0.74, 0.16, 6], ['s', 'R', 1.24, 1.17, 0.16, 6], ['s', 'R', 1.76, 1.17, 0.16, 6]],
+    RWA: [['h', 'SYG', [2, 1, 1]], ['s', 'Y', 2.35, 0.46, 0.34, 12], ['c', 'Y', 2.35, 0.46, 0.2]], MMR: [['h', 'YGR'], ['s', 'W', 1.5, 1, 0.7]], BGD: [FULL('D'), ['c', 'R', 1.4, 1, 0.6]],
+    AFG: [['v', 'KRG'], ['c', 'W', 1.5, 1, 0.34], ['c', 'R', 1.5, 1, 0.24], ['r', 'W', 1.34, 0.98, 0.32, 0.16], ['p', 'W', [1.5, 0.8, 1.68, 1, 1.32, 1]]],
+    BIH: [FULL('N'), ['p', 'Y', [0.95, 0, 2.6, 0, 2.6, 1.8]], ...[[0.62, 0.02], [0.95, 0.38], [1.28, 0.74], [1.61, 1.1], [1.94, 1.46], [2.27, 1.82]].map(q => ['s', 'W', q[0], q[1], 0.16])],
+    UGA: [['h', 'KYRKYR'], ['c', 'W', 1.5, 1, 0.36], ['p', 'K', [1.38, 0.8, 1.6, 0.86, 1.72, 1.2, 1.3, 1.2]], ['r', 'R', 1.42, 0.72, 0.12, 0.12]],
+    HND: [['h', 'SWS'], ...[[1.5, 1], [1.2, 0.84], [1.8, 0.84], [1.2, 1.16], [1.8, 1.16]].map(q => ['s', 'S', q[0], q[1], 0.12])], ECU: [['h', 'YBR', [2, 1, 1]], ['c', 'T', 1.5, 0.95, 0.3], ['c', 'S', 1.5, 0.95, 0.19]],
+    PRY: [['h', 'RWB'], ['c', 'G', 1.5, 1, 0.26], ['c', 'W', 1.5, 1, 0.18], ['s', 'Y', 1.5, 1, 0.14]], JOR: [['h', 'KWG'], ['p', 'R', [0, 0, 1.5, 1, 0, 2]], ['s', 'W', 0.52, 1, 0.2, 7]],
+    NPL: [FULL('W'), ['p', 'B', [0.5, 0, 2.6, 1.12, 1.35, 1.12, 2.6, 2, 0.5, 2]], ['p', 'R', [0.64, 0.18, 2.2, 1.02, 1.05, 1.02, 2.25, 1.88, 0.64, 1.88]], ['c', 'W', 1.02, 0.74, 0.13], ['s', 'W', 1.06, 1.5, 0.22, 12]],
+    LSO: [['h', 'BWG', [3, 4, 3]], ['p', 'K', [1.5, 0.66, 2, 1.3, 1, 1.3]]], CMR: [['v', 'GRY'], ['s', 'Y', 1.5, 1, 0.3]], GAB: [['h', 'GYB']], NER: [['h', 'OWG'], ['c', 'O', 1.5, 1, 0.26]], BFA: [['h', 'RG'], ['s', 'Y', 1.5, 1, 0.4]],
+    TGO: [['h', 'GYGYG'], ['r', 'R', 0, 0, 1.4, 1.2], ['s', 'W', 0.7, 0.62, 0.4]], GHA: [['h', 'RYG'], ['s', 'K', 1.5, 1, 0.34]], GNB: [['h', 'YG'], ['r', 'R', 0, 0, 1.05, 2], ['s', 'K', 0.52, 1, 0.32]],
+    BLZ: [['h', 'RBR', [1, 8, 1]], ['c', 'W', 1.5, 1, 0.62], ['c', 'G', 1.5, 1, 0.5], ['c', 'W', 1.5, 1, 0.4], ['c', 'T', 1.5, 1.05, 0.2], ['c', 'G', 1.5, 0.84, 0.16]],
+    PAN: [FULL('W'), ['r', 'R', 1.5, 0, 1.5, 1], ['r', 'B', 0, 1, 1.5, 1], ['s', 'B', 0.75, 0.5, 0.32], ['s', 'R', 2.25, 1.5, 0.32]],
+    VEN: [['h', 'YBR'], ...[-3, -2, -1, 0, 1, 2, 3].map(q => ['s', 'W', 1.5 + Math.sin(q * 0.42) * 0.75, 1.22 - Math.cos(q * 0.42) * 0.42, 0.1])],
+    PNG: [['p', 'R', [0, 0, 3, 0, 3, 2]], ['p', 'K', [0, 0, 3, 2, 0, 2]], ['p', 'Y', [1.7, 0.36, 2.1, 0.5, 2.5, 0.3, 2.35, 0.62, 2.72, 0.86, 2.2, 0.8, 1.95, 0.72]], ...[[0.75, 0.95], [0.75, 1.72], [0.35, 1.3], [1.15, 1.3], [0.92, 1.46]].map((q, k) => ['s', 'W', q[0], q[1], k === 4 ? 0.08 : 0.15])],
+    YEM: [['h', 'RWK']], MRT: [['h', 'RGR', [1, 4, 1]], ['c', 'Y', 1.5, 1.06, 0.46], ['c', 'G', 1.5, 0.88, 0.46], ['s', 'Y', 1.5, 0.78, 0.22]], GNQ: [['h', 'GWR'], ['p', 'B', [0, 0, 0.8, 1, 0, 2]], ['p', 'G', [1.3, 0.8, 1.7, 0.8, 1.7, 1.06, 1.5, 1.22, 1.3, 1.06]]],
+    GMB: [['h', 'RWBWG', [6, 1, 4, 1, 6]]], CYN: [FULL('W'), ['r', 'R', 0, 0.22, 3, 0.22], ['r', 'R', 0, 1.56, 3, 0.22], ['cr', 'R', 1.3, 1, 0.4, 0.1, 'W'], ['s', 'R', 1.82, 1, 0.2]], MDG: [['h', 'RG'], ['r', 'W', 0, 0, 1, 2]],
+    PHL: [['h', 'BR'], ['p', 'W', [0, 0, 1.7, 1, 0, 2]], ['s', 'Y', 0.6, 1, 0.34, 8], ['c', 'Y', 0.6, 1, 0.2], ['s', 'Y', 0.17, 0.32, 0.1], ['s', 'Y', 0.17, 1.68, 0.1], ['s', 'Y', 1.35, 1, 0.1]],
+    LKA: [FULL('Y'), ['r', 'G', 0.14, 0.14, 0.36, 1.72], ['r', 'O', 0.5, 0.14, 0.36, 1.72], ['r', 'M', 1, 0.14, 1.86, 1.72], ['p', 'Y', [1.4, 0.72, 1.62, 0.5, 1.8, 0.78, 2.5, 0.84, 2.5, 1.5, 2.32, 1.5, 2.22, 1.18, 1.8, 1.18, 1.72, 1.5, 1.52, 1.5]], ['l', 'Y', 1.3, 0.42, 1.3, 1.1, 0.08]],
+    TWN: [FULL('R'), ['r', 'N', 0, 0, 1.5, 1], ['s', 'W', 0.75, 0.5, 0.4, 12], ['c', 'N', 0.75, 0.5, 0.23], ['c', 'W', 0.75, 0.5, 0.2]], ISL: [FULL('B'), ['x', 'W', 1.1, 0.5], ['x', 'R', 1.1, 0.24]],
+    TTO: [FULL('R'), ['p', 'W', [0.25, 0, 1.1, 0, 2.75, 2, 1.9, 2]], ['p', 'K', [0.42, 0, 0.93, 0, 2.58, 2, 2.07, 2]]], JAM: [FULL('G'), ['p', 'K', [0, 0, 1.5, 1, 0, 2]], ['p', 'K', [3, 0, 1.5, 1, 3, 2]], ['l', 'Y', 0, 0, 3, 2, 0.3], ['l', 'Y', 0, 2, 3, 0, 0.3]],
+    BHS: [['h', 'SYS'], ['p', 'K', [0, 0, 1.4, 1, 0, 2]]], SLB: [['p', 'B', [0, 0, 3, 0, 0, 2]], ['p', 'D', [3, 0, 3, 2, 0, 2]], ['l', 'Y', 0, 2, 3, 0, 0.12], ...[[0.35, 0.28], [0.95, 0.28], [0.65, 0.53], [0.35, 0.78], [0.95, 0.78]].map(q => ['s', 'W', q[0], q[1], 0.13])],
+    FJI: [FULL('L'), ['uj', 0, 0, 1.5, 1], ['r', 'W', 1.85, 0.66, 0.8, 0.84], ['r', 'R', 1.85, 0.66, 0.8, 0.22], ['l', 'R', 2.25, 0.8, 2.25, 1.5, 0.08], ['l', 'R', 1.85, 1.16, 2.65, 1.16, 0.08]],
+    VUT: [['h', 'RG'], ['l', 'K', 0, 1, 3, 1, 0.4], ['l', 'Y', 0, 1, 3, 1, 0.14], ['p', 'Y', [0, 0, 1.45, 1, 0, 2]], ['p', 'K', [0, 0.14, 1.25, 1, 0, 1.86]], ['cr', 'Y', 0.42, 1, 0.24, 0.05, 'K']]
+  };
   const hasFlag = c => !!(c && C[c] && FLAGS[C[c].id]);
   // флаг в прямоугольник w×h (3:2) на контексте g
   function paintFlag(g, id, x0, y0, w, h) {
-    const spec = FLAGS[id]; if (!spec) return;
+    const spec = FLAGS[id] || FLAGS2[id]; if (!spec) return;
     const kx = w / 3, ky = h / 2, X = v => x0 + v * kx, Y = v => y0 + v * ky, R = v => v * ky;
     const col = c => FC[c] || c;
     g.save(); g.beginPath(); g.rect(x0, y0, w, h); g.clip();
@@ -2915,14 +2991,21 @@
   };
   const luckyAv = u => { let h = 2166136261; for (const q of String(u)) h = Math.imul(h ^ q.charCodeAt(0), 16777619); return (h >>> 0) % LK.FREE; };
   // raw — черновик из редактора: показываем как есть, без проверки прав
+  // флаг-аватарка: квадратная картинка, рисуется один раз
+  const okAv = v => LK.okA(v) || (Number.isInteger(v) && v >= LK.FL0 && v < LK.FL0 + LK.FLAG.length), flagSq = new Map();
+  function flagAv(v) {
+    const id = LK.FLAG[v - LK.FL0]; let q = flagSq.get(id);
+    if (!q) { const c = document.createElement('canvas'); c.width = c.height = 96; paintFlag(c.getContext('2d'), id, 0, 0, 96, 96); q = c.toDataURL(); flagSq.set(id, q); } return q;
+  }
+  const avSrc = (av, ac) => av >= LK.FL0 ? flagAv(av) : LK.avatarUrl(av, ac >= 0 ? ac : undefined);
   function lookOf(u, raw) {
     const x = raw || extraOf(u), o = raw ? { av: 1, show: 1, motto: 1, card: 1, own: 1 } : lookOpen(u), I = (v, n) => Number.isInteger(v) && v >= 0 && v < n ? v : -1;
-    let av = I(x.av, LK.AV.length); if (av < 0 || (av >= LK.FREE && !o.av)) av = luckyAv(u);
+    let av = okAv(x.av) ? x.av : -1; if (av < 0 || (av >= LK.FREE && !o.av)) av = luckyAv(u);
     let bg = o.card ? Math.max(0, I(x.bg, LK.BG.length)) : 0, fr = o.card ? Math.max(0, I(x.fr, LK.FR.length)) : 0;
     if (bg === LK.FOUND_BG && !o.own) bg = 0; if (fr === LK.FOUND_FR && !o.own) fr = 0;
     return { av, ac: o.av ? I(x.ac, LK.COL.length) : -1, bg, fr, sh: o.show && Array.isArray(x.sh) ? x.sh.filter(q => typeof q === 'string').slice(0, 3) : [], sf: o.show && LSTAT.some(q => q[0] === x.sf) ? x.sf : '', m: o.motto && typeof x.m === 'string' ? x.m.slice(0, 40) : '' };
   }
-  const avImg = (av, ac, cls) => '<img class="' + cls + '" src="' + LK.avatarUrl(av, ac >= 0 ? ac : undefined) + '" alt="">';
+  const avImg = (av, ac, cls) => '<img class="' + cls + (av >= LK.FL0 ? ' fl' : '') + '" src="' + avSrc(av, ac) + '" alt="">';
   const avatarHtml = u => { const L = lookOf(u); return avImg(L.av, L.ac, 'av'); };
   const lookIcon = id => id === 'lookav' ? avImg(6, -1, 'av big') : id === 'lookshow' ? medal(3) : id === 'lookcard' ? '<img class="av big" src="' + LK.bgUrl(4) + '" alt="" style="object-fit:cover">' : '<b style="font-size:22px">«»</b>';
   const LSTAT = [['painted', T('Всего закрашено')], ['cap', T('Захвачено')], ['ret', T('Отбито')], ['city', T('Удары по городам')], ['days', T('Дней подряд')], ['best', T('Лучшее место')], ['inv', T('Друзей позвал')]];
@@ -2948,7 +3031,7 @@
   const profHead = (u, L, sub) => '<div class="pcb" style="background-image:url(' + LK.bgUrl(L.bg) + ')"></div><div class="pch"><span class="pavw">' + avImg(L.av, L.ac, 'pav') + '</span><div><b class="pcn">' + nameHtml(u, '', true) + '</b>' + (L.m ? '<span class="motto">«' + esc(L.m) + '»</span>' : '') + (sub || '') + '</div></div>';
   function renderMyAv() {
     const b = $('#mepr'), A = window.PIXWAR_SITE && window.PIXWAR_AUTH, on = !!(me && A && A.member && A.member()); b.hidden = !on; stage.classList.toggle('haspr', on); if (!on) return;
-    const L = lookOf(uid), src = LK.avatarUrl(L.av, L.ac >= 0 ? L.ac : undefined), im = b.querySelector('img'); if (im.src !== src) im.src = src;
+    const L = lookOf(uid), src = avSrc(L.av, L.ac), im = b.querySelector('img'); if (im.src !== src) im.src = src; im.classList.toggle('fl', L.av >= LK.FL0);
     let seen = '1'; try { seen = localStorage.getItem('pixwar-prof'); } catch (e) { /* */ } b.classList.toggle('nw', !seen);
   }
   // ---------- редактор ----------
@@ -2978,30 +3061,60 @@
       (item ? '<button type="button" class="btn gold" data-lk="buy" data-id="' + id + '"' + (pay ? '' : ' disabled') + '>' + esc(T('Открыть навсегда · ') + store.price(id)) + '</button>' : '') +
       '<button type="button" class="btn" data-lk="buy" data-id="don' + rk + '"' + (pay ? '' : ' disabled') + '>' + esc((item ? T('Или со званием «') : T('Звание «')) + DONS[rk].n + T('» · ') + store.price('don' + rk) + T(' · 30 дней')) + '</button></div>';
   }
+  // все флаги одной картинкой: 171 отдельная тормозила бы список
+  function flagSheet() {
+    if (document.getElementById('flcss')) return; const n = LK.FLAG.length, w = 15, h = Math.ceil(n / w), s = 52, c = document.createElement('canvas'), x = document.createElement('style'); c.width = w * s; c.height = h * s;
+    const q = c.getContext('2d'); LK.FLAG.forEach((id, k) => paintFlag(q, id, (k % w) * s, Math.floor(k / w) * s, s, s)); x.id = 'flcss';
+    // показываем плитку без крайних двух точек, чтобы не выглядывал соседний флаг
+    const r = s / (s - 4), at = (k, m) => ((k + 2 / s) * r / (m * r - 1) * 100).toFixed(3) + '%';
+    x.textContent = '.fla{background-image:url(' + c.toDataURL() + ');background-size:' + w * r * 100 + '% ' + h * r * 100 + '%}' + LK.FLAG.map((id, k) => '.fla.f' + k + '{background-position:' + at(k % w, w) + ' ' + at(Math.floor(k / w), h) + '}').join(''); document.head.append(x);
+  }
+  // картинки фонов рисуются, когда до них долистали
+  function lazyBg(root) {
+    const go = i => { i.src = LK.bgUrl(+i.dataset.bgl); i.removeAttribute('data-bgl'); }, all = [...root.querySelectorAll('img[data-bgl]')]; if (!all.length) return;
+    if (!window.IntersectionObserver) return all.forEach(go);
+    const o = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { o.unobserve(e.target); go(e.target); } }), { root, rootMargin: '160px 0px' }); all.forEach(i => o.observe(i));
+  }
+  const cntN = id => { const c = C.find(q => q && q.id === id); return c ? c.n : ''; };
+  // своя страна первой, остальные по алфавиту
+  const homeFirst = (a, id) => { const my = me && C[me] ? C[me].id : ''; return a.sort((p, q) => (id(q) === my) - (id(p) === my) || cntN(id(p)).localeCompare(cntN(id(q)), LANG)); };
+  // строка над списком: чем открыто или как открыть
+  function lookWhy(key) {
+    const [id, rk] = LOOK_NEED[key], dn = supOfU(uid), o = lookOpen(uid)[key];
+    if (o) return '<p class="lkwhy ok">✓ ' + esc(dn >= rk ? T('Открыто: твоё звание — ') + DONS[dn].n : T('Открыто навсегда')) + '</p>';
+    return '<p class="lkwhy"><b>' + LOCK + esc({ av: T('Бесплатно — первые шесть. Аватарки с замком закрыты'), card: T('Бесплатно — первый фон и простая рамка. Всё с замком закрыто'), show: T('Витрина закрыта'), motto: T('Девиз закрыт') }[key]) + '</b><span>' + esc(T('Откроется со званием ') + (LI ? '“' + DONS[rk].n + '”' : '«' + DONS[rk].n + '»') + T(' или навсегда за ') + store.price(id)) + '</span></p>';
+  }
+  const LOCK = '<svg class="lksvg" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 7V5a4 4 0 0 1 8 0v2h1v7H3V7zm2 0h4V5a2 2 0 0 0-4 0z" fill="currentColor"/></svg>';
+  const lookH = (t, open) => '<h4>' + esc(t) + (open == null ? '' : '<i class="lkst' + (open ? ' ok' : '') + '">' + (open ? '✓ ' + esc(T('открыто')) : LOCK + esc(T('закрыто'))) + '</i>') + '</h4>';
   function drawLook() {
     const el = $('#pcard'), d = LE.d, L = lookOf(uid, d), P = profileData(uid), o = lookOpen(uid), old = el.querySelector('.lkbody'), keep = old && el.dataset.tab === LE.tab ? old.scrollTop : 0;
     const tab = (k, t) => '<button type="button" role="tab" aria-selected="' + (LE.tab === k) + '" data-lk="tab" data-k="' + k + '">' + esc(t) + '</button>', lockI = '<i class="lki" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="M4 7V5a4 4 0 0 1 8 0v2h1v7H3V7zm2 0h4V5a2 2 0 0 0-4 0z" fill="currentColor"/></svg></i>';
-    const pick = (act, k, on, inner, name, locked, cls) => '<button type="button" class="lkp ' + (cls || '') + '" data-lk="' + act + '" data-k="' + esc(k) + '" aria-pressed="' + !!on + '" aria-label="' + esc(name + (locked ? T(' · закрыто') : '')) + '" title="' + esc(name) + '">' + inner + (locked ? lockI : '') + '</button>';
+    const pick = (act, k, on, inner, name, locked, cls) => '<button type="button" class="lkp ' + (cls || '') + (locked ? ' no' : '') + '" data-lk="' + act + '" data-k="' + esc(k) + '" aria-pressed="' + !!on + '" aria-label="' + esc(name + (locked ? T(' · закрыто') : '')) + '" title="' + esc(name) + '">' + inner + (locked ? lockI : '') + '</button>';
     let body = '';
     if (LE.tab === 'av') {
-      body = '<h4>' + esc(T('Бесплатные')) + '</h4><div class="lkg">' + LK.AV.slice(0, LK.FREE).map((a, k) => pick('av', k, d.av === k, avImg(k, d.av === k ? d.ac : -1, 'av'), a[LI])).join('') + '</div>' +
-        '<h4>' + esc(T('Полный набор')) + '</h4><div class="lkg">' + LK.AV.slice(LK.FREE).map((a, i) => pick('av', i + LK.FREE, d.av === i + LK.FREE, avImg(i + LK.FREE, d.av === i + LK.FREE ? d.ac : -1, 'av'), a[LI], !o.av)).join('') + '</div>' +
-        '<h4>' + esc(T('Цвет фона')) + '</h4><div class="lkc">' + LK.COL.map((c, k) => pick('ac', k, d.ac === k || (d.ac < 0 && LK.AV[d.av][2] === k), '', T('Цвет ') + (k + 1), !o.av && LK.AV[d.av][2] !== k, 'c').replace('class="lkp c"', 'class="lkp c" style="background:' + c + '"')).join('') + '</div>';
+      flagSheet(); const fk = homeFirst(LK.FLAG.map((id, k) => k), k => LK.FLAG[k]);
+      body = lookWhy('av') + lookH(T('Бесплатные'), true) + '<div class="lkg">' + LK.AV.slice(0, LK.FREE).map((a, k) => pick('av', k, d.av === k, avImg(k, d.av === k ? d.ac : -1, 'av'), a[LI])).join('') + '</div>' +
+        lookH(T('Полный набор'), !!o.av) + '<div class="lkg">' + LK.AV.slice(LK.FREE).map((a, i) => pick('av', i + LK.FREE, d.av === i + LK.FREE, avImg(i + LK.FREE, d.av === i + LK.FREE ? d.ac : -1, 'av'), a[LI], !o.av)).join('') + '</div>' +
+        (d.av < LK.FL0 ? lookH(T('Цвет фона'), !!o.av) + '<div class="lkc">' + LK.COL.map((c, k) => pick('ac', k, d.ac === k || (d.ac < 0 && LK.AV[d.av][2] === k), '', T('Цвет ') + (k + 1), !o.av && LK.AV[d.av][2] !== k, 'c').replace(/class="lkp c( no)?"/, '$& style="background:' + c + '"')).join('') + '</div>' : '') +
+        lookH(T('Флаги стран · ') + LK.FLAG.length, !!o.av) + '<div class="lkg">' + fk.map(k => pick('av', LK.FL0 + k, d.av === LK.FL0 + k, '<span class="fla f' + k + '"></span>', cntN(LK.FLAG[k]), !o.av)).join('') + '</div>';
     } else if (LE.tab === 'card') {
-      body = '<h4>' + esc(T('Фон')) + '</h4><div class="lkb">' + LK.BG.map((b, k) => pick('bg', k, d.bg === k, '<img src="' + LK.bgUrl(k) + '" alt=""><span>' + esc(b[LI]) + '</span>', b[LI], k > 0 && !(k === LK.FOUND_BG ? o.own : o.card), 'b')).join('') + '</div>' +
-        '<h4>' + esc(T('Рамка')) + '</h4><div class="lkf">' + LK.FR.map((f, k) => pick('fr', k, d.fr === k, '<span class="fs" data-fr="' + k + '"></span><span>' + esc(f[LI]) + '</span>', f[LI], k > 0 && !(k === LK.FOUND_FR ? o.own : o.card), 'f')).join('') + '</div>';
+      const bg = (k, sub) => pick('bg', k, d.bg === k, (k < LK.SIGHT || LK.hasBg(k) ? '<img src="' + LK.bgUrl(k) + '" alt="">' : '<img data-bgl="' + k + '" alt="">') + '<span>' + esc(LK.BG[k][LI]) + (sub ? '<small>' + esc(sub) + '</small>' : '') + '</span>', LK.BG[k][LI] + (sub ? ', ' + sub : ''), k > 0 && !(k === LK.FOUND_BG ? o.own : o.card), 'b');
+      const sg = homeFirst(LK.BG.map((b, k) => k).slice(LK.SIGHT), k => LK.BG[k][3]);
+      body = lookWhy('card') + lookH(T('Фон'), !!o.card) + '<div class="lkb">' + LK.BG.slice(0, LK.SIGHT).map((b, k) => bg(k, k === LK.FOUND_BG ? T('только у Основателя') : k ? '' : T('бесплатно'))).join('') + '</div>' +
+        lookH(T('Рамка'), !!o.card) + '<div class="lkf">' + LK.FR.map((f, k) => pick('fr', k, d.fr === k, '<span class="fs" data-fr="' + k + '"></span><span>' + esc(f[LI]) + '</span>', f[LI], k > 0 && !(k === LK.FOUND_FR ? o.own : o.card), 'f')).join('') + '</div>' +
+        lookH(T('Достопримечательности · ') + sg.length, !!o.card) + '<div class="lkb">' + sg.map(k => bg(k, cntN(LK.BG[k][3]))).join('') + '</div>';
     } else if (LE.tab === 'show') {
       const mine = []; for (const z of ORDERS) { const lv = B && B.ord ? B.ord[z[0]] || 0 : 0; if (lv) mine.push('o.' + z[0] + '.' + lv); } for (const z of P.ords) mine.push('s.' + z[0] + '.' + z[1]);
       d.sh = d.sh.map(q => mine.find(m => m.split('.').slice(0, 2).join('.') === q.split('.').slice(0, 2).join('.') && (q[0] === 'o' || m === q))).filter(Boolean);
-      body = '<h4>' + esc(T('Награды · до трёх')) + '</h4>' + (mine.length ? '<div class="lkm">' + mine.map(q => { const a = lookAward(q, P); return pick('sh', q, d.sh.includes(q), a[0] + '<span>' + esc(a[1]) + '</span>', a[1], !o.show, 'm'); }).join('') + '</div>' : '<p class="mute">' + esc(T('Наград пока нет. Ордена дают за удары, серию дней, задания и сезоны: смотри «Обоз» → «Ордена».')) + '</p>') +
+      body = lookWhy('show') + '<h4>' + esc(T('Награды · до трёх')) + '</h4>' + (mine.length ? '<div class="lkm">' + mine.map(q => { const a = lookAward(q, P); return pick('sh', q, d.sh.includes(q), a[0] + '<span>' + esc(a[1]) + '</span>', a[1], !o.show, 'm'); }).join('') + '</div>' : '<p class="mute">' + esc(T('Наград пока нет. Ордена дают за удары, серию дней, задания и сезоны: смотри «Обоз» → «Ордена».')) + '</p>') +
         '<h4>' + esc(T('Любимая цифра')) + '</h4><div class="lks">' + LSTAT.map(([k, t]) => pick('sf', k, d.sf === k, '<b>' + esc(lookStat(P, k)) + '</b><span>' + esc(t) + '</span>', t, !o.show, 's')).join('') + '</div>';
     } else {
-      body = '<h4><label for="lkmot">' + esc(T('Девиз под ником')) + '</label></h4><input id="lkmot" maxlength="40" autocomplete="off" value="' + esc(d.m) + '" placeholder="' + esc(T('Например: Ни шагу назад')) + '"><p class="mute">' + esc(T('До 40 знаков. Его видят все: в карточке и в рейтинге. Грубые слова не пройдут.')) + '</p>';
+      body = lookWhy('motto') + '<h4><label for="lkmot">' + esc(T('Девиз под ником')) + '</label></h4><input id="lkmot" maxlength="40" autocomplete="off" value="' + esc(d.m) + '" placeholder="' + esc(T('Например: Ни шагу назад')) + '"><p class="mute">' + esc(T('До 40 знаков. Его видят все: в карточке и в рейтинге. Грубые слова не пройдут.')) + '</p>';
     }
     el.innerHTML = '<div class="pc lk" role="document" data-fr="' + L.fr + '"><button type="button" class="pcx" data-pcx aria-label="' + esc(T('Закрыть')) + '">×</button>' + profHead(uid, L) + '<div id="lkshow">' + showcase(uid, L, P) + '</div>' +
       '<div class="lktabs" role="tablist">' + tab('av', T('Аватар')) + tab('card', T('Карточка')) + tab('show', T('Награды')) + tab('motto', T('Девиз')) + '</div><div class="lkbody">' + body + '</div>' +
       '<div class="lkfoot"><div id="lkbuy">' + lookFoot() + '</div><div class="lkrow"><button type="button" class="btn" data-lk="back">' + esc(T('Назад')) + '</button><button type="button" class="btn gold" data-lk="save">' + esc(T('Сохранить')) + '</button></div></div></div>';
-    el.dataset.tab = LE.tab; el.hidden = false; el.setAttribute('aria-label', T('Настроить профиль')); el.querySelector('.lkbody').scrollTop = keep;
+    el.dataset.tab = LE.tab; el.hidden = false; el.setAttribute('aria-label', T('Настроить профиль')); const lb = el.querySelector('.lkbody'); lb.scrollTop = keep; lazyBg(lb);
   }
   async function saveLook(btn) {
     const d = LE.d, lock = lookLocks(d), out = {};
@@ -3021,7 +3134,7 @@
     if (a === 'save') return void saveLook(b);
     if (a === 'buy') { try { localStorage.setItem(LOOK_KEY, JSON.stringify({ ...d, tab: LE.tab })); } catch (x) { /* */ } store.buyNow(b.dataset.id); return; }
     if (a === 'tab') LE.tab = k;
-    else if (a === 'av') { d.av = +k; d.ac = -1; } else if (a === 'ac') d.ac = LK.AV[d.av][2] === +k ? -1 : +k;
+    else if (a === 'av') { d.av = +k; d.ac = -1; } else if (a === 'ac') d.ac = d.av >= LK.FL0 || LK.AV[d.av][2] === +k ? -1 : +k;
     else if (a === 'bg') d.bg = +k; else if (a === 'fr') d.fr = +k; else if (a === 'sf') d.sf = d.sf === k ? '' : k;
     else if (a === 'sh') { if (d.sh.includes(k)) d.sh = d.sh.filter(q => q !== k); else if (d.sh.length < 3) d.sh = d.sh.concat(k); else return toast(T('В витрине три места: сними одну награду'), true); }
     drawLook(); const f = $('#pcard').querySelector('[data-lk="' + a + '"][data-k="' + k + '"]'); if (f) f.focus({ preventScroll: true });
@@ -3225,10 +3338,10 @@
     { n: T('Меценат'), price: '$20', col: '#7A3E9D', e: 7, r: 1.2 },
     { n: T('Основатель'), price: '$50', col: '#A06A00', e: 10, r: 1.25 }];
   const DON_PERKS = [null,
-    [T('Звезда ★ и синее имя в рейтинге'), T('Все аватарки и цвета фона для них'), T('Имя в титрах таймлапса: «Сезон поддержали»')],
+    [T('Звезда ★ и синее имя в рейтинге'), T('Все аватарки, флаги стран и цвета фона'), T('Имя в титрах таймлапса: «Сезон поддержали»')],
     [T('Всё, что у Сторонника'), T('Витрина наград в профиле'), T('Свой цвет вспышки, когда ты закрашиваешь клетку, — её видят все'), T('Рамка флага в списке игроков'), T('+3 к запасу энергии')],
     [T('Всё, что у Знаменосца'), T('Девиз под ником в карточке и рейтинге'), T('Сияющая звезда у имени'), T('+5 к запасу энергии, заряд в 1,1 раза быстрее')],
-    [T('Всё, что у Покровителя'), T('Фоны и рамки карточки игрока'), T('Салют на карте, когда ты берёшь клетку'), T('Золотая рамка на карточке 9:16'), T('+7 к запасу энергии, заряд в 1,2 раза быстрее'), T('+1 бомба каждый день')],
+    [T('Всё, что у Покровителя'), T('Фоны и рамки карточки, 50 достопримечательностей'), T('Салют на карте, когда ты берёшь клетку'), T('Золотая рамка на карточке 9:16'), T('+7 к запасу энергии, заряд в 1,2 раза быстрее'), T('+1 бомба каждый день')],
     [T('Всё, что у Мецената'), T('Свои фон и рамка карточки — навсегда'), T('Вечное место в «Зале основателей»'), T('Первая строка титров таймлапса'), T('+10 к запасу энергии, заряд в 1,25 раза быстрее'), T('+1 бомба каждый день')]];
   const sups = new Map(), hall = new Map();
   const unl=()=>LIVE?grantMap.get(myPid)===true:!!st?.practice;

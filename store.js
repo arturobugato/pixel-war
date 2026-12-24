@@ -55,10 +55,10 @@ window.createPWStore=function(host){
     bombs3:t('В резерв аккаунта','Added to account reserves'),
     bombs10:t('В резерв аккаунта','Added to account reserves'),
     refill:t('Три пополнения по 10','Three refills of 10'),
-    lookav:t('22 аватарки и цвет фона · навсегда. Или со званием «Сторонник»','22 avatars and a background colour · forever. Or with the Supporter rank'),
+    lookav:t('22 аватарки, флаги 171 страны и цвет фона · навсегда. Или со званием «Сторонник»','22 avatars, 171 country flags and a background colour · forever. Or with the Supporter rank'),
     lookshow:t('Три награды и любимая цифра в карточке · навсегда. Или со званием «Знаменосец»','Three awards and a favourite stat on your card · forever. Or with the Standard-bearer rank'),
     lookmotto:t('До 40 знаков в карточке и рейтинге · навсегда. Или со званием «Покровитель»','Up to 40 characters on your card and in the ranking · forever. Or with the Patron rank'),
-    lookcard:t('7 фонов и 5 рамок карточки игрока · навсегда. Или со званием «Меценат»','7 backgrounds and 5 frames for your player card · forever. Or with the Benefactor rank'),
+    lookcard:t('50 достопримечательностей, ещё 7 фонов и 5 рамок карточки · навсегда. Или со званием «Меценат»','50 landmarks, 7 more backgrounds and 5 frames for your card · forever. Or with the Benefactor rank'),
   };
   // донатные звания: описание даёт игра (те же бонусы, что в «Бустах»)
   for(let k=1;k<=5;k++)info['don'+k]=(host.donInfo&&host.donInfo(k))||t('30 дней','30 days');

@@ -66,10 +66,15 @@
     ['Космос', 'Space', g => { sky(g, ['#0A0B1E', '#100F2B', '#17133A', '#1E1747']); const r = rnd(28); for (let k = 0; k < 90; k++) R(g, ['#FFFFFF', '#8FC6EA', '#F2B632', '#B9A4F0'][k % 4], Math.floor(r() * BW), Math.floor(r() * BH), 1, 1); for (let y = -10; y <= 10; y++) { const w = Math.round(Math.sqrt(100 - y * y)); R(g, ['#D8553F', '#E8822E', '#C8472F'][Math.abs(y) % 3], 122 - w, 16 + y, w * 2, 1); } for (let x = -18; x <= 18; x++) R(g, '#F0D9A0', 122 + x, Math.round(16 + x * .28), 1, 1); for (let y = -4; y <= 4; y++) { const w = Math.round(Math.sqrt(16 - y * y)); R(g, '#8FC6EA', 44 - w, 11 + y, w * 2, 1); } }],
     ['Золотой запас', 'Gold reserve', g => { sky(g, ['#6E4708', '#8A5C0C', '#A8730F', '#C08915']); for (let y = 0; y < BH; y += 6) for (let x = (y / 6 % 2) * -8; x < BW; x += 16) { R(g, '#F2B632', x, y, 15, 5); R(g, '#FFE08A', x, y, 15, 1); R(g, '#FFE08A', x, y, 1, 5); R(g, '#B47C12', x, y + 4, 15, 1); } const r = rnd(4); for (let k = 0; k < 16; k++) { const x = Math.floor(r() * BW), y = Math.floor(r() * BH); R(g, '#FFFFFF', x, y - 1, 1, 3); R(g, '#FFFFFF', x - 1, y, 3, 1); } }]
   ];
-  const bgUrl = k => { if (!(Number.isInteger(k) && BG[k])) k = 0; return img(BG[k][2], BW, BH, 'b' + k); };
+  // с девятого номера — достопримечательности из sights.js: [название, name, рисунок, страна]
+  const SIGHT = BG.length, SG = root.PWSights; if (SG) for (const q of SG.S) BG.push([q[1], q[2], q[3], q[0]]);
+  const hasBg = k => cache.has('b' + k);
+  const bgUrl = k => { if (!(Number.isInteger(k) && BG[k])) k = 0; return k < SIGHT ? img(BG[k][2], BW, BH, 'b' + k) : img(BG[k][2], SG.W, SG.H, 'b' + k); };
+  // флаги-аватарки: номер аватарки = 100 + место в этом списке (порядок не менять, новое — в конец)
+  const FLAG = 'RUS UKR POL DEU FRA ITA BLR GBR ESP PRT NLD BEL AUT IRL HUN ROU BGR CHE SWE DNK FIN NOR EST LVA LTU CZE SVK MDA SRB HRV GRC GEO ARM AZE KAZ UZB KGZ TJK TKM MNG TUR ISR IRN SAU ARE EGY ZAF CHN JPN KOR PRK IND PAK VNM IDN THA USA CAN MEX BRA ARG CHL COL CUB AUS NZL URY MYS BOL PER CYP PSE LBN ETH SSD SOM KEN MWI TZA SYR SOL SUR GUY MAR ESH CRI NIC COG COD BTN NAM OMN KHM LUX MKD ALB MNE UNK LAO LBY TUN ZMB SLE GIN LBR CAF SDN DJI ERI IRQ CIV MLI SEN NGA BEN AGO SVN QAT BWA ZWE HTI DOM TCD KWT SLV GTM TLS BRN DZA MOZ SWZ BDI RWA MMR BGD AFG BIH UGA HND ECU PRY JOR NPL LSO CMR GAB NER BFA TGO GHA GNB BLZ PAN VEN PNG YEM MRT GNQ GMB CYN MDG PHL LKA TWN ISL TTO JAM BHS SLB FJI VUT'.split(' ');
   // рамки: сами стили в index.html, .pc[data-fr="N"]
   const FR = [['Простая', 'Plain'], ['Сталь', 'Steel'], ['Алая', 'Scarlet'], ['Лесная', 'Forest'], ['Неон', 'Neon'], ['Золотая', 'Golden'], ['Корона', 'Crown']];
-  // последние фон и рамка — только у звания «Основатель»
-  const api = { AV, FREE, COL, img, avatarUrl, okA, BG, bgUrl, FR, FOUND_BG: BG.length - 1, FOUND_FR: FR.length - 1 };
+  // фон 8 и рамка 6 — только у звания «Основатель»
+  const api = { AV, FREE, COL, img, avatarUrl, okA, BG, bgUrl, hasBg, SIGHT, FLAG, FL0: 100, FR, FOUND_BG: 8, FOUND_FR: 6 };
   root.PWLook = api;
 })(window);

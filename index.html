@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Пиксельная война</title>
-<meta name="pw-build" content="32a51558">
+<meta name="pw-build" content="4eb3c86f">
 <meta name="description" content="Pixel War: a free browser game on a real world map. Pick a country, paint cells and push the front together with other players.">
 <meta property="og:title" content="Pixel War">
 <meta property="og:description" content="Pick a country and take over the world cell by cell with your friends. Free, right in your browser.">
@@ -752,8 +752,12 @@ img.av{width:24px;height:24px;image-rendering:pixelated;border-radius:3px;vertic
 .lkp{position:relative;padding:3px;border:2px solid transparent;border-radius:6px;background:none;color:var(--ink);font:600 12.5px/1.2 var(--ui);cursor:pointer}.lkp[aria-pressed=true]{border-color:var(--ink);background:#F2B632}.lkp:hover{border-color:rgba(29,34,36,.4)}
 .lki{position:absolute;right:2px;bottom:2px;width:18px;height:18px;border-radius:50%;background:#1D2224;color:#F2B632;display:flex;align-items:center;justify-content:center}.lki svg{width:11px;height:11px}
 .lkg{display:grid;grid-template-columns:repeat(6,1fr);gap:4px}.lkg img.av{display:block;width:100%;height:auto;margin:0}
+.lkp.no>img,.lkp.no>.fla,.lkp.no>.fs{filter:grayscale(.5);opacity:.6}.lkp.no[aria-pressed=true]>img,.lkp.no[aria-pressed=true]>.fla,.lkp.no[aria-pressed=true]>.fs{filter:none;opacity:1}.lkp.no>span:not(.fla):not(.fs){color:#5B676C}.lkp.c.no{opacity:.6}
+.fla{display:block;width:100%;aspect-ratio:1;border:1px solid rgba(29,34,36,.5);border-radius:3px}img.fl{image-rendering:auto!important}.lkb small{display:block;font-weight:400;font-size:11.5px;color:#4E5A60}
+.lkbody h4{display:flex;align-items:center;justify-content:space-between;gap:8px}.lkst{flex:none;display:inline-flex;align-items:center;gap:4px;padding:2px 7px;border-radius:9px;background:#1D2224;color:#F2B632;font:600 11.5px/1.3 var(--ui);letter-spacing:0;text-transform:none;font-style:normal}.lkst.ok{background:#DDEBD8;color:#235B2F}.lksvg{width:11px;height:11px;flex:none}
+.lkwhy{margin:10px 0 0;padding:8px 10px;border:1.5px solid #C98A12;background:#FBEFD0;font-size:13px;line-height:1.35}.lkwhy b,.lkwhy span{display:block}.lkwhy .lksvg{width:13px;height:13px;margin-right:5px;vertical-align:-1px}.lkwhy.ok{border-color:#7FA877;background:#EDF5EA;color:#235B2F;font-weight:600}
 .lkc{display:flex;flex-wrap:wrap;gap:8px}.lkp.c{width:42px;height:42px;border:2px solid rgba(29,34,36,.35)}.lkp.c[aria-pressed=true]{border:4px solid var(--ink);box-shadow:0 0 0 2px #F2B632}
-.lkb{display:grid;grid-template-columns:repeat(2,1fr);gap:6px}.lkb img{display:block;width:100%;height:46px;object-fit:cover;image-rendering:pixelated;border:1px solid var(--ink)}.lkb span{display:block;padding:4px 0 2px}.lkb .lki{bottom:26px;right:6px}
+.lkb{display:grid;grid-template-columns:repeat(2,1fr);gap:6px}.lkb img{display:block;width:100%;height:46px;object-fit:cover;image-rendering:pixelated;border:1px solid var(--ink)}.lkb span{display:block;padding:4px 0 2px}.lkb .lki{bottom:auto;top:28px;right:6px}
 .lkf{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}.lkf .fs{display:block;height:40px;border:3px solid var(--ink);background:#FBF8EE}.lkf .fs[data-fr="1"]{border:6px solid #8C979E}.lkf .fs[data-fr="2"]{border:6px solid #C8372D}.lkf .fs[data-fr="3"]{border:6px solid #3F8450}.lkf .fs[data-fr="4"]{border:6px solid #6B6BFF;box-shadow:0 0 8px #6B6BFF}.lkf .fs[data-fr="5"]{border:6px solid #D9A02B}.lkf .fs[data-fr="6"]{border:6px double #B47C12;background:#F2B632}.lkf .lkp>span:last-of-type{display:block;padding-top:4px}.lkf .lki{bottom:24px}
 .lkm{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}.lkm svg.medal,.lkm svg.cmedal{display:block;width:34px;height:42px;margin:2px auto 4px}.lkm .lkp,.lks .lkp{border:1.5px solid rgba(29,34,36,.25);padding:6px 4px;text-align:center}.lkm .lkp[aria-pressed=true],.lks .lkp[aria-pressed=true]{border-color:var(--ink)}
 .lks{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}.lks b{display:block;font-size:17px}
@@ -1229,16 +1233,17 @@ img.av{width:24px;height:24px;image-rendering:pixelated;border-radius:3px;vertic
 @media(prefers-reduced-motion:reduce){#lvl.gift,#lvl.gift .gf svg,#lvl .gain.go,#lvl.up .lv b{animation:none}#lvl.gift{box-shadow:0 0 0 3px #F2B632}#lvl .fill{transition:none}}
 </style>
 <script src="config.js?v=0a202165"></script>
-<script src="fb.js?v=b5e0c809"></script>
-<script src="en.js?v=a0fe20f6"></script>
-<script src="news.js?v=98e29f57"></script>
+<script src="fb.js?v=50d6c6c5"></script>
+<script src="en.js?v=3bc10eb9"></script>
+<script src="news.js?v=f92e17bb"></script>
 <script src="qr.js?v=d894840b"></script>
 <script src="payments/catalog.js?v=8e5f3a6b"></script>
-<script src="look.js?v=f98b3fc4"></script>
-<script src="store.js?v=a775b04c"></script>
+<script src="sights.js?v=8d943fd1"></script>
+<script src="look.js?v=390427b6"></script>
+<script src="store.js?v=ea575089"></script>
 <script src="quiz.js?v=32dda737"></script>
 <script src="pen.js?v=b648e7cd"></script>
-<script src="game.js?v=64b59b54"></script>
+<script src="game.js?v=49eba10a"></script>
 <script defer src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{"token": "ed4d61533bcb4823b5f036ac5a02ff21"}'></script>
 </body>
 </html>
