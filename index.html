@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Пиксельная война</title>
-<meta name="pw-build" content="a1bd87b3">
+<meta name="pw-build" content="ee5bcd1f">
 <meta name="description" content="Pixel War: a free browser game on a real world map. Pick a country, paint cells and push the front together with other players.">
 <meta property="og:title" content="Pixel War">
 <meta property="og:description" content="Pick a country and take over the world cell by cell with your friends. Free, right in your browser.">
@@ -156,6 +156,7 @@ td.ff img,td.ff .chip{outline:2px solid #C9971E;outline-offset:1px}
   <div id="more" role="menu" hidden><button type="button" role="menuitem" data-open="tools">Штаб и слои карты</button>
     <button type="button" role="menuitem" data-open="legend">Условные знаки</button>
     <button type="button" role="menuitem" data-open="rules">Как играть</button>
+    <button type="button" role="menuitem" data-x="send">Подарить ходы</button>
     <a role="menuitem" href="terms/" target="_blank" rel="noopener">Условия и конфиденциальность</a>
     <button type="button" role="menuitem" id="pinm" aria-haspopup="dialog" hidden>Закрепить на телефоне</button>
     <div class="mh">Части света</div>
@@ -684,6 +685,26 @@ img.flag{display:inline-block;vertical-align:-1px;margin-right:5px;border-radius
 #invbox .pnb .btn{white-space:nowrap}#invbox .pnb .btn{padding-left:10px;padding-right:10px}#invbox .pnb .btn.gold{flex:2.8;letter-spacing:.04em}
 #giftbox{align-items:center}#giftbox .pinc{text-align:center;padding:22px 18px 18px;width:min(360px,100%)}#giftbox .gfi{display:inline-flex;width:64px;height:64px;align-items:center;justify-content:center;border-radius:50%;background:#F2B632;animation:pinup .5s cubic-bezier(.2,1.6,.4,1) both}#giftbox .gfi svg{width:36px;height:36px;fill:none;stroke:#3A2700;stroke-width:1.8;stroke-linejoin:round;stroke-linecap:round}#giftbox .gff{margin:12px 0 6px;font-weight:700;color:#8A5A00}#giftbox .gfn{font:800 54px/1 var(--ui);color:#1F6B34;margin:8px 0 0}#giftbox .gfs{font-weight:700;font-size:16px;margin:2px 0 12px}
 @media (min-width:761px){#invbox{align-items:center}}
+/* подарить ходы другому игроку */
+#sendbox{position:fixed;inset:0;z-index:90;display:flex;align-items:center;justify-content:center;padding:12px;background:rgba(29,34,36,.5);animation:arbg .25s ease-out both}
+#sendbox .pinc{position:relative;width:min(420px,100%);max-height:100%;display:flex;flex-direction:column;padding:18px 16px 16px;background:#FBF8EE;color:var(--ink);border:3px solid var(--ink);box-shadow:0 14px 34px rgba(29,34,36,.35);overflow:hidden}
+#sendbox h2{margin:0 44px 6px 0;font-family:var(--disp);font-weight:400;font-size:23px;line-height:1.12;letter-spacing:.03em;text-transform:uppercase}
+#sendbox .sdb{display:flex;flex-direction:column;min-height:0}#sendbox p{margin:0}
+#sendbox .sdx{position:absolute;right:6px;top:6px;width:44px;height:44px;border:0;background:none;color:var(--ink);font:400 27px/1 var(--ui);cursor:pointer}
+#sendbox .sdl{display:block;margin:10px 0 6px;font:700 13.5px var(--ui);color:var(--muted)}
+#sendbox input{width:100%;min-height:46px;padding:8px 12px;border:2px solid var(--ink);border-radius:6px;background:#fff;color:var(--ink);font:600 16px var(--ui)}
+#sendbox .sdlist{height:min(318px,46vh);margin-top:8px;overflow-y:auto;overscroll-behavior:contain;border-top:1.5px dashed rgba(29,34,36,.3)}#sendbox .sdlist .mute{padding:14px 2px;font-size:14px;line-height:1.4}
+#sendbox .sdr{display:flex;align-items:center;gap:10px;width:100%;min-height:52px;padding:6px 4px;border:0;border-bottom:1.5px dashed rgba(29,34,36,.3);background:none;color:var(--ink);text-align:left;cursor:pointer}
+#sendbox button.sdr:hover,#sendbox button.sdr:focus-visible{background:#F3E7C6}#sendbox .sdr.on{cursor:default;border:2px solid var(--ink);border-radius:6px;background:#fff;padding:6px 8px}
+#sendbox .sdr>span:not(.sdc){flex:1;min-width:0}#sendbox .sdr>:first-child{flex:none;width:34px;height:34px;margin:0}
+#sendbox .sdr b{display:block;font:700 15.5px/1.25 var(--ui);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#sendbox .sdr i{display:block;font:500 13px/1.3 var(--ui);color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#sendbox .sdr i .flag{width:17px;height:11px;margin-right:5px;vertical-align:-1px}#sendbox .sdr em{font-style:normal;font-weight:700;color:var(--good)}
+#sendbox .sdc{flex:none;min-height:40px;padding:4px 10px;border:0;background:none;color:var(--gold);font:700 14px var(--ui);text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+#sendbox .sdn{display:flex;flex-wrap:wrap;gap:6px}#sendbox .sdn button{flex:1 1 60px;min-height:46px;padding:4px 8px;border:2px solid rgba(29,34,36,.35);border-radius:6px;background:#fff;color:var(--ink);font:800 17px var(--ui);font-variant-numeric:tabular-nums;white-space:nowrap;cursor:pointer}#sendbox .sdn button[aria-pressed=true]{border-color:var(--ink);background:#F2B632}
+#sendbox .sdm{margin-top:8px;font-size:13px;line-height:1.4;color:var(--muted)}
+#sendbox .pnb{display:flex;gap:10px;margin-top:14px}#sendbox .pnb .btn{flex:1;min-height:48px;text-align:center}
+#sendbox .sdok{display:flex;flex-direction:column;align-items:center;text-align:center;padding:10px 0 2px}#sendbox .gfi{display:inline-flex;width:64px;height:64px;align-items:center;justify-content:center;border-radius:50%;background:#F2B632;animation:pinup .5s cubic-bezier(.2,1.6,.4,1) both}#sendbox .gfi svg{width:36px;height:36px;fill:none;stroke:#3A2700;stroke-width:1.8;stroke-linejoin:round;stroke-linecap:round}#sendbox .gfn{font:800 50px/1 var(--ui);color:#1F6B34;margin:12px 0 2px}#sendbox .gfs{font-weight:700;font-size:16px}
+#sendbox button:focus-visible,#sendbox input:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){#sendbox,#sendbox .gfi{animation:none}}
 @media (prefers-reduced-motion:reduce){:is(#pinbox,#invbox,#giftbox),:is(#pinbox,#invbox,#giftbox) .pinc{animation:none}}
 #namebox{position:fixed;inset:0;z-index:100;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(29,34,36,.5)}
 #namebox .nb{width:min(400px,100%);padding:20px 18px 16px;background:#FBF8EE;color:var(--ink);border:3px solid var(--ink);box-shadow:inset 0 0 0 3px #FBF8EE,inset 0 0 0 4.5px var(--ink),0 14px 34px rgba(29,34,36,.35)}
@@ -1290,8 +1311,8 @@ img.av{width:24px;height:24px;image-rendering:pixelated;border-radius:3px;vertic
 </style>
 <script src="config.js?v=0a202165"></script>
 <script src="fb.js?v=50d6c6c5"></script>
-<script src="en.js?v=6b39fb5e"></script>
-<script src="news.js?v=548625ae"></script>
+<script src="en.js?v=d0ddee12"></script>
+<script src="news.js?v=92c0e29c"></script>
 <script src="qr.js?v=d894840b"></script>
 <script src="payments/catalog.js?v=8e5f3a6b"></script>
 <script src="sights.js?v=8d943fd1"></script>
@@ -1299,7 +1320,7 @@ img.av{width:24px;height:24px;image-rendering:pixelated;border-radius:3px;vertic
 <script src="store.js?v=ea575089"></script>
 <script src="quiz.js?v=32dda737"></script>
 <script src="pen.js?v=b648e7cd"></script>
-<script src="game.js?v=f54203eb"></script>
+<script src="game.js?v=fa885568"></script>
 <script defer src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{"token": "ed4d61533bcb4823b5f036ac5a02ff21"}'></script>
 </body>
 </html>

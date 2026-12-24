@@ -1625,6 +1625,67 @@
     el.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Escape') { e.preventDefault(); close(); } else if (e.key === 'Tab') e.preventDefault(); });
     document.body.appendChild(el); el.querySelector('button').focus({ preventScroll: true }); jingle('city-won');
   }
+  // подарок от игроков: одно окно на все новые подарки
+  function friendNote(p) {
+    if (!p || !p.fr2 || !me || !B || !bagReady || liveLoading || lapse || document.hidden || crBusy() || season.start === undefined) return;
+    const seen = B.gf.s === season.start ? B.gf.f || 0 : 0; let n = p.fr2.tot - seen; if (n <= 0) return;
+    const from = []; let k = n; for (const x of p.fr2.l.slice().reverse()) { if (k <= 0) break; k -= x[1]; if (!from.includes(x[0])) from.push(x[0]); }
+    if (from.some(u => !names.get(u) && !isHiddenU(u)) && Date.now() - frWait < 8000) { if (!frWait) { frWait = Date.now(); refreshNames(); } return; } frWait = 0;
+    B.gf = { s: season.start, n: B.gf.s === season.start ? B.gf.n : 0, f: p.fr2.tot }; bagTouch(); closeMenus();
+    const el = document.createElement('div'), back = document.activeElement, one = from.length === 1 && !isHiddenU(from[0]) ? from[0] : '';
+    el.id = 'giftbox'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-labelledby', 'gfh');
+    el.innerHTML = '<div class="pinc"><span class="gfi" aria-hidden="true">' + GIFT_SVG + '</span><p class="gff">' + esc((from.length > 1 ? T('От игроков: ') : T('От игрока ')) + from.map(u => publicName(u)).join(', ')) + '</p><h2 id="gfh">' + esc(T('Тебе подарок')) + '</h2><p class="gfn">+' + n + '</p><p class="gfs">' + esc(plural(n, T('ход'), T('хода'), T('ходов'))) + '</p>' +
+      '<p>' + esc(T('Подаренные ходы тратятся, когда кончается обычная энергия, и хранятся до конца сезона.')) + '</p><div class="pnb">' + (one ? '<button type="button" class="btn" data-g="re">' + esc(T('Подарить в ответ')) + '</button>' : '') + '<button type="button" class="btn gold" data-g="ok">' + esc(T('Забрать')) + '</button></div></div>';
+    const close = () => { el.remove(); if (back && back.isConnected && back.focus) back.focus({ preventScroll: true }); };
+    el.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; close(); if (b.dataset.g === 're') sendBox(one); });
+    el.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Escape') { e.preventDefault(); close(); } });
+    document.body.appendChild(el); el.querySelector('[data-g=ok]').focus({ preventScroll: true }); jingle('city-won');
+  }
+  let frWait = 0;
+  const GIFT_SVG = '<svg viewBox="0 0 24 24"><path d="M4 11h16v9H4zM3 7h18v4H3zM12 7v13M12 7c-1.500-4-6-4.500-6-1.800C6 7 9 7 12 7c3 0 6 0 6-1.800C18 2.500 13.500 3 12 7z"/></svg>';
+  // «Подарить ходы»: поиск по нику → сколько → отправить
+  function sendBox(u0) {
+    if (!LIVE || !uid) return; const why = !season || !seasonActive() || liveLoading ? T('Подарить можно, когда идёт сезон') : !me || !players.get(myPid) ? T('Сначала выбери страну') : !canWrite ? T('Сначала войди в игру') : '';
+    if (why) { toast(why, true); return; }
+    $('#sendbox')?.remove(); closeMenus(); refreshNames();
+    const el = document.createElement('div'), back = document.activeElement; let to = u0 && players.get(safeId(u0)) ? u0 : '', q = '', n = 10, busy = false, sent = 0;
+    el.id = 'sendbox'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-labelledby', 'sdh');
+    el.innerHTML = '<div class="pinc"><button type="button" class="sdx" data-s="x" aria-label="' + esc(T('Закрыть')) + '">×</button><h2 id="sdh">' + esc(T('Подарить ходы')) + '</h2><div class="sdb"></div></div>';
+    const box = el.querySelector('.sdb'), P0 = () => players.get(myPid), norm = s => String(s || '').toLowerCase().replace(/ё/g, 'е').replace(/^@/, '').trim();
+    const row = (u, chosen) => { const p = players.get(safeId(u)), on = onlineU.has(u); return (chosen ? '<div class="sdr on">' : '<button type="button" class="sdr" data-s="to" data-u="' + esc(u) + '">') + avatarHtml(u) + '<span><b>' + esc(publicName(u)) + '</b><i>' + flagImg(p.ci, 11) + esc(C[p.ci].n) + (on ? ' · <em>' + esc(T('в игре')) + '</em>' : '') + '</i></span>' + (chosen ? '<button type="button" class="sdc" data-s="no">' + esc(T('Другой')) + '</button></div>' : '</button>'); };
+    const list = () => {
+      const s = norm(q), L = [...players.values()].filter(p => p.u !== uid && !p.anon && !isHiddenU(p.u) && names.get(p.u)).map(p => [p.u, norm(names.get(p.u)), p]).filter(x => !s || x[1].includes(s));
+      L.sort((a, b) => (s ? b[1].startsWith(s) - a[1].startsWith(s) : 0) || onlineU.has(b[0]) - onlineU.has(a[0]) || (b[2].ci === me) - (a[2].ci === me) || (a[1] < b[1] ? -1 : 1));
+      return L.length ? L.slice(0, 30).map(x => row(x[0])).join('') : '<p class="mute">' + esc(s ? T('Такого ника нет среди игроков сезона. Дарить можно тем, кто уже выбрал страну.') : T('Других игроков в этом сезоне пока нет')) + '</p>';
+    };
+    const room = () => { const p = P0(), t = Date.now(); charge(p, t); return sendRoom(p, players.get(safeId(to)), t); };
+    const amt = () => {
+      const [a, b] = room(), m = Math.min(SEND_MAX, a + b), opts = [...new Set([5, 10, 20, 50, 100].filter(x => x < m).concat(m > 0 ? [m] : []))]; if (!opts.includes(n)) n = opts.includes(10) ? 10 : opts[opts.length - 1] || 0;
+      const p = P0(), low = p.stats.painted < SEND_MIN && !unl();
+      return '<p class="sdl">' + esc(T('Сколько')) + '</p>' + (m ? '<div class="sdn">' + opts.map(x => '<button type="button" data-s="n" data-n="' + x + '" aria-pressed="' + (x === n) + '">' + (x === m ? esc(T('Все')) + ' · ' : '') + x + '</button>').join('') + '</div>' : '') +
+        '<p class="sdm">' + esc(m ? T('Обычных: ') + a + T(' · купленных: ') + b + T('. Сначала уйдут обычные, их можно дарить до 50 в день.') : low ? T('Обычные ходы можно дарить после 30 закрашенных клеток. Купленные — сразу.') : p.energy.n < 1 ? T('Сейчас нет свободных ходов. Подожди, пока накопится энергия.') : T('На сегодня лимит обычных ходов исчерпан: 50 в день на того, кто дарит, и на того, кто получает. Купленные дарить можно.')) + '</p>' +
+        '<div class="pnb"><button type="button" class="btn gold" data-s="go"' + (m && !busy ? '' : ' disabled') + '>' + esc(n ? T('Подарить ') + n + ' ' + plural(n, T('ход'), T('хода'), T('ходов')) : T('Подарить')) + '</button></div>';
+    };
+    const draw = () => {
+      if (sent) box.innerHTML = '<div class="sdok"><span class="gfi" aria-hidden="true">' + GIFT_SVG + '</span><p class="gfn">+' + sent + '</p><p class="gfs">' + esc(T('Отправлено игроку ') + publicName(to)) + '</p></div><div class="pnb"><button type="button" class="btn" data-s="more">' + esc(T('Подарить ещё')) + '</button><button type="button" class="btn gold" data-s="x">' + esc(T('Готово')) + '</button></div>';
+      else if (to) box.innerHTML = '<p class="sdl">' + esc(T('Кому')) + '</p>' + row(to, true) + amt();
+      else { box.innerHTML = '<label class="sdl" for="sdq">' + esc(T('Кому: ник игрока')) + '</label><input id="sdq" type="search" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="24" placeholder="' + esc(T('Найти по нику')) + '" value="' + esc(q) + '"><div class="sdlist">' + list() + '</div>'; }
+    };
+    const close = () => { clearInterval(tick); el.remove(); if (back && back.isConnected && back.focus) back.focus({ preventScroll: true }); };
+    // энергия копится, ники догружаются — обновляем, не трогая поле ввода
+    let was = ''; const tick = setInterval(() => { if (!el.isConnected) return clearInterval(tick); if (sent || busy) return; const h = to ? amt() : list(); if (h === was) return; was = h; if (to) draw(); else { const l = el.querySelector('.sdlist'); if (l) l.innerHTML = h; } }, 1000);
+    el.addEventListener('input', e => { if (e.target.id === 'sdq') { q = e.target.value; const l = el.querySelector('.sdlist'); l.innerHTML = list(); l.scrollTop = 0; } });
+    el.addEventListener('click', async e => {
+      if (e.target === el) return close(); const b = e.target.closest('[data-s]'); if (!b || b.disabled) return; const k = b.dataset.s;
+      if (k === 'x') return close();
+      if (k === 'to') { to = b.dataset.u; draw(); el.querySelector('[data-s=go]').focus({ preventScroll: true }); }
+      else if (k === 'no' || k === 'more') { to = k === 'more' ? to : ''; sent = 0; draw(); el.querySelector('#sdq')?.focus({ preventScroll: true }); }
+      else if (k === 'n') { n = +b.dataset.n; draw(); }
+      else if (k === 'go' && n && !busy) { busy = true; const g = safeId(to), m = n; try { if (await submit('send', { g, n: m }) === true) { sent = m; flushTurns(); renderEnergy(); jingle('city-won'); } } finally { busy = false; if (el.isConnected) { draw(); el.querySelector('.btn.gold')?.focus({ preventScroll: true }); } } }
+    });
+    el.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Escape') { e.preventDefault(); close(); } else if (e.key === 'Enter' && e.target.id === 'sdq') { const f = el.querySelector('.sdlist [data-s=to]'); if (f) f.click(); } });
+    document.body.appendChild(el); draw(); (el.querySelector('#sdq') && matchMedia('(pointer:fine)').matches ? el.querySelector('#sdq') : el.querySelector('.sdx')).focus({ preventScroll: true });
+  }
   function renderEnergy() {
     if (!st) return;
     tickEnergy();
@@ -1633,15 +1694,15 @@
     if (segs.children.length !== m) segs.innerHTML = '<i></i>'.repeat(m);
     [...segs.children].forEach((el, n) => { el.className = n < e.n ? 'on' : n === e.n && part > 0 ? 'part' : ''; if (n === e.n) el.style.setProperty('--p', Math.round(part * 100) + '%'); });
     const spare=storeRemaining().energy;
-    const wp = LIVE ? players.get(myPid) : null, gn = unl() ? 0 : giftLeft(wp), wl = unl() ? 0 : welLeft(wp), wn = gn + wl, wf = !unl() && !wl && welFast(wp, Date.now()), rl = rushLeft(), inf = unl() || rl > 0, box = $('#energy');
+    const wp = LIVE ? players.get(myPid) : null, gn = unl() ? 0 : giftLeft(wp) + frLeft(wp), wl = unl() ? 0 : welLeft(wp), wn = gn + wl, wf = !unl() && !wl && welFast(wp, Date.now()), rl = rushLeft(), inf = unl() || rl > 0, box = $('#energy');
     if (rl) for (const el of segs.children) el.className = 'on';
     box.classList.toggle('rush', rl > 0);
     $('#ecount').textContent = inf ? '∞' : e.n + '/' + m + (spare?' +'+spare:'');
     const wt = $('#ewel'); wt.hidden = !wn && !wf; box.classList.toggle('wel', !!wn); box.classList.toggle('fast', wf && !wn);
-    if (wn || wf) { const x = wn ? '+' + wn : '×' + WEL_X; if (wt.textContent !== x) wt.textContent = x; wt.title = gn && !wl ? T('Подарок от создателя: тратится после обычной энергии') : wn ? T('Приветственный бонус: тратится первым') : T('Энергия копится на 300% быстрее'); box.style.setProperty('--wel', (wn ? Math.min(1, wn / WEL_N) : (wp.wel.until - Date.now()) / WEL_MS) * 100 + '%'); }
-    welNote(wl, wf); giftNote(wp);
+    if (wn || wf) { const x = wn ? '+' + wn : '×' + WEL_X; if (wt.textContent !== x) wt.textContent = x; wt.title = gn && !wl ? T('Подаренные ходы: тратятся после обычной энергии') : wn ? T('Приветственный бонус: тратится первым') : T('Энергия копится на 300% быстрее'); box.style.setProperty('--wel', (wn ? Math.min(1, wn / WEL_N) : (wp.wel.until - Date.now()) / WEL_MS) * 100 + '%'); }
+    welNote(wl, wf); giftNote(wp); friendNote(wp);
     const sec = Math.ceil((r - (Date.now() - e.t)) / 1000);
-    $('#etimer').textContent = (rl ? T('без расхода ещё ') + rdTime(rl) : unl() ? T('безлимит') : wl ? T('бонус новичка') : e.n >= m ? (gn ? T('подарок создателя') : wf ? T('ускорение ещё ') + fmtLeft(wp.wel.until - Date.now()) : T('полный запас')) : T('+1 через ') + Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0')) + (marchLeft() > 0 ? T(' · марш') : '');
+    $('#etimer').textContent = (rl ? T('без расхода ещё ') + rdTime(rl) : unl() ? T('безлимит') : wl ? T('бонус новичка') : e.n >= m ? (gn ? T('подаренные ходы') : wf ? T('ускорение ещё ') + fmtLeft(wp.wel.until - Date.now()) : T('полный запас')) : T('+1 через ') + Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0')) + (marchLeft() > 0 ? T(' · марш') : '');
     const fill = inf ? 1 : Math.min(1, (e.n + part) / m);
     $('#ebarf').style.width = (fill * 100).toFixed(1) + '%';
     $('#ringf').style.strokeDashoffset = (113.1 * (1 - fill)).toFixed(1);
@@ -2169,12 +2230,15 @@
     const d = st.streak.days, rows = [[2, T('+5 к запасу энергии')], [3, T('энергия восстанавливается в 1,5 раза быстрее')], [5, T('+1 бомба каждый день')], [7, T('ещё +5 к запасу энергии')]];
     const wp = LIVE ? players.get(myPid) : null, wn = welLeft(wp), wf = welFast(wp, Date.now());
     const gl = giftLeft(wp);
-    let h = !gl ? '' : '<div class="box welb"><h3>' + T('Подарок от создателя') + '</h3><p style="margin:0">' + T('Осталось бонусных ходов: ') + '<b>' + gl + '</b>. ' + T('Они тратятся, когда кончается обычная энергия, и хранятся до конца сезона.') + '</p></div>';
+    const fl = frLeft(wp);
+    let h = !fl ? '' : '<div class="box welb"><h3>' + T('Подарки от игроков') + '</h3><p style="margin:0">' + T('Осталось подаренных ходов: ') + '<b>' + fl + '</b>. ' + T('Они тратятся, когда кончается обычная энергия, и хранятся до конца сезона.') + '</p></div>';
+    h += !gl ? '' : '<div class="box welb"><h3>' + T('Подарок от создателя') + '</h3><p style="margin:0">' + T('Осталось бонусных ходов: ') + '<b>' + gl + '</b>. ' + T('Они тратятся, когда кончается обычная энергия, и хранятся до конца сезона.') + '</p></div>';
     h += !wn && !wf ? '' : '<div class="box welb"><h3>' + T('Бонус новичка') + '</h3><p style="margin:0">' + (wn ? T('Осталось ') + '<b>' + wn + '</b>' + T(' из 100 бонусных зарядов. Они тратятся первыми, базовый запас остаётся полным. Когда закончатся, энергия 4 часа будет копиться на 300% быстрее.') : T('Энергия копится на 300% быстрее ещё ') + '<b>' + fmtLeft(wp.wel.until - Date.now()) + '</b>.') + '</p></div>';
     h += T('<div class="box"><h3>Серия дней: ') + d + T('</h3><p class="mute" style="margin:0 0 4px">Смена дня в 00:00 UTC. Заходи каждый день — награды копятся. Пропустил день — серия начнётся заново.</p>') +
       rows.map(([n, t]) => '<div class="rw"><span>' + n + ' ' + plural(n, T('день'), T('дня'), T('дней')) + T(' подряд: ') + t + '</span>' + (d >= n ? '<span class="ok">' + TICK + '</span>' : T('<span class="lock">ещё ') + (n - d) + '</span>') + '</div>').join('') + '</div>';
     if (LIVE) h += T('<div class="box"><h3>Приглашения: ') + st.invites + T('</h3><p class="mute" style="margin:0 0 6px">Отправь другу свою ссылку. Когда он захватит 5 разных клеток, ты получишь +2 к запасу, бомбу и 100 опыта. До 5 друзей за сезон.</p>') +
-      '<button type="button" class="btn" data-x="invite">' + T('Пригласить друга') + '</button></div>';
+      '<button type="button" class="btn" data-x="invite">' + T('Пригласить друга') + '</button></div>' +
+      '<div class="box"><h3>' + T('Подарить ходы') + '</h3><p class="mute" style="margin:0 0 6px">' + T('Отправь свою энергию другому игроку: найди его по нику и выбери, сколько.') + '</p><button type="button" class="btn" data-x="send">' + T('Выбрать игрока') + '</button></div>';
     else h+=T('<div class="box">В локальной игре нет приглашений и общего рейтинга. Включить тренировку можно в разделе «Штаб».</div>');
     h += T('<div class="box"><h3>Сейчас</h3><div class="rw"><span>Запас энергии</span><b>') + maxE() + T('</b></div><div class="rw"><span>Один заряд</span><b>') + (regenMs() / 1000).toFixed(1).replace('.0', '').replace('.', DC) + T(' с</b></div><div class="rw"><span>Бомбы</span><b>') + st.bombs + '</b></div>' + (myTier() ? T('<div class="rw"><span>Звание за игру</span><b style="color:') + RANKS[myTier()].col + '">' + STAR_O + ' ' + RANKS[myTier()].n + '</b></div>' : '') + (paidTier() ? T('<div class="rw"><span>Донатное звание</span><b style="color:') + DONS[paidTier()].col + '">' + STAR + ' ' + DONS[paidTier()].n + '</b></div>' : '') + T('<p class="mute" style="font-size:12.5px;margin:6px 0 0">Бомба наносит по одному удару в области 3×3. Пределы — 30 зарядов, двойная скорость, 10 бомб.') + (LIVE ? '' : T(' В демо заряды идут в разы быстрее, чем в настоящей игре.')) + '</p></div>';
     return store.link()+h;
@@ -2350,6 +2414,7 @@
     if (b.dataset.psort) { plSort = b.dataset.psort; renderPanel(); return; }
     if (b.dataset.rsort) { rankSort = b.dataset.rsort; renderPanel(); return; }
     const x = b.dataset.x; if (!x) return;
+    if (x === 'send') { closeProfile(); sendBox(b.dataset.u || ''); return; }
     if (x === 'close') { panel = null; renderPanel(); }
     else if(x==='play'){if(!armButton(b,T('Подтвердить выбор · ')+C[pv].n))return;play(pv)}
     else if(x==='sign')doSign(pv);
@@ -3181,6 +3246,7 @@
         (!d && A.discordOn && A.discordOn() ? '<button type="button" class="btn" data-x="acdiscord">' + esc(T('Привязать Discord')) + '</button>' : '') +
         '<button type="button" class="btn" data-x="acout">' + esc(T('Выйти')) + '</button></div>';
     }
+    if (live && u !== uid && me && !isHiddenU(u)) h += '<button type="button" class="btn gold pced" data-x="send" data-u="' + esc(u) + '">' + esc(T('Подарить ходы')) + '</button>';
     // сезон
     if (live || hrow) {
       const n = live ? season.n : hrow.n;
@@ -4052,7 +4118,7 @@
   const CHUTE = '<svg class="chute" viewBox="0 0 220 150" aria-hidden="true"><path class="ln" d="M12 74L88 148M66 74L98 148M110 70V148M154 74L122 148M208 74L132 148"/><path class="cn" d="M8 76C8 30 52 4 110 4s102 26 102 72c-14-12-36-12-50 0-14-12-36-12-52 0-16-12-38-12-52 0-14-12-36-12-50 0z"/><path class="cs" d="M58 76C58 34 78 8 110 4c32 4 52 30 52 72-14-12-36-12-52 0-16-12-38-12-52 0z"/><path class="ln" d="M58 76C58 34 78 8 110 4M162 76C162 34 142 8 110 4M110 4v72"/></svg>';
   let CR = null, ARR = null, crThen = null, arrT = [];
   // занят ли экран окном, поверх которого ящик показывать нельзя
-  const crBusy = () => !$('#chestov').hidden || !!document.querySelector('#namebox,#quiz,#pwbuy,#sndbox,#pinbox,#invbox,#giftbox') || !$('#news').hidden || !$('#cer').hidden || !$('#start').hidden || !$('#over').hidden;
+  const crBusy = () => !$('#chestov').hidden || !!document.querySelector('#namebox,#quiz,#pwbuy,#sndbox,#pinbox,#invbox,#giftbox,#sendbox') || !$('#news').hidden || !$('#cer').hidden || !$('#start').hidden || !$('#over').hidden;
   // ящик спускается на парашюте поверх карты и ждёт, пока его вскроют; then — что показать после
   function crateArrive(k, then) {
     const ov = $('#chestov'), day = k === 'c';
@@ -5499,7 +5565,26 @@
   const WEL_N=100, WEL_MS=4*36e5, WEL_X=4, WEL_T0=(/^localhost$/.test(location.hostname)&&window.__welT0)||Date.UTC(2026,11,23,16,35);
   const welNew=(s,t)=>!s&&LIVE&&season&&(season.shopRules===1||t>=WEL_T0);
   const welLeft=p=>p&&p.wel?p.wel.n:0;
-  const GIFT_MAX=1000, giftLeft=p=>p&&p.gift?p.gift.n:0, extraLeft=p=>giftLeft(p)+welLeft(p);
+  const GIFT_MAX=1000, giftLeft=p=>p&&p.gift?p.gift.n:0, extraLeft=p=>giftLeft(p)+welLeft(p)+frLeft(p);
+  // Подарки ходов между игроками: сначала уходят обычные заряды дарителя, потом купленные. Обычных — до 50 в день на дарителя
+  // и столько же на получателя, и только после 30 закрашенных клеток, чтобы запасные аккаунты не кормили основной. Купленные без лимита.
+  const SEND_MAX=500, SEND_DAY=50, SEND_MIN=30, frLeft=p=>p&&p.fr2?p.fr2.n:0;
+  const daily=(a,key)=>a&&a[0]===key?a[1]:0;
+  // сколько ходов p может подарить игроку q прямо сейчас: [обычных, купленных]
+  function sendRoom(p,q,t){
+    const key=dayUTC(t),free=grantMap.get(safeId(p.u))===true;
+    const own1=p.stats.painted<SEND_MIN&&!free?0:Math.max(0,Math.min(free?SEND_DAY:p.energy.n,SEND_DAY-daily(p.snd,key),q?SEND_DAY-daily(q.rcv,key):SEND_DAY));
+    return [own1,reserve(p,t,store.book(p.u),season).energy];
+  }
+  function acceptSend(p,e,t){
+    const q=players.get(e.g),n=e.n|0,key=dayUTC(t);
+    if(!q)return T('Этот игрок ещё не выбрал страну');if(q===p)return T('Себе дарить нельзя');if(n<1||n>SEND_MAX)return T('Неверное количество');
+    const [a,b]=sendRoom(p,q,t);if(n>a+b)return T('Столько ходов подарить нельзя');
+    const k=Math.min(n,a);
+    if(k){if(grantMap.get(safeId(p.u))!==true)p.energy.n-=k;p.snd=[key,daily(p.snd,key)+k];q.rcv=[key,daily(q.rcv,key)+k]}
+    if(n>k)p.usedPaidEnergy=(p.usedPaidEnergy||0)+n-k;
+    const f=q.fr2||{n:0,tot:0,l:[]};q.fr2={n:f.n+n,tot:f.tot+n,l:[...f.l,[p.u,n]].slice(-8)};return true;
+  }
   // Подарок владельца: в первом сезоне в WEL_ALL тот же бонус получают все, кто уже вступил и его не имеет
   const WEL_ALL=(/^localhost$/.test(location.hostname)&&window.__welAll)||Date.UTC(2026,11,23,16,45);
   let welAll=false;
@@ -5960,6 +6045,7 @@
     login(p,t);
     if(e.op==='day')return true;
     if(e.op==='item')return acceptItem(p,e,t);
+    if(e.op==='send')return acceptSend(p,e,t);
     if(e.op==='dir'){
       if(!dirOn())return T('Ход сейчас недоступен');
       if(e.k===1)return e.c===p.ci?dFort(p,p.ci,e.t,e.i):T('Не выбрана страна');
@@ -5987,6 +6073,7 @@
       if(welLeft(p)){if(!--p.wel.n)p.wel.until=t+WEL_MS}
       else if(p.energy.n>0)p.energy.n--;
       else if(giftLeft(p))p.gift.n--;
+      else if(frLeft(p))p.fr2={...p.fr2,n:p.fr2.n-1};
       else if(reserve(p,t,store.book(p.u),season).energy>0)p.usedPaidEnergy=(p.usedPaidEnergy||0)+1;
       else return T('Нет энергии');
     }
@@ -6147,8 +6234,8 @@
   }
   function addEvent(e){
     if(ledger.has(e.id)||!Number.isSafeInteger(e.t)||e.t<0||e.t>=closedAt||
-      !['hit','area','join','switch','day','grant','gift','atk','item','war','rev','dir'].includes(e.op)||typeof e.u!=='string'||!e.u||e.pid!==safeId(e.u)||
-      (e.op==='grant'||e.op==='gift'?typeof e.g!=='string'||!e.g||e.op==='gift'&&!Number.isInteger(e.n):e.op!=='day'&&e.op!=='war'&&!(e.op==='rev'&&e.c===0)&&(!Number.isInteger(e.c)||e.c<1||e.c>N)))return;
+      !['hit','area','join','switch','day','grant','gift','atk','item','war','rev','dir','send'].includes(e.op)||typeof e.u!=='string'||!e.u||e.pid!==safeId(e.u)||
+      (e.op==='grant'||e.op==='gift'||e.op==='send'?typeof e.g!=='string'||!e.g||e.op!=='grant'&&!Number.isInteger(e.n):e.op!=='day'&&e.op!=='war'&&!(e.op==='rev'&&e.c===0)&&(!Number.isInteger(e.c)||e.c<1||e.c>N)))return;
     ledger.set(e.id,e);
     if(!seq.length||turnOrder(seq[seq.length-1],e)<0)seq.push(e);
     else{
@@ -6168,6 +6255,7 @@
       case 'day':return [e.t,4];
       case 'grant':return [e.t,5,e.g,e.on?1:0];
       case 'gift':return [e.t,11,e.g,e.n|0];
+      case 'send':return [e.t,13,e.g,e.n|0];
       case 'atk':if(e.on&&e.cs)return [e.t,10,e.cs,e.f||0];return [e.t,6,e.c,e.f||0,e.on?1:0];
       case 'rev':return [e.t,9,e.c,e.m|0];
       case 'war':return [e.t,8,e.on?1:0,e.lv|0,e.p?1:0,e.m|0];
@@ -6188,6 +6276,7 @@
       case 4:return {op:'day',t,u,pid};
       case 5:return {op:'grant',t,g:String(a[2]||''),on:a[3]===1,u,pid};
       case 11:return {op:'gift',t,g:String(a[2]||''),n:a[3]|0,u,pid};
+      case 13:return {op:'send',t,g:String(a[2]||''),n:a[3]|0,u,pid};
       case 6:return {op:'atk',t,c:a[2],f:a[3]|0,on:a[4]===1,u,pid};
       case 10:return Array.isArray(a[2])&&a[2].length?{op:'atk',t,c:a[2][0]|0,cs:a[2].slice(0,200),f:a[3]|0,on:true,u,pid}:null;
       case 9:return {op:'rev',t,c:a[2]|0,m:a[3]|0,u,pid};
@@ -7031,7 +7120,7 @@
     ownAll: () => Array.from(own),
     ownAt: q => Array.from(ownAtLive(timeNow() * q)), idAt: () => C.map(c => c && c.id),
     welList: () => [...players.values()].map(p => [names.get(p.u) || p.u.slice(0, 5), C[p.ci].n, p.wel ? p.wel.n : null]),
-    welP: () => { const p = players.get(myPid); return p && { gift: p.gift || null, wel: p.wel || null, e: { ...p.energy }, cap: capacity(p), ms: interval(p), pid: myPid }; },
+    welP: () => { const p = players.get(myPid); return p && { gift: p.gift || null, fr2: p.fr2 || null, painted: p.stats.painted, wel: p.wel || null, e: { ...p.energy }, cap: capacity(p), ms: interval(p), pid: myPid }; },
     bombN: async n => { const o = []; for (let k = 0; k < n; k++) { const j = myFront.find(i => !canPaint(me, i) && splash(i, me).length); if (j === undefined) { o.push('нет цели'); break; } const r = await submit('area', { c: me, i: j, owner: own[j], sig: areaSignature(splash(j, me)) }); o.push(r === true || typeof r === 'string' ? r : r && r.list ? 'взрыв' : String(r)); await new Promise(z => setTimeout(z, 250)); } const p = players.get(myPid); return { o, счёт: p.storeCount, день: p.storeDay, бомбы: p.bombs, куплено: storeRemaining().bombs }; },
     hitN: (n, lim = 1e9) => { let k = 0; for (let g = 0; g < 40 && k < n; g++) { buildMine(); for (const i of myFront.slice(0, lim)) { if (k >= n) break; if (canPaint(me, i)) continue; const o = own[i]; submit('hit', { c: me, i, owner: o, sig: '' }); k++; } } return k; },
     front: n => { if (myDirty) buildMine(); const r = cv.fx.getBoundingClientRect(), out = []; for (const i of myFront) { if (!inView(i)) continue; const [x, y] = xyOf(i); out.push([r.left + sx(x + S / 2), r.top + sy(y + S / 2), i]); if (out.length >= n) break; } return out; },
@@ -7073,7 +7162,7 @@
       let small = 0; for (let c = 1; c <= N; c++) if (start0[c] && start0[c] < 20) small++;
       return { routes: routes.length, cells: tot, main: comps[0], outComps: comps.length - 1, outCells: tot - comps[0], shared, cities: cities.length, cityCells: cityCells.size, caps: caps.length, capOff, small20: small };
     },
-    moved: () => { let n = 0; for (let i = 0; i < orig.length; i++) if (land(orig[i]) && own[i] !== orig[i]) n++; return n; }, war: () => warOrder, setWar: q => submit('war', q), dirS: () => { const p = players.get(myPid); return p && dir.get(p.fr) || dFronts(me)[0]; }, dirSet: o => Object.assign(dir.get(players.get(myPid).fr) || dFronts(me)[0], o), fronts: () => dFronts(me), hitAt: (i, n = 1) => { let k = 0; for (let q = 0; q < n; q++) { buildMine(); const L = [...myFront].filter(x => !canPaint(me, x)).sort((a, b) => dDist(a, i) - dDist(b, i)); if (!L.length) break; commitMove(L[0], false, areaSignature([L[0]])); k++; } return k; }, dirC: () => dirC.get(me), rushSet: ms => { const p = players.get(myPid); p.rush = Date.now() + ms; p.rushN = 1; }, raidUI: () => { renderRaid(); renderRush(); }, goto: i => gotoCell(i, false), dirT: () => timeNow(), dirHP: () => dirHP.size, adm: () => ({ grants: [...grantMap], atk: atkOrder, unl: unl(), owner: season && season.owner, canMark: canMark() }),
+    moved: () => { let n = 0; for (let i = 0; i < orig.length; i++) if (land(orig[i]) && own[i] !== orig[i]) n++; return n; }, war: () => warOrder, setWar: q => submit('war', q), send: (g, n) => submit('send', { g, n }), sendBox: u => sendBox(u), pids: () => [...players.entries()].map(([k, p]) => [k, names.get(p.u), p.energy.n, p.fr2 || null]), dirS: () => { const p = players.get(myPid); return p && dir.get(p.fr) || dFronts(me)[0]; }, dirSet: o => Object.assign(dir.get(players.get(myPid).fr) || dFronts(me)[0], o), fronts: () => dFronts(me), hitAt: (i, n = 1) => { let k = 0; for (let q = 0; q < n; q++) { buildMine(); const L = [...myFront].filter(x => !canPaint(me, x)).sort((a, b) => dDist(a, i) - dDist(b, i)); if (!L.length) break; commitMove(L[0], false, areaSignature([L[0]])); k++; } return k; }, dirC: () => dirC.get(me), rushSet: ms => { const p = players.get(myPid); p.rush = Date.now() + ms; p.rushN = 1; }, raidUI: () => { renderRaid(); renderRush(); }, goto: i => gotoCell(i, false), dirT: () => timeNow(), dirHP: () => dirHP.size, adm: () => ({ grants: [...grantMap], atk: atkOrder, unl: unl(), owner: season && season.owner, canMark: canMark() }),
     bag: () => B && JSON.parse(JSON.stringify(B)),
     bagSet: f => { f(B); bagTouch(); return true; },
     shields: () => [...shields].length,
