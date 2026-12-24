@@ -8,6 +8,7 @@ window.PIXWAR_FB = {
   appId: "1:324766606538:web:57df949579e6f75fe20033"
 };
 window.PIXWAR_OWNER = 'arturhamina@gmail.com';
-window.PIXWAR_DISCORD = { worker: 'https://pixel-war-auth.arturhamina.workers.dev', invite: 'https://discord.gg/kFRZ4fTa5q' };
+window.PIXWAR_OWNER_UID = 'sBT2HaYByYhb4Pmyv933IKPlFm62'; // создатель вне рейтинга и наград
+window.PIXWAR_DISCORD = { worker: 'https://pixel-war-auth.arturhamina.workers.dev', invite: 'https://discord.gg/kFRZ4fTa5q', bonus: true };
 // магазин: тот же сервер; кнопки оплаты включаются сами, когда на сервере введены ключи Stripe
 window.PIXWAR_SHOP = { endpoint: 'https://pixel-war-auth.arturhamina.workers.dev' };

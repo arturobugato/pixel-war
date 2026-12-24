@@ -73,8 +73,8 @@
   // флаги-аватарки: номер аватарки = 100 + место в этом списке (порядок не менять, новое — в конец)
   const FLAG = 'RUS UKR POL DEU FRA ITA BLR GBR ESP PRT NLD BEL AUT IRL HUN ROU BGR CHE SWE DNK FIN NOR EST LVA LTU CZE SVK MDA SRB HRV GRC GEO ARM AZE KAZ UZB KGZ TJK TKM MNG TUR ISR IRN SAU ARE EGY ZAF CHN JPN KOR PRK IND PAK VNM IDN THA USA CAN MEX BRA ARG CHL COL CUB AUS NZL URY MYS BOL PER CYP PSE LBN ETH SSD SOM KEN MWI TZA SYR SOL SUR GUY MAR ESH CRI NIC COG COD BTN NAM OMN KHM LUX MKD ALB MNE UNK LAO LBY TUN ZMB SLE GIN LBR CAF SDN DJI ERI IRQ CIV MLI SEN NGA BEN AGO SVN QAT BWA ZWE HTI DOM TCD KWT SLV GTM TLS BRN DZA MOZ SWZ BDI RWA MMR BGD AFG BIH UGA HND ECU PRY JOR NPL LSO CMR GAB NER BFA TGO GHA GNB BLZ PAN VEN PNG YEM MRT GNQ GMB CYN MDG PHL LKA TWN ISL TTO JAM BHS SLB FJI VUT'.split(' ');
   // рамки: сами стили в index.html, .pc[data-fr="N"]
-  const FR = [['Простая', 'Plain'], ['Сталь', 'Steel'], ['Алая', 'Scarlet'], ['Лесная', 'Forest'], ['Неон', 'Neon'], ['Золотая', 'Golden'], ['Корона', 'Crown']];
+  const FR = [['Простая', 'Plain'], ['Сталь', 'Steel'], ['Алая', 'Scarlet'], ['Лесная', 'Forest'], ['Неон', 'Neon'], ['Золотая', 'Golden'], ['Корона', 'Crown'], ['Discord', 'Discord']];
   // фон 8 и рамка 6 — только у звания «Основатель»
-  const api = { AV, FREE, COL, img, avatarUrl, okA, BG, bgUrl, hasBg, SIGHT, FLAG, FL0: 100, FR, FOUND_BG: 8, FOUND_FR: 6 };
+  const api = { AV, FREE, COL, img, avatarUrl, okA, BG, bgUrl, hasBg, SIGHT, FLAG, FL0: 100, FR, FOUND_BG: 8, FOUND_FR: 6, DC_FR: 7 };
   root.PWLook = api;
 })(window);

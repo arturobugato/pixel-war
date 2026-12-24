@@ -463,5 +463,5 @@ window.createPWStore=function(host){
   const canUse=k=>!demo&&walletOn&&readyForPayments&&!busy&&(wallet[k]||0)>0;
   const useKind=k=>perform(async()=>{await action('use-'+k);host.toast(k==='bombs'?t('+1 бомба из резерва','+1 bomb from Reserve'):t('Энергия из резерва добавлена','Energy added from Reserve'),false,3000)});
   const buyNow=id=>perform(()=>action('buy-'+id));
-  return {canUse,useKind,buyNow,payOpen:()=>pay.open,price,have:k=>wallet[k]||0,_wallet:w=>{wallet=w;inboxTick()},watch,start,book,view,progressView,levelState,mark,link,move,name,whenReady,ready:()=>effectsReady,inject,limitText:capText};
+  return {canUse,useKind,buyNow,payOpen:()=>pay.open,price,have:k=>wallet[k]||0,dc:()=>walletOn&&readyForPayments?wallet.dc||{}:null,_wallet:w=>{wallet=w;inboxTick()},watch,start,book,view,progressView,levelState,mark,link,move,name,whenReady,ready:()=>effectsReady,inject,limitText:capText};
 };
