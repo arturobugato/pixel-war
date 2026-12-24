@@ -2236,7 +2236,6 @@
   $('#lclose').onclick = closeLapse;
   // ---------- кнопки ----------
   function closeMenus() { $('#more').hidden = true; $('#zmore').setAttribute('aria-expanded', 'false'); $('#marks').hidden = true; $('#zmark').setAttribute('aria-expanded', 'false'); }
-  const zoomBy = k => zoomAt(k, view.x + view.w / 2, view.y + vh() / 2);
   $('#zme').onclick = () => { clearTarget(); if (me) centerOn(me); else fitWorld(); };
   $('#zworld').onclick = () => {clearTarget();fitWorld()};
   $('#me').onclick = () => { clearTarget(); if (me) centerOn(me); };
@@ -3937,6 +3936,7 @@
       '<section data-g="m">' + sw('m', T('Музыка'), musOn) + sl('m', T('Громкость музыки')) + sw('f', T('Народные мелодии моей страны'), folkOn).replace('sbsw', 'sbsw sub') + '</section>' +
       '<section data-g="s">' + sw('s', T('Звуки игры'), sndOn) + sl('pen', T('Фломастер')) + sl('jing', T('Города и столицы')) + sl('fx', T('Ящики и прочее')) + '</section>' +
       '<section><span class="sbt" id="sbe">' + esc(T('Вид энергии')) + '</span><div class="sbo" role="group" aria-labelledby="sbe">' + EMODES.map(m => '<button type="button" class="btn" data-em="' + m[0] + '" aria-pressed="' + (m[0] === emode) + '">' + esc(m[1]) + '</button>').join('') + '</div></section>' +
+      (me ? '<section>' + sw('z', T('Режим фокуса'), focus) + '<p class="sbn">' + esc(T('Твоя страна и соседи яркие, остальной мир приглушён')) + '</p></section>' : '') +
       '<section><span class="sbt" id="sbl">' + (LANG === 'en' ? 'Language · Язык' : 'Язык · Language') + '</span><div class="sbo" role="group" aria-labelledby="sbl">' + [['ru', 'Русский'], ['en', 'English']].map(([k, n]) => '<button type="button" class="btn" lang="' + k + '" aria-pressed="' + (LANG === k) + '"' + (LANG === k ? '' : ' data-lang="' + k + '"') + '>' + n + '</button>').join('') + '</div></section>' +
       '<button type="button" class="btn gold" data-sb="ok">' + esc(T('Готово')) + '</button></div>';
     const gate = () => { for (const [g, on] of [['m', musOn], ['s', sndOn]]) { const s = el.querySelector('[data-g=' + g + ']'); s.classList.toggle('off', !on); s.querySelectorAll('[type=range]').forEach(x => { x.disabled = !on; }); } };
@@ -3945,6 +3945,7 @@
     el.addEventListener('change', e => {
       const k = e.target.dataset.v, w = e.target.dataset.sw;
       if (w === 'm') musSet(e.target.checked); else if (w === 'f') { folkOn = e.target.checked; try { localStorage.setItem('pixwar-folk', folkOn ? '1' : '0'); } catch (x) { /* */ } folkTurn = true; if (mus && !mus.paused && (folkOn ? folkOf() : String(musCur).startsWith('f-'))) musSwap(); }
+      else if (w === 'z') { if (e.target.checked !== focus) $('#zfocus').click(); }
       else if (w === 's') { sndSet(e.target.checked); if (sndOn) penSound(false); }
       if (w) gate(); if (!k || !VOL[k]) return;
       if (k === 'pen') penSound(false); else if (k === 'jing') jingle('city-won'); else if (k === 'fx') SFX.stamp();
@@ -6269,8 +6270,6 @@
       case 'atkdel':if(atkSel){atkSel.delete(+b.dataset.c);atkDraw()}break;
       case 'lprev':stepLapse(-1);break;
       case 'lnext':stepLapse(1);break;
-      case 'plus':zoomBy(1.5);break;
-      case 'minus':zoomBy(1/1.5);break;
     }
   });
 
