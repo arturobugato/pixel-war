@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Пиксельная война</title>
-<meta name="pw-build" content="c7ca8c2c">
+<meta name="pw-build" content="de97fb7b">
 <meta name="description" content="Pixel War: a free browser game on a real world map. Pick a country, paint cells and push the front together with other players.">
 <meta property="og:title" content="Pixel War">
 <meta property="og:description" content="Pick a country and take over the world cell by cell with your friends. Free, right in your browser.">
@@ -630,6 +630,9 @@ img.flag{display:inline-block;vertical-align:-1px;margin-right:5px;border-radius
 </style>
 <div class="tip" id="tip" hidden></div>
 <div id="toast" hidden role="status"></div>
+<div id="raid" hidden role="status"></div>
+<div id="rushfx" hidden aria-hidden="true"></div>
+<div id="rushpop" hidden role="status"></div>
 <style>
 /* штамп: большие события ставятся фиолетовыми (или красными) чернилами поверх карты */
 #stamp{position:absolute;z-index:7;left:50%;top:28%;pointer-events:none;transform:translate(-50%,-50%)}
@@ -1231,11 +1234,64 @@ img.av{width:24px;height:24px;image-rendering:pixelated;border-radius:3px;vertic
 @media(max-height:520px) and (min-width:761px){#stage.haslvl #storm{top:var(--sb,126px)}}
 @media(min-width:1051px) and (max-width:1130px){#stage #energy{right:12px;left:auto;transform:none}}
 @media(prefers-reduced-motion:reduce){#lvl.gift,#lvl.gift .gf svg,#lvl .gain.go,#lvl.up .lv b{animation:none}#lvl.gift{box-shadow:0 0 0 3px #F2B632}#lvl .fill{transition:none}}
+/* ---------- набеги и события рядом ---------- */
+#raid{position:absolute;z-index:5;left:50%;bottom:84px;transform:translateX(-50%);width:min(400px,calc(100% - 24px));display:flex;flex-direction:column;gap:6px;font-family:var(--ui)}
+#raid .rr{background:var(--panel);border:1.5px solid var(--rc);border-radius:10px;box-shadow:0 3px 12px rgba(20,40,52,.2);overflow:hidden;animation:rdin .3s cubic-bezier(.2,1.1,.4,1) both;--rc:#A65A00}
+#raid .raid{--rc:#B8322A}#raid .open{--rc:#2457A6}#raid .ev{--rc:#2F7D4F}
+#raid .rg{display:flex;align-items:center;gap:10px;width:100%;min-height:48px;padding:5px 12px 5px 6px;border:0;background:none;color:var(--ink);text-align:left;cursor:pointer}
+#raid .ric{flex:none;display:grid;place-items:center;width:36px;height:36px;border-radius:7px;background:var(--rc);color:#fff}
+#raid .ric svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+#raid .rx{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
+#raid .rx b{font:700 15px/1.2 var(--ui);color:var(--rc)}
+#raid .rx>span{font-size:13px;line-height:1.3;color:var(--ink)}
+#raid .rx .flag{height:12px;width:18px;margin:0 5px 0 0;vertical-align:-1px}
+#raid .rt{flex:none;min-width:42px;text-align:right;font:800 19px/1 var(--ui);font-variant-numeric:tabular-nums;color:var(--rc)}
+#raid .raid .ric{animation:rdpulse .9s ease-in-out infinite}
+#raid .rb{display:flex;border-top:1px solid var(--line)}
+#raid .rb button{flex:1 1 0;min-height:42px;padding:4px 6px;border:0;border-left:1px solid var(--line);background:none;color:var(--gold);font:700 13.5px/1.15 var(--ui);cursor:pointer}
+#raid .rb button:first-child{border-left:0}#raid .rb button:hover{background:#e2ebf5}#raid .rb button:disabled{opacity:.5}
+#raid .rb em{font-style:normal;display:inline-block;padding:1px 5px;border-radius:8px;background:#F2B632;color:#3A2700;font-size:12px}
+#raid button:focus-visible{outline:2px solid var(--gold);outline-offset:-3px}
+@keyframes rdin{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+@keyframes rdpulse{50%{background:#7E1E17}}
+#stage.hasraid #toast{bottom:calc(84px + var(--rh,0px))}
+#stage.hasraid #onb{bottom:calc(84px + var(--rh,0px))}
+#stage.aiming #raid,#stage.picking #raid,#stage.clean #raid,body.tclean #raid,#stage:has(#lapsebar:not([hidden])) #raid{display:none}
+@media(max-width:760px){
+  #raid{left:9px;right:80px;width:auto;transform:none;bottom:calc(146px + env(safe-area-inset-bottom))}
+  #raid .rg{min-height:44px;gap:8px;padding:4px 9px 4px 5px}#raid .ric{width:32px;height:32px}#raid .ric svg{width:19px;height:19px}
+  #raid .rx b{font-size:14px}#raid .rx>span{font-size:12.5px}#raid .rt{font-size:17px;min-width:36px}
+  #raid .rb button{font-size:12.5px;padding:4px 3px}
+  #stage.hasraid #toast,#stage.hasraid #onb{bottom:calc(146px + env(safe-area-inset-bottom) + var(--rh,0px))}
+}
+/* ---------- минута бесконечного заряда ---------- */
+#rushfx{position:absolute;inset:0;z-index:6;pointer-events:none;border:6px solid #F2B632;box-shadow:inset 0 0 0 2px #7A4E00,inset 0 0 60px 10px rgba(242,182,50,.62)}
+#rushfx::after{content:"";position:absolute;inset:-6px;border:6px solid #FFE9A8;animation:rushglow 1.1s ease-in-out infinite;box-shadow:inset 0 0 90px 22px rgba(255,205,80,.55)}
+@keyframes rushglow{0%,100%{opacity:.15}50%{opacity:.8}}
+#rushpop{position:absolute;z-index:8;left:50%;top:clamp(120px,24%,230px);transform:translateX(-50%);display:flex;align-items:center;gap:14px;width:min(430px,calc(100% - 36px));padding:14px 16px;background:#FFF7DE;color:#2B1E00;border:3px solid #C98A12;border-radius:14px;box-shadow:0 10px 34px rgba(80,52,0,.38);cursor:pointer;animation:rushin .5s cubic-bezier(.2,1.5,.4,1) both}
+#rushpop.off{opacity:0;transform:translate(-50%,-14px);transition:opacity .4s,transform .4s;animation:none}
+#rushpop .ri{flex:none;display:grid;place-items:center;width:62px;height:62px;border-radius:50%;background:#F2B632;border:3px solid #7A4E00;font:800 44px/1 var(--ui);color:#3A2700}
+#rushpop b{display:block;font-family:var(--disp);font-weight:400;font-size:22px;letter-spacing:.05em;text-transform:uppercase;line-height:1.1}
+#rushpop p{margin:4px 0 0;font-size:14.5px;line-height:1.35}
+#rushpop .rt{flex:none;font:800 24px/1 var(--ui);font-variant-numeric:tabular-nums}
+@keyframes rushin{0%{opacity:0;transform:translateX(-50%) scale(.6)}100%{opacity:1;transform:translateX(-50%) scale(1)}}
+#energy.rush{border-color:#C98A12;background:#FFF3CC;box-shadow:0 0 0 3px rgba(242,182,50,.8),0 0 22px rgba(242,182,50,.85)}
+#energy.rush #segs i.on{background:#E2A21A}#energy.rush .eh b{color:#7A4E00;font-size:24px;line-height:18px}#energy.rush #ewel{display:none!important}#energy.rush #etimer{color:#7A4E00;font-weight:700;font-size:13.5px}
+#stage.picking #rushfx,#stage.picking #rushpop,#stage.clean #rushfx{display:none}
+@media(max-width:760px){#rushpop{gap:10px;padding:11px 12px}#rushpop .ri{width:50px;height:50px;font-size:36px}#rushpop b{font-size:18px}#rushpop p{font-size:13.5px}#rushpop .rt{font-size:20px}#rushfx{box-shadow:inset 0 0 0 2px #7A4E00,inset 0 0 34px 4px rgba(242,182,50,.62)}#rushfx::after{box-shadow:inset 0 0 48px 8px rgba(255,205,80,.5)}}
+@media(max-height:520px){#rushpop{top:14px}#raid{left:12px;right:auto;transform:none;width:min(300px,46%)}}
+@media(min-width:761px) and (max-width:1050px) and (min-height:521px){#raid{left:auto;right:84px;transform:none;bottom:136px;width:min(400px,calc(100% - 380px))}#stage.hasraid #toast{bottom:calc(136px + var(--rh,0px))}}
+@media(max-width:760px) and (max-height:520px){#raid .rr+.rr{display:none}#raid .rg{min-height:38px;padding:2px 9px 2px 4px}#raid .rb button{min-height:36px}}
+@media(max-height:520px){#raid{gap:4px}#raid .rg{min-height:40px;padding-top:2px;padding-bottom:2px}#raid .rb button{min-height:38px}#raid .rx>span{line-height:1.2;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:1;overflow:hidden}#raid .rr+.rr{display:none}}
+@media(max-width:360px) and (max-height:620px){#raid .rr+.rr{display:none}}
+@media(max-width:760px) and (max-height:620px){#stage.hasraid #coord{display:none}}
+@media(max-width:360px){#raid{bottom:calc(157px + env(safe-area-inset-bottom))}#raid .rb button{font-size:12px;padding:4px 1px}}
+@media(prefers-reduced-motion:reduce){#rushfx::after,#rushpop,#raid .rr,#raid .raid .ric{animation:none}#rushfx::after{opacity:.4}}
 </style>
 <script src="config.js?v=0a202165"></script>
 <script src="fb.js?v=50d6c6c5"></script>
-<script src="en.js?v=3bc10eb9"></script>
-<script src="news.js?v=f92e17bb"></script>
+<script src="en.js?v=862b392b"></script>
+<script src="news.js?v=ec22d12c"></script>
 <script src="qr.js?v=d894840b"></script>
 <script src="payments/catalog.js?v=8e5f3a6b"></script>
 <script src="sights.js?v=8d943fd1"></script>
@@ -1243,7 +1299,7 @@ img.av{width:24px;height:24px;image-rendering:pixelated;border-radius:3px;vertic
 <script src="store.js?v=ea575089"></script>
 <script src="quiz.js?v=32dda737"></script>
 <script src="pen.js?v=b648e7cd"></script>
-<script src="game.js?v=3e20520e"></script>
+<script src="game.js?v=ce83ac23"></script>
 <script defer src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{"token": "ed4d61533bcb4823b5f036ac5a02ff21"}'></script>
 </body>
 </html>

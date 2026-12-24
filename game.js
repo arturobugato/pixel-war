@@ -154,7 +154,8 @@
   const STORM_AT = 17 * 36e5, STORM_LEN = 30 * 6e4;
   const stormOn = t => { const d = ((t % 864e5) + 864e5) % 864e5; return d >= STORM_AT && d < STORM_AT + STORM_LEN; };
   const stormNext = t => { const d0 = t - (((t % 864e5) + 864e5) % 864e5); let s = d0 + STORM_AT; if (s + STORM_LEN <= t) s += 864e5; return s; };
-  const hpOf = i => { const o = own[i], home = orig[i] === o, b0 = cityHP.get(i) || (home || fortified(i) ? HP_CORE : 1), b = home ? Math.ceil(b0 * homeMul(o)) : b0; return (stormOn(worldNow()) ? Math.ceil(b / 2) : b) + shieldHP(i); };
+  const hpOf = i => { if (dirHP.size) { const w = dirHP.get(i); if (w && w[0] > seasonT() && w[2] === own[i]) return w[1] === 2 ? 1 : Math.max(1, Math.ceil(hpRaw(i) / 2)); } return hpRaw(i); };
+  const hpRaw = i => { const o = own[i], home = orig[i] === o, b0 = cityHP.get(i) || (home || fortified(i) ? HP_CORE : 1), b = home ? Math.ceil(b0 * homeMul(o)) : b0; return (stormOn(worldNow()) ? Math.ceil(b / 2) : b) + shieldHP(i); };
   const dmgOf = i => (dmg[i] && worldNow() - dmgT[i] < HP_REST ? dmg[i] : 0);
   // удар по клетке: true — прочность кончилась и клетка переходит к атакующему, false — только повреждена
   function hitCell(i, v) {
@@ -1472,6 +1473,7 @@
     drawSelection(g,kk);
     drawShields(g,kk,cp);
     drawCuts(g,kk,cp);
+    drawRaid(g,kk,cp);
     // наведённая клетка (и площадь бомбы)
     if (!targetCell && hover >= 0) {
       const [x, y] = xyOf(hover), why = me ? canPaint(me, hover) : 'nome';
@@ -1631,17 +1633,19 @@
     if (segs.children.length !== m) segs.innerHTML = '<i></i>'.repeat(m);
     [...segs.children].forEach((el, n) => { el.className = n < e.n ? 'on' : n === e.n && part > 0 ? 'part' : ''; if (n === e.n) el.style.setProperty('--p', Math.round(part * 100) + '%'); });
     const spare=storeRemaining().energy;
-    const wp = LIVE ? players.get(myPid) : null, gn = unl() ? 0 : giftLeft(wp), wl = unl() ? 0 : welLeft(wp), wn = gn + wl, wf = !unl() && !wl && welFast(wp, Date.now()), box = $('#energy');
-    $('#ecount').textContent = unl() ? '∞' : e.n + '/' + m + (spare?' +'+spare:'');
+    const wp = LIVE ? players.get(myPid) : null, gn = unl() ? 0 : giftLeft(wp), wl = unl() ? 0 : welLeft(wp), wn = gn + wl, wf = !unl() && !wl && welFast(wp, Date.now()), rl = rushLeft(), inf = unl() || rl > 0, box = $('#energy');
+    if (rl) for (const el of segs.children) el.className = 'on';
+    box.classList.toggle('rush', rl > 0);
+    $('#ecount').textContent = inf ? '∞' : e.n + '/' + m + (spare?' +'+spare:'');
     const wt = $('#ewel'); wt.hidden = !wn && !wf; box.classList.toggle('wel', !!wn); box.classList.toggle('fast', wf && !wn);
     if (wn || wf) { const x = wn ? '+' + wn : '×' + WEL_X; if (wt.textContent !== x) wt.textContent = x; wt.title = gn && !wl ? T('Подарок от создателя: тратится после обычной энергии') : wn ? T('Приветственный бонус: тратится первым') : T('Энергия копится на 300% быстрее'); box.style.setProperty('--wel', (wn ? Math.min(1, wn / WEL_N) : (wp.wel.until - Date.now()) / WEL_MS) * 100 + '%'); }
     welNote(wl, wf); giftNote(wp);
     const sec = Math.ceil((r - (Date.now() - e.t)) / 1000);
-    $('#etimer').textContent = (unl() ? T('безлимит') : wl ? T('бонус новичка') : e.n >= m ? (gn ? T('подарок создателя') : wf ? T('ускорение ещё ') + fmtLeft(wp.wel.until - Date.now()) : T('полный запас')) : T('+1 через ') + Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0')) + (marchLeft() > 0 ? T(' · марш') : '');
-    const fill = unl() ? 1 : Math.min(1, (e.n + part) / m);
+    $('#etimer').textContent = (rl ? T('без расхода ещё ') + rdTime(rl) : unl() ? T('безлимит') : wl ? T('бонус новичка') : e.n >= m ? (gn ? T('подарок создателя') : wf ? T('ускорение ещё ') + fmtLeft(wp.wel.until - Date.now()) : T('полный запас')) : T('+1 через ') + Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0')) + (marchLeft() > 0 ? T(' · марш') : '');
+    const fill = inf ? 1 : Math.min(1, (e.n + part) / m);
     $('#ebarf').style.width = (fill * 100).toFixed(1) + '%';
     $('#ringf').style.strokeDashoffset = (113.1 * (1 - fill)).toFixed(1);
-    $('#ringn').textContent = unl() ? '∞' : wn ? '+' + wn : e.n;
+    $('#ringn').textContent = inf ? '∞' : wn ? '+' + wn : e.n;
     const bn = unl() ? '∞' : String(availableBombs()); if (!(bn === '0' && $('#bomb').classList.contains('ref'))) $('#bombn').textContent = bn; $('#bomb').disabled = !unl() && !availableBombs() && !bombArmed;
     renderRefill();
   }
@@ -1664,7 +1668,7 @@
     if(B&&bagReady&&B.it[k]>0&&usedToday(k)<ITEMS[k].day)return 'item';
     return store.canUse(kind)?'store':'';
   }
-  function refCan(){return !!(st&&me&&!lapse&&!unl()&&(LIVE?canWrite&&seasonActive()&&!liveLoading:!st.season.over))}
+  function refCan(){return !!(st&&me&&!lapse&&!unl()&&!rushLeft()&&(LIVE?canWrite&&seasonActive()&&!liveLoading:!st.season.over))}
   function refill(kind){
     if(!refCan()||Date.now()-(refBusy[kind]||0)<1200)return;
     const from=refFrom(kind);
@@ -3724,7 +3728,7 @@
   const shieldHP = i => { const s = shields.get(i); return s && s[0] === own[i] && seasonT() < s[1] ? 1 : 0; };
   function newBag() {
     return { v: 1, t: 0, pass:{}, coins: 0, it: { bomb: 0, ration: 0, march: 0, shield: 0 }, ch: { c: 0, r: 0, g: 0, s: 0 }, dd: '', q: [], qr: 0, qChest: 0, rd: '', h: {},
-      tot: { p: 0, r: 0, f: 0, hits: 0, cap: 0, b: 0, q: 0, best: 0, sm: 0, ch: 0, inv: 0 }, ord: {}, cc: { d: '', n: 0, a: 0 }, invS: '', buy: { d: '', n: {} }, szn: [], szl: [], caps: [], skd: '', inv0: 0, march: 0, snap: null, qz: {}, cer: [], sord: [], rw: {}, gf: { s: 0, n: 0 } };
+      tot: { p: 0, r: 0, f: 0, hits: 0, cap: 0, b: 0, q: 0, best: 0, sm: 0, ch: 0, inv: 0 }, ord: {}, cc: { d: '', n: 0, a: 0 }, invS: '', buy: { d: '', n: {} }, szn: [], szl: [], caps: [], skd: '', inv0: 0, march: 0, snap: null, qz: {}, cer: [], sord: [], rw: {}, gf: { s: 0, n: 0 }, raid: { s: 0, c: 0, r: 0, d: '', n: 0, k: 0 } };
   }
   // старые сохранения дополняем недостающими полями
   function fixBag(o) {
@@ -4613,6 +4617,215 @@
     }
     if (any) req();
   }
+  // ---------- набеги, события рядом и минута бесконечного заряда: что видит игрок ----------
+  // Правила считает dirStep (одинаково у всех), здесь только показ, кнопки выбора и награды в обоз.
+  const rdTime = ms => { const x = Math.max(0, Math.ceil(ms / 1000)); return Math.floor(x / 60) + ':' + String(x % 60).padStart(2, '0'); };
+  const rushP = () => LIVE && me && !lapse && dirOn() ? players.get(myPid) : null;
+  const rushLeft = () => { const p = rushP(); return p && p.rush ? Math.max(0, p.rush - Date.now()) : 0; };
+  let rushOn = false, rushPopT = 0, rushHint = 0;
+  function renderRush() {
+    const p = rushP(), left = rushLeft(), on = left > 0, pop = $('#rushpop'), fx = $('#rushfx');
+    if (!fx) return;
+    if (on !== rushOn) {
+      rushOn = on; fx.hidden = !on; stage.classList.toggle('rush', on); clearTimeout(rushPopT);
+      if (on) {
+        const min = Math.max(1, p.rushN || 1) * RUSH_EVERY / 6e4;
+        pop.innerHTML = '<span class="ri" aria-hidden="true">∞</span><div><b>' + esc(T('Бесконечный заряд')) + '</b><p>' + esc(T('Ты в игре уже ') + min + T(' минут — это награда. Целую минуту энергия не тратится: крась без остановки!')) + '</p></div><i class="rt">' + rdTime(left) + '</i>';
+        pop.className = ''; pop.hidden = false; jingle('city-won');
+        rushPopT = setTimeout(() => { pop.className = 'off'; rushPopT = setTimeout(() => { pop.hidden = true; }, 450); }, 8000);
+      } else { pop.hidden = true; if (p) toast(T('Бесконечный заряд закончился. Следующий — ещё через 15 минут игры'), false, 5000); }
+      renderEnergy();
+    }
+    if (on) { if (!pop.hidden) pop.querySelector('.rt').textContent = rdTime(left); return; }
+    // за минуту до награды подсказываем, чтобы человек не ушёл
+    if (p && p.ses && Date.now() - p.ses[1] < SES_GAP && seasonActive()) {
+      const next = p.ses[0] + ((p.rushN || 0) + 1) * RUSH_EVERY, d = next - Date.now();
+      if (d > 0 && d <= 60000 && rushHint !== next && !crBusy()) { rushHint = next; toast(T('Ещё минута игры — и целую минуту энергия будет бесконечной'), false, 6000); }
+    }
+  }
+  $('#rushpop').onclick = () => { clearTimeout(rushPopT); $('#rushpop').hidden = true; };
+
+  const RD_COIN = 10, RD_COIN_DAY = 100, RD_BOX_DAY = 3;
+  let rdKey = '', rdBusy = false, rdHello = 0, rdSnd = '';
+  const rdLive = () => !!(LIVE && me && !lapse && season && !liveLoading && dirOn() && seasonActive());
+  const rdMe = () => uid || devId;
+  // какой фронт показать: свой, если на нём что-то идёт; иначе — где союзникам нужна помощь
+  function rdFront() {
+    if (!rdLive()) return null;
+    const L = dFronts(me); if (!L.length) return null;
+    const p = players.get(myPid), own1 = p && p.fr && L.find(s => s.key === p.fr) || null;
+    if (own1 && (dHot(own1) || own1.ev)) return own1;
+    const hot = L.filter(s => s !== own1 && s.hit >= 0 && dHot(s)).sort((a, b) => (b.ph === 'raid') - (a.ph === 'raid') || b.from - a.from)[0];
+    return hot || own1 || L[0];
+  }
+  // вход в игру: соседи просыпаются. Одна запись на заход, и только когда человек коснулся экрана, а в стране ещё никто не воюет
+  function raidHello() {
+    if (!rdLive() || !canWrite || sealed || document.hidden || !players.get(myPid)) return;
+    if (Date.now() - invHot > 60000 || Date.now() - rdHello < 600000 || dFronts(me).length) return;
+    rdHello = Date.now(); submit('dir', { c: me, k: 0 });
+  }
+  const rdFoe = s => s.z.map(z => C[z.foe].n).join(' + ');
+  const rdWeak = (s, t) => s.ph === 'calm' && s.z.length && t < s.re + D_OPEN && s.z.some(z => { for (const w of dirHP.values()) if (w[1] === 1 && w[2] === z.foe && w[0] > t) return true; return false; });
+  const RD_IC = {
+    raid: '<svg viewBox="0 0 24 24"><path d="M5 3l11 11M4 15l5 5M3 21l3.500-3.500M19 3L8 14M20 15l-5 5M21 21l-3.500-3.500"/></svg>',
+    mut: '<svg viewBox="0 0 24 24"><path d="M6 21V4M6 5c4-3 7 3 12 0v8c-5 3-8-3-12 0"/></svg>',
+    car: '<svg viewBox="0 0 24 24"><path d="M3 8h18v11H3zM3 8l3-4h12l3 4M12 8v11M8.500 13h7"/></svg>',
+    ally: '<svg viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 5-3.500 8-8 9-4.500-1-8-4-8-9V6zM12 8v7M8.500 11.500h7"/></svg>',
+    merc: '<svg viewBox="0 0 24 24"><path d="M4 18l5-6-5-6M11 18l5-6-5-6M18 18l3-6-3-6"/></svg>'
+  };
+  function rdRows(s, t) {
+    const out = [], n = s.tk.filter(i => own[i] !== me).length, fl = s.z.map(z => flagImg(z.foe, 18)).join(''), p = players.get(myPid), ally = dHot(s) && !(p && p.fr === s.key), m = dN(s, t);
+    const us = m > 1 ? T(' · наших в бою: ') + m : '', cells = k => k + ' ' + plural(k, T('клетка'), T('клетки'), T('клеток')), help = ally ? T('Союзникам нужна помощь') : '';
+    if (s.ph === 'warn') {
+      const z = s.z.flatMap(q => q.cells), sh = z.filter(i => { const q = shields.get(i); return q && q[0] === me && q[1] > t; }).length, g = s.need ? Math.min(dGot(s), s.need) : 0;
+      out.push({ k: 'warn', ic: 'raid', fl, b: help || (s.z.length > 1 ? T('Готовится набег с двух сторон') : T('Готовится набег')), p: rdFoe(s) + us + (s.need ? T(' · место сбора ') + g + '/' + s.need + T(' — возьми его, и набега не будет') : ''), at: s.at, i: s.z[0].cells[0], st: s.need ? s.st.find(i => own[i] !== me) ?? s.st[0] : -1, ask: 1, fort: s.fort[rdMe()] ? 2 : sh >= z.length ? 3 : 1, sh, zn: z.length });
+    }
+    else if (s.ph === 'raid') out.push({ k: 'raid', ic: 'raid', fl, b: help || T('Набег!'), p: rdFoe(s) + ' · ' + (n ? '−' + cells(n) + T(', отбивай!') : T('держи границу')) + us, at: s.at, i: s.tk.find(i => own[i] !== me) ?? s.z[0].cells[0] });
+    else if (s.ph === 'open') out.push({ k: 'open', ic: 'raid', fl, b: help || T('Набег выдохся'), p: n ? T('Верни свои клетки: ') + n + T('. Их граница вдвое слабее') : T('Их граница вдвое слабее — бей в ответ'), at: s.at, i: (s.tk.find(i => own[i] !== me) ?? s.z[0].cells[0]) });
+    else if (!s.ev && rdWeak(s, t)) out.push({ k: 'open', ic: 'raid', fl, b: T('Контратака'), p: rdFoe(s) + T(' · граница вдвое слабее'), at: s.re + D_OPEN, i: s.z[0].cells[0] });
+    if (ally) return out;
+    const e = s.ev;
+    if (e) out.push(e.k === 'mut' ? { k: 'ev', ic: 'mut', fl: flagImg(e.foe, 18), b: T('Бунт у соседа'), p: C[e.foe].n + T(' · клетки берутся с одного удара · ') + e.got + T(' из ') + e.need, at: e.until, i: e.cells.find(i => own[i] !== me) ?? e.cells[0] }
+      : e.k === 'car' ? { k: 'ev', ic: 'car', fl: flagImg(e.foe, 18), b: T('Караван'), p: C[e.foe].n + T(' · захвати клетки с грузом · ') + e.got + T(' из ') + e.need, at: e.until, i: e.cells.find(i => own[i] !== me) ?? e.cells[0] }
+      : e.k === 'ally' ? { k: 'ev', ic: 'ally', fl: flagImg(e.a, 18), b: T('Просят помощи'), p: C[e.a].n + T(' · отбей клетки у врага: ') + C[e.foe].n + ' · ' + Math.min(e.got, e.need) + T(' из ') + e.need, at: e.until, i: e.cells[0] }
+      : { k: 'ev', ic: 'merc', fl: '', b: T('Подмога пришла'), p: T('Наёмники сами берут клетки рядом с твоими ударами · +') + e.got, at: e.until, i: s.j });
+    return out;
+  }
+  function renderRaid() {
+    const el = $('#raid'); if (!el) return;
+    raidHello(); raidPay();
+    const s = rdFront(), t = s ? timeNow() : 0, rows = s && !crBusy() ? rdRows(s, t) : [], key = rows.map(r => [r.k, r.b, r.p, r.fort || 0, r.sh || 0, r.i, r.st].join('|')).join('~') + (rdBusy ? '#' : '');
+    if (key !== rdKey) {
+      rdKey = key; el.hidden = !rows.length;
+      el.innerHTML = rows.map((r, n) => '<div class="rr ' + r.k + '"><button type="button" class="rg" data-rd="go" data-i="' + r.i + '" title="' + esc(T('Показать на карте')) + '"><span class="ric" aria-hidden="true">' + RD_IC[r.ic] + '</span><span class="rx"><b>' + esc(r.b) + '</b><span>' + r.fl + esc(r.p) + '</span></span><i class="rt" data-n="' + n + '"></i></button>' +
+        (r.ask ? '<div class="rb"><button type="button" data-rd="fort" data-i="' + r.i + '"' + (rdBusy || r.fort > 1 ? ' disabled' : '') + '>' + esc(r.fort > 1 ? T('Укреплено') : T('Укрепить')) + ' <em>' + r.sh + '/' + r.zn + '</em></button>' + (r.st >= 0 ? '<button type="button" data-rd="go" data-i="' + r.st + '">' + esc(T('К месту сбора')) + '</button>' : '') + '</div>' : '') + '</div>').join('');
+      stage.classList.toggle('hasraid', !!rows.length); rdPlace();
+    }
+    rows.forEach((r, n) => { const i = el.querySelector('.rt[data-n="' + n + '"]'), v = rdTime(r.at - t); if (i && i.textContent !== v) i.textContent = v; });
+    // звук и первая подсказка — на начало угрозы, набега и события
+    const k = s ? s.ph + s.key + '.' + s.id + (s.ev ? 'e' + s.ev.id : '') : '';
+    if (k !== rdSnd) {
+      const was = rdSnd; rdSnd = k;
+      if (s && was && !document.hidden) {
+        if (s.ph === 'warn' && !was.startsWith('warn')) { jingle('war-0'); hintOnce('raid', T('Боты-соседи иногда нападают. Отбитый набег даёт опыт и жетоны, города и столицу они не трогают.'), 7000); }
+        else if (s.ph === 'raid' && !was.startsWith('raid')) { if (navigator.vibrate) try { navigator.vibrate(60); } catch (e) { /* */ } }
+      }
+    }
+  }
+  function rdPlace() { const el = $('#raid'); stage.style.setProperty('--rh', (el && !el.hidden ? el.offsetHeight + 8 : 0) + 'px'); }
+  if (window.ResizeObserver) new ResizeObserver(rdPlace).observe($('#raid'));
+  $('#raid').addEventListener('click', e => {
+    const b = e.target.closest('[data-rd]'); if (!b) return;
+    if (b.dataset.rd === 'go') { const i = +b.dataset.i; if (i >= 0) gotoCell(i, false); return; }
+    raidFort(+b.dataset.i);
+  });
+  async function raidFort(i) {
+    if (!rdLive() || rdBusy) return; rdBusy = true;
+    try { if (await submit('dir', { c: me, k: 1, i }) === true) { gotoCell(i, false); toast(T('Граница укреплена. Чем больше игроков укрепит, тем прочнее участок'), false, 4500); } }
+    finally { rdBusy = false; renderRaid(); }
+  }
+  // итоги набегов и событий: штамп, жетоны и ящики каждому участнику. Номер последнего оплаченного лежит в обозе, второй раз не платим
+  function raidPay() {
+    if (!rdLive() || !B || !bagReady || !players.get(myPid)) return;
+    const o = dirC.get(me), out = o ? o.out : [], d = today(), t = timeNow(), my = rdMe(), fr = players.get(myPid).fr; let r = B.raid;
+    if (r.s !== season.start || r.c !== me) { r = B.raid = { s: season.start, c: me, r: out.length ? out[out.length - 1].id : 0, d, n: 0, k: 0 }; bagTouch(); }
+    const L = out.filter(x => x.id > r.r && t - x.t > 2500); if (!L.length) return;
+    if (r.d !== d) { r.d = d; r.n = 0; r.k = 0; }
+    const coin = () => { const n = Math.min(RD_COIN, RD_COIN_DAY - r.n); if (n > 0) { r.n += n; earn(n); } return n > 0 ? T(' · +') + n + ' ' + plural(n, T('жетон'), T('жетона'), T('жетонов')) : ''; };
+    const box = () => { if (r.k >= RD_BOX_DAY) return false; r.k++; B.ch.c++; setTimeout(() => crateFall('c'), 1200); return true; };
+    for (const a of L) {
+      r.r = a.id; const fresh = t - a.t < 120000 && !document.hidden, mine = a.who.includes(my), here = a.key === fr;
+      if (a.k === 'held' || a.k === 'foil') {
+        if (!mine) { if (fresh && here) toast(T('Набег отбит'), false, 3000); continue; }
+        const c = coin(), x = a.win % 3 === 0 && box(), w = a.who.length > 1 ? T(' · вместе вас было ') + a.who.length : '';
+        if (fresh) { stamp(a.k === 'foil' ? T('Набег сорван') : T('Набег отбит'), T('+15 опыта') + c + w); jingle('city-won'); if (x) setTimeout(() => toast(T('Три набега подряд отбиты: ящик в обозе'), false, 4500), 2700); }
+      } else if (a.k === 'lost') { if (fresh && (here || mine)) { stamp(T('Набег удался'), '−' + a.rem + ' ' + plural(a.rem, T('клетка'), T('клетки'), T('клеток')) + (a.help ? T(' · подмога в пути') : ''), true); jingle('city-lost'); } }
+      else if (a.k === 'merc') { if (fresh && here && a.got) toast(T('Наёмники ушли. Взяли клеток: ') + a.got, false, 4000); }
+      else if (a.ok && mine) {
+        const x = a.k === 'car' && box(), c = x ? T(' · ящик в обозе') : coin();
+        if (fresh) { stamp(a.k === 'mut' ? T('Бунт удался') : a.k === 'car' ? T('Караван взят') : T('Союзник спасён'), T('+15 опыта') + c + (a.k === 'ally' ? T(' · час не нападает') : '')); jingle('city-won'); }
+      } else if (fresh && here && !a.ok) toast(a.k === 'mut' ? T('Бунт подавлен') : a.k === 'car' ? T('Караван ушёл') : T('Помощь не успела'), false, 3000);
+    }
+    bagTouch();
+  }
+  // ---- на карте ----
+  function rdEdge(g, cells) {
+    const set = new Set(cells); g.beginPath();
+    for (const i of cells) {
+      const [x, y] = xyOf(i), c = i % COLS;
+      if (!set.has(c > 0 ? i - 1 : i + COLS - 1)) { g.moveTo(x, y); g.lineTo(x, y + S); }
+      if (!set.has(c < COLS - 1 ? i + 1 : i - COLS + 1)) { g.moveTo(x + S, y); g.lineTo(x + S, y + S); }
+      if (!set.has(i - COLS)) { g.moveTo(x, y); g.lineTo(x + S, y); }
+      if (!set.has(i + COLS)) { g.moveTo(x, y + S); g.lineTo(x + S, y + S); }
+    }
+  }
+  function rdFill(g, kk, cells, rgb, a, hatch) {
+    g.fillStyle = 'rgba(' + rgb + ',' + a.toFixed(3) + ')'; for (const i of cells) { const [x, y] = xyOf(i); g.fillRect(x, y, S, S); }
+    if (!hatch) return;
+    g.beginPath(); g.lineWidth = Math.max(1 / kk, S * 0.08); g.strokeStyle = 'rgba(' + rgb + ',' + Math.min(1, a + 0.35).toFixed(3) + ')';
+    for (const i of cells) { const [x, y] = xyOf(i); g.moveTo(x, y + S * 0.5); g.lineTo(x + S * 0.5, y); g.moveTo(x, y + S); g.lineTo(x + S, y); g.moveTo(x + S * 0.5, y + S); g.lineTo(x + S, y + S * 0.5); }
+    g.stroke();
+  }
+  const rdMid = cells => { let x = 0, y = 0; for (const i of cells) { const q = xyOf(i); x += q[0]; y += q[1]; } return [x / cells.length + S / 2, y / cells.length + S / 2]; };
+  function rdChip(g, x, y, txt, col, up) {
+    g.save(); g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const px = sx(x), py = sy(y) - (up || 0); g.font = '700 12px "Golos Text", system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    const w = g.measureText(txt).width + 14; g.fillStyle = 'rgba(246,244,236,.96)'; g.strokeStyle = col; g.lineWidth = 1.5;
+    g.beginPath(); g.roundRect(px - w / 2, py - 10, w, 20, 10); g.fill(); g.stroke(); g.fillStyle = col; g.fillText(txt, px, py + 0.5); g.restore();
+  }
+  // стрелки наступления: от клеток нападающего к участку удара, размер в экранных пикселях
+  function rdArrows(g, cells, foe, col, run, now) {
+    let ax = 0, ay = 0, bx = 0, by = 0, n = 0;
+    for (const i of cells) for (const q of nbs(i)) if (own[q] === foe) { const a = xyOf(q), b = xyOf(i); if (Math.abs(a[0] - b[0]) > S * 2) continue; ax += a[0]; ay += a[1]; bx += b[0]; by += b[1]; n++; }
+    if (!n) return; let dx = (bx - ax) / n, dy = (by - ay) / n; let L = Math.hypot(dx, dy);
+    if (L < S * 0.2) { const m = rdMid(cells); dx = m[0] - ax / n - S / 2; dy = m[1] - ay / n - S / 2; L = Math.hypot(dx, dy) || 1; } dx /= L; dy /= L;
+    const px = sx(ax / n + S / 2), py = sy(ay / n + S / 2), z = Math.max(15, Math.min(34, S * k() * 1.7)), ph = calmMotion ? 0.5 : run ? (now / 900) % 1 : 0.35 + 0.12 * Math.sin(now / 300);
+    if (px < -80 || py < -80 || px > CW + 80 || py > CH + 80) return;
+    g.save(); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.lineJoin = 'round';
+    for (const side of [-1, 0, 1]) {
+      const sp = z * 1.5 * side, f = (ph + (side ? 0.18 : 0)) * z * 1.3 - z * 0.5, x = px - dy * sp + dx * f, y = py + dx * sp + dy * f;
+      g.globalAlpha = run && !calmMotion ? Math.sin(Math.min(1, ph + 0.05) * Math.PI) * 0.75 + 0.25 : 0.95;
+      g.beginPath(); const p = (u, v) => [x + dx * u * z - dy * v * z, y + dy * u * z + dx * v * z], pts = [p(0.62, 0), p(0.08, 0.46), p(0.08, 0.19), p(-0.6, 0.19), p(-0.6, -0.19), p(0.08, -0.19), p(0.08, -0.46)];
+      pts.forEach((q, j) => j ? g.lineTo(q[0], q[1]) : g.moveTo(q[0], q[1])); g.closePath(); g.lineWidth = 3.5; g.strokeStyle = 'rgba(251,248,238,.95)'; g.stroke(); g.fillStyle = col; g.fill();
+    }
+    g.restore();
+  }
+  function rdIcon(g, x, y, kind, col) {
+    const px = sx(x), py = sy(y); if (px < -20 || py < -20 || px > CW + 20 || py > CH + 20) return;
+    g.save(); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.translate(px, py); g.lineCap = g.lineJoin = 'round';
+    if (kind === 'box') { g.fillStyle = '#C8944A'; g.strokeStyle = '#3A2700'; g.lineWidth = 1.6; g.beginPath(); g.rect(-8, -6, 16, 13); g.fill(); g.stroke(); g.beginPath(); g.moveTo(-8, -1.5); g.lineTo(8, -1.5); g.moveTo(-2, -6); g.lineTo(-2, 7); g.moveTo(2, -6); g.lineTo(2, 7); g.stroke(); }
+    else { g.beginPath(); g.arc(0, 0, 10, 0, 6.29); g.fillStyle = 'rgba(251,248,238,.94)'; g.fill(); g.lineWidth = 1.5; g.strokeStyle = col; g.stroke(); g.lineWidth = 2; g.beginPath(); g.moveTo(-5, -5); g.lineTo(5, 5); g.moveTo(5, -5); g.lineTo(-5, 5); g.moveTo(-6, 2.500); g.lineTo(-2.500, 6); g.moveTo(6, 2.500); g.lineTo(2.500, 6); g.stroke(); }
+    g.restore();
+  }
+  function drawRaid(g, kk, cp) { if (rdLive()) for (const s of dFronts(me)) drawFront(g, kk, cp, s); }
+  function drawFront(g, kk, cp, s) {
+    const t = timeNow(), now = performance.now(), pulse = calmMotion ? 0.6 : (Math.sin(now / 260) + 1) / 2; let any = false;
+    const vis = L => L.some(inView), line = (cells, col, w) => { rdEdge(g, cells); g.setLineDash([4 / kk, 3 / kk]); g.lineDashOffset = calmMotion ? 0 : -now / 60 / kk; g.lineWidth = (w || 2) / kk; g.strokeStyle = col; g.stroke(); g.setLineDash([]); };
+    g.save();
+    // стычки соседей между собой — только значок, чтобы было видно, что вокруг идёт война
+    if (cp >= 3) for (const q of s.sk) { const f = (q.back ? q.tk : q.cells).filter(i => own[i] === (q.back ? q.a : q.b) && nbs(i).some(n => own[n] === (q.back ? q.b : q.a))); if (f.length && vis(f)) { const m = rdMid(f.slice(0, 6)); rdIcon(g, m[0], m[1], 'war', '#5B4636'); any = true; } }
+    // ослабленная граница нападавшего и мятежные клетки
+    const weak = [], rebel = []; for (const [i, w] of dirHP) if (w[0] > t && own[i] === w[2]) { if (w[1] === 1) { if (s.z.some(z => z.foe === w[2])) weak.push(i); } else if (s.ev && s.ev.k === 'mut' && s.ev.foe === w[2] && s.ev.cells.includes(i)) rebel.push(i); }
+    if (weak.length && cp >= 3 && s.ph !== 'warn' && vis(weak)) { rdFill(g, kk, weak, '36,87,166', 0.1 + 0.1 * pulse); line(weak, '#2457A6', 1.6); any = true; }
+    if (rebel.length && vis(rebel)) { rdFill(g, kk, rebel, '214,150,20', 0.22 + 0.24 * pulse, cp >= 7); line(rebel, '#8A5A00'); const m = rdMid(rebel); rdChip(g, m[0], m[1], T('бунт · 1 удар'), '#8A5A00', Math.max(18, S * k() * 1.4)); any = true; }
+    if (s.ph === 'warn' && s.need) {
+      const L = s.st.filter(i => own[i] !== me);
+      if (L.length && vis(L)) { any = true; rdFill(g, kk, L, '36,87,166', 0.16 + 0.2 * pulse, cp >= 7); line(L, '#2457A6', 2.4); const m = rdMid(L); rdChip(g, m[0], m[1], T('место сбора ') + Math.min(dGot(s), s.need) + '/' + s.need, '#2457A6', Math.max(20, S * k() * 1.6) * (m[1] < rdMid(s.z[0].cells)[1] ? 1 : -1)); }
+    }
+    if (s.ph === 'warn' || s.ph === 'raid' || s.ph === 'open') for (const z of s.z) {
+      const mine = z.cells.filter(i => own[i] === me), lost = z.cells.filter(i => own[i] === z.foe && s.tk.includes(i)), raid = s.ph === 'raid', show = s.ph === 'open' ? lost : z.cells;
+      if (!show.length || !vis(show)) continue; any = true;
+      if (s.ph !== 'open' && mine.length) { rdFill(g, kk, mine, raid ? '184,50,42' : '214,120,20', 0.1 + (raid ? 0.2 : 0.16) * pulse, cp >= 7); line(mine, raid ? '#B8322A' : '#A65A00'); }
+      if (lost.length) { rdFill(g, kk, lost, '184,50,42', 0.18 + 0.3 * pulse); line(lost, '#B8322A', 2.4); }
+      if (s.ph !== 'open') rdArrows(g, z.cells, z.foe, raid ? '#B8322A' : '#A65A00', raid, now);
+      const m = rdMid(show); rdChip(g, m[0], m[1], (s.ph === 'open' ? '↩ ' : '⚔ ') + rdTime(s.at - t), s.ph === 'warn' ? '#A65A00' : '#B8322A', Math.max(20, S * k() * 1.6));
+    }
+    const e = s.ev;
+    if (e && e.k === 'car') { const L = e.cells.filter(i => own[i] !== me); if (L.length && vis(L)) { any = true; if (cp >= 3) line(L, '#8A5A00'); for (const i of L) { const [x, y] = xyOf(i); rdIcon(g, x + S / 2, y + S / 2, 'box'); } } }
+    if (e && e.k === 'ally') { const L = e.cells.filter(i => own[i] === e.a || own[i] === e.foe); if (L.length && vis(L)) { any = true; rdFill(g, kk, L, '47,125,79', 0.1 + 0.12 * pulse); line(L, '#2F7D4F'); rdArrows(g, e.cells, e.foe, '#B8322A', true, now); const m = rdMid(L); rdChip(g, m[0], m[1], 'SOS · ' + C[e.a].n, '#2F7D4F', Math.max(20, S * k() * 1.6)); } }
+    g.restore();
+    if (any && !calmMotion) req();
+  }
   const MARK_TTL = 3600000, MARK_MIN = 200;
   const marks = new Map(); let markArmed = '';
   function allTimeOf(u) { let s2 = 0; for (const h of hall.values()) for (const r of h.pl) if (Array.isArray(r) && r[0] === u) s2 += Number(r[2]) || 0; return s2; }
@@ -4730,7 +4943,7 @@
     const live = await capP;
     new ResizeObserver(() => resize()).observe(stage);
     setInterval(simTick, 250);
-    setInterval(() => { renderEnergy(); warUI(); renderStorm(); onbTick(); }, 250);
+    setInterval(() => { renderEnergy(); warUI(); renderStorm(); onbTick(); renderRush(); renderRaid(); }, 250);
     setInterval(() => { if(!LIVE&&st&&!st.season.over)streakTick();dmgTick(); outTick(); markSeen(); capTick(false); capitTick(); focusTick(false); renderMarkBtn(); computeLabels(); renderMe(); renderSeason(); funnelTick(); if(panel==='rank'&&!$('#sbody').contains(document.activeElement))renderPanel(); if (!$('#start').hidden && !pv && !$('#picks').contains(document.activeElement)) renderPicks(); }, 2000);
     setInterval(() => { snap(); feedTick(); integrateTick(); }, 10000);
     setInterval(feedTick, 3000);
@@ -5228,7 +5441,7 @@
     if(!list.length||areaSignature(list)!==signature){inspectCell(j);return toast(T('Обстановка изменилась. Проверь цель ещё раз.'),true)}
     tickEnergy();
     if(area&&!unl()&&myBlast()==='limit')return toast(store.limitText,true);
-    if(area?(!availableBombs()&&!unl()):(!st.energy.n&&!extraLeft(LIVE&&players.get(myPid))&&!storeRemaining().energy&&!unl()))return toast(area?T('Бомбы закончились'):T('Подожди восстановления энергии'),true);
+    if(area?(!availableBombs()&&!unl()):(!st.energy.n&&!extraLeft(LIVE&&players.get(myPid))&&!storeRemaining().energy&&!unl()&&!rushLeft()))return toast(area?T('Бомбы закончились'):T('Подожди восстановления энергии'),true);
     if(LIVE){submit(area?'area':'hit',{c:me,i:j,owner:own[j],sig:area?signature:''});clearTarget();return}
     if(area){
       if(!unl()){if(myBlast()==='own'){st.bombs--;countBomb(st,Date.now())}else st.usedPaidBombs=(st.usedPaidBombs||0)+1}
@@ -5334,6 +5547,7 @@
       bombs:1,bombDay:s?.bombDay||'',supBombDay:s?.supDay||'',invites:0,caps:0,scored:new Map(),useful:new Set(),
       activity:{},byCountry:{},vs:{},invited:false};
     if(welNew(s,t))p.wel={n:WEL_N,until:0};
+    if(dirOn()){p.vet=!!s;p.lj=-1;p.fr=0;dHello(p,t-season.start)}
     p.caps=capFall.reduce((n,v)=>n+(v===c),0);players.set(e.pid,p);login(p,t);credit(p,0,'bonus',t);return p;
   }
   function controlUpdate(){
@@ -5360,6 +5574,15 @@
   const WAR_LV=[[30,3000],[80,8000],[160,16000]];
   const warOn=()=>!!warOrder&&timeNow()<warOrder.until;
   const warSkip=()=>{const x=new Set();if(warOrder&&!warOrder.p)for(const p of players.values())x.add(p.ci);return x};
+  // узкая вода (канал или пролив шириной в одну клетку) для ботов — как суша: Панамский канал, Ла-Манш, Гибралтар…
+  // В первом сезоне — с NARROW_T0, чтобы сыгранное раньше считалось по-старому
+  const NARROW_T0=(/^localhost$/.test(location.hostname)&&window.__narT0)||Date.UTC(2026,11,24,20,0);
+  let narrowMap=null;
+  const narrowOn=t=>season.shopRules===1||season.start+t>=NARROW_T0;
+  function narrow(i){
+    if(!narrowMap){narrowMap=new Map();for(const [a,L] of portOf){const s=new Set();for(const l of L)for(const b of l.to.cells){let x=Math.abs(a%COLS-b%COLS);x=Math.min(x,COLS-x);if(Math.max(x,Math.abs(((a/COLS)|0)-((b/COLS)|0)))<=2)s.add(b)}if(s.size)narrowMap.set(a,[...s].sort((p,q)=>p-q))}}
+    return narrowMap.get(i)||[];
+  }
   function warStep(t){
     const o=warOrder;if(!o)return;
     if(t>=o.until){warOrder=null;return}
@@ -5367,10 +5590,12 @@
     let x=(Math.imul(Math.floor(t/stepMs)+1,0x9E3779B1)^0x5bd1e995)>>>0||1;
     const rnd32=()=>{x^=x<<13;x>>>=0;x^=x>>>17;x^=x<<5;x>>>=0;return x};
     const hour=Math.floor(t/36e5),push=a=>{let h=(Math.imul(a,0x85EBCA6B)^Math.imul(hour+7,0xC2B2AE35))>>>0;h=Math.imul(h^(h>>>15),0x2C1B3C6D)>>>0;h=(h^(h>>>13))>>>0;return 26+Math.floor((h&1023)*(h&1023)*230/1046529)};
-    const skip=warSkip(),[limit,tries]=WAR_LV[o.lv];let budget=limit;
+    const skip=warSkip(),[limit,tries]=WAR_LV[o.lv],nar=narrowOn(t);let budget=limit;
     const fight=(a,i)=>{
       const v=own[i];if(!land(a)||!land(v)||a===v||skip.has(a)||skip.has(v)||capFall[a]||(rnd32()&255)>=push(a)||canPaint(a,i))return;
+      const pl=o.p&&dirOn()&&teamT[v]>0,pa=o.p&&dirOn()&&teamT[a]>0;if(pl&&(capCoreSet.has(i)||!warRoom(v,t,2))||pa&&!warRoom(a,t,3))return;
       for(let k=Math.min(8,Math.max(1,hpOf(i)-dmgOf(i)));k>0&&budget>0&&own[i]!==a;k--){budget--;strike(a,i,false,'','bot')}
+      if(own[i]!==v){if(pl)warCap.get(v)[2]++;if(pa)warCap.get(a)[3]++}
       controlUpdate();
     };
     for(let k=0;k<4&&portIdx.length;k++){
@@ -5379,6 +5604,7 @@
     for(let k=0;k<tries&&budget>0;k++){
       const i=landIdx[rnd32()%landIdx.length],v=own[i];let a=0;
       for(const n of nbs(i))if(own[n]!==v&&land(own[n])){a=own[n];break}
+      if(!a&&nar)for(const n of narrow(i))if(own[n]!==v&&land(own[n])){a=own[n];break}
       if(a)fight(a,i);
     }
   }
@@ -5389,8 +5615,10 @@
   }
   function attackOne(t,to,from,targets){
     if(!cellsOf[to]||!cellsOf[to].length)return;
-    const cand=[];
-    for(const j of cellsOf[to])for(const n of nbs(j)){const v=own[n];if(land(v)&&v!==to&&(!from||v===from)&&!(targets&&targets.has(v))){cand.push(j*256+v);break}}
+    const cand=[],nar=narrowOn(t),foe=n=>{const v=own[n];return land(v)&&v!==to&&(!from||v===from)&&!(targets&&targets.has(v))?v:0};
+    for(const j of cellsOf[to]){let v=0;for(const n of nbs(j))if(v=foe(n))break;if(!v&&nar)for(const n of narrow(j))if(v=foe(n))break;if(v)cand.push(j*256+v)}
+    // нападающий назван, но рядом его нет — бьёт морским путём
+    if(!cand.length&&from&&nar)for(const j of cellsOf[to]){const L=portOf.get(j);if(L&&L.some(l=>l.to.cells.some(n=>foe(n))))cand.push(j*256+from)}
     if(!cand.length)return;
     cand.sort((a,b)=>a-b);
     const att=[...new Set(cand.map(x=>x&255))].sort((a,b)=>a-b);
@@ -5410,25 +5638,277 @@
       }
     }
   }
+  // ---------- живой фронт: набеги ботов, стычки рядом и случайные события (со второго сезона) ----------
+  // Всё считается из журнала ходов: у каждого устройства выходит одно и то же. Состояние держится на страну с игроками.
+  // Страну делят её игроки: до восьми фронтов, на каждом свои набеги и события. Игрок попадает на фронт, рядом с которым бьёт.
+  // Никто не решает за других: сила набега растёт с числом игроков на фронте, укрепляет и срывает его каждый своими клетками.
+  // Сеанс: первый удар → 75 с тишины → 30 с предупреждение → набег 45 с → 2 минуты слабой границы у соседа → событие → новый набег.
+  // Боты бьют медленнее самого игрока (50, 70, 90% его темпа), не трогают города и столицу и останавливаются, когда игрок ушёл.
+  const D_FIRST=75000,D_WARN=30000,D_RAID=45000,D_BIG=75000,D_OPEN=120000,D_IDLE=90000,D_GONE=300000,D_LAND=48*36e5;
+  const D_FRONTS=8,D_NEAR=25,D_FAR=45,D_CROWD=20,D_FORT=8;
+  const RUSH_EVERY=9e5,RUSH_MS=6e4;
+  let dir=new Map(),dirC=new Map(),dirHP=new Map(),teamT=new Float64Array(1),warCap=new Map();
+  const dirOn=()=>LIVE&&!!season&&(season.shopRules===1||(/^localhost$/.test(location.hostname)&&window.__dirOn===true));
+  const dRnd=(...a)=>{let h=2166136261;for(const x of a){h=Math.imul(h^(x|0),16777619);h^=h>>>13}h=Math.imul(h^(h>>>16),0x45d9f3b);return (h^(h>>>16))>>>0};
+  const playerLand=(v,t)=>teamT[v]>0&&t+1-teamT[v]<D_LAND;
+  const dDist=(i,j)=>{let x=Math.abs(i%COLS-j%COLS);x=Math.min(x,COLS-x);const y=((i/COLS)|0)-((j/COLS)|0);return x*x+y*y};
+  const dClamp=(x,a,b)=>Math.max(a,Math.min(b,x));
+  const dNew=(c,k)=>({c,key:c*16+k,ph:'off',at:0,a0:0,hit:-1,last:0,j:-1,w:0,pace:[],who:{},lvl:1,win:0,lose:0,help:0,id:0,z:[],st:[],need:0,fort:{},lim:0,len:0,cr:0,tk:[],re:0,from:0,part:{},hum:-1,hc:0,ht:0,vet:-1,nb:false,ev:null,evAt:0,evL:'',sk:[],skAt:0});
+  // общее для страны: счётчики, потери за день, договоры и последние итоги (из них клиент выдаёт жетоны)
+  const dCo=c=>{let d=dirC.get(c);if(!d)dirC.set(c,d={seq:0,rs:0,day:-1,dl:0,db:0,truce:{},out:[]});return d};
+  const dOut=(s,o)=>{const d=dCo(s.c);d.out.push(Object.assign(o,{id:++d.rs,key:s.key,help:s.help}));if(d.out.length>16)d.out.shift()};
+  const dFronts=c=>{const L=[];for(let k=0;k<D_FRONTS;k++){const s=dir.get(c*16+k);if(s&&s.ph!=='off')L.push(s)}return L};
+  const dHot=s=>s.ph==='warn'||s.ph==='raid'||s.ph==='open';
+  // сколько игроков бьётся на этом фронте последние две минуты
+  const dN=(s,t)=>{let n=0;for(const u in s.who)if(s.who[u]>t-120000)n++;return dClamp(n,1,D_CROWD)};
+  const dirBusy=()=>{for(const s of dir.values())if(s.ph!=='off')return true;return false};
+  // клетки вокруг точки (окно с заворотом по долготе)
+  function dWin(j,R,fn){
+    const x0=j%COLS,y0=(j/COLS)|0;
+    for(let y=Math.max(0,y0-R);y<=Math.min(ROWS-1,y0+R);y++)for(let d=-R;d<=R;d++)fn(y*COLS+(x0+d+COLS)%COLS);
+  }
+  const dCity=i=>cityHP.has(i)||capCoreSet.has(i);
+  const dBot=(v,c,t)=>land(v)&&v!==c&&!playerLand(v,t);
+  const dBy=(a,b)=>a[0]-b[0]||a[1]-b[1];
+  // клетки страны c, до которых дотягиваются соседи-боты: [расстояние, клетка, сосед]
+  function dFront(c,s,t){
+    const out=[],tr=dCo(c).truce,ok=v=>dBot(v,c,t)&&!capFall[v]&&!(tr[v]>t)&&cellsOf[v].length>=3;
+    const see=i=>{if(own[i]!==c||dCity(i))return;for(const n of nbs(i))if(ok(own[n])){out.push([dDist(i,s.j),i,own[n]]);return}};
+    dWin(s.j,40,see);
+    if(!out.length)for(const i of cellsOf[c])see(i);
+    if(!out.length)for(const i of cellsOf[c]){const l=portOf.get(i);if(!l||dCity(i))continue;let v=0;for(const x of l)for(const n of x.to.cells)if(!v&&ok(own[n]))v=own[n];if(v)out.push([dDist(i,s.j),i,v])}
+    return out.sort(dBy);
+  }
+  // чужие клетки ботов, которые страна c может красить прямо сейчас
+  function dEdge(c,s,t){
+    const out=[],see=i=>{const v=own[i];if(!dBot(v,c,t)||dCity(i))return;for(const n of nbs(i))if(own[n]===c){out.push([dDist(i,s.j),i,v]);return}};
+    dWin(s.j,40,see);
+    if(!out.length)for(const i of cellsOf[c])for(const n of nbs(i))see(n);
+    if(!out.length)for(const i of cellsOf[c]){const l=portOf.get(i);if(l)for(const x of l)for(const n of x.to.cells)if(dBot(own[n],c,t)&&!dCity(n))out.push([dDist(n,s.j),n,own[n]])}
+    const seen=new Set();return out.sort(dBy).filter(x=>!seen.has(x[1])&&seen.add(x[1]));
+  }
+  // связный кусок страны v от клетки i0 вглубь, без городов
+  function dBlob(i0,v,n){
+    const q=[i0],seen=new Set(q);
+    for(let k=0;k<q.length&&q.length<n;k++)for(const x of nbs(q[k]))if(own[x]===v&&!seen.has(x)&&!dCity(x)){seen.add(x);q.push(x);if(q.length>=n)break}
+    return q;
+  }
+  function dTake(a,i){for(let k=0;k<12&&own[i]!==a;k++)strike(a,i,false,'','bot');controlUpdate();return own[i]===a}
+  // куда бить дальше: клетка списка, у которой больше всего соседей нападающего — фронт идёт ровно и не режет страну на куски
+  function dNext(list,v,a){
+    let best=-1,bs=-1;
+    for(const i of list){if(own[i]!==v||dCity(i)||canPaint(a,i))continue;let n=0;for(const x of nbs(i))if(own[x]===a)n++;if(n>bs){bs=n;best=i}}
+    return best;
+  }
+  // клеток в минуту у всех игроков фронта вместе
+  const dPace=(s,t)=>{let n=0;const b=Math.floor(t/1e4);for(const [a,x] of s.pace)if(a>b-18)n+=x;return dClamp(n/dClamp((t-s.a0)/6e4,1,3),6,28*dN(s,t))};
+  // сколько ещё земли страна может потерять от набегов сегодня: 15% минус уже потерянное и минус набеги, что идут на других фронтах
+  function dRoom(s,t){
+    const c=s.c,o=dCo(c),d=Math.floor((season.start+t)/864e5);if(o.day!==d){o.day=d;o.dl=0;o.db=cellsOf[c].length}
+    let busy=0;for(const f of dFronts(c))if(f!==s&&dHot(f))busy+=f.lim;
+    return Math.max(3,Math.round(Math.max(o.db,cellsOf[c].length)*.15))-o.dl-busy;
+  }
+  function dSession(s,t,j){Object.assign(s,{a0:t,w:0,ph:'calm',at:t+D_FIRST,evAt:0,pace:[],who:{},ev:null,help:0,z:[],tk:[],st:[],hum:-1,j});if(!s.sk.length)s.skAt=t}
+  function dSlot(c,p){
+    let k=0;while(k<D_FRONTS){const q=dir.get(c*16+k);if(!q||q.ph==='off')break;k++}
+    if(k===D_FRONTS)return null;
+    const old=dir.get(p.fr),s=dNew(c,k);if(old&&old.c===c)Object.assign(s,{lvl:old.lvl,win:old.win,lose:old.lose,evL:old.evL});
+    dir.set(s.key,s);return s;
+  }
+  // фронт, к которому относится удар: участок идущего набега → ближний фронт → новый
+  function dFind(p,c,j){
+    const L=dFronts(c);let best=null,bd=Infinity;
+    for(const s of L)if(dHot(s))for(const z of s.z){const d=Math.min(dDist(j,z.cells[0]),s.st.length?dDist(j,s.st[0]):Infinity);if(d<=196&&d<bd){bd=d;best=s}}
+    if(best)return best;
+    for(const s of L)if(s.hit<0||dDist(j,s.j)<=D_NEAR*D_NEAR)return s;
+    for(const s of L){const d=dDist(j,s.j);if(d<bd){bd=d;best=s}}
+    return best&&bd<=D_FAR*D_FAR?best:dSlot(c,p)||best;
+  }
+  // игрок вошёл в игру: вокруг просыпаются соседи; набег начнётся только после первых ударов
+  function dHello(p,t){
+    const c=p.ci,L=dFronts(c);if(L.length)return;
+    const s=dSlot(c,p),j=p.lj>=0?p.lj:capOf[c]?capOf[c].core:cellsOf[c].reduce((m,i)=>m<0||i<m?i:m,-1);
+    Object.assign(s,{ph:'calm',at:Infinity,hit:-1,a0:t,last:t,skAt:t,j});
+  }
+  function dTouch(p,c,t,j,res){
+    const s=dFind(p,c,j);p.fr=s.key;
+    if(s.hit<0||t-s.hit>D_GONE)dSession(s,t,j);
+    s.hit=s.last=t;s.j=j;s.who[p.u]=t;teamT[c]=t+1;
+    if(p.vet||season.start+t-p.t>600000)s.vet=t;
+    const n=res.taken.length;if(n){const b=Math.floor(t/1e4),q=s.pace[s.pace.length-1];if(q&&q[0]===b)q[1]+=Math.min(n,8);else s.pace.push([b,Math.min(n,8)]);while(s.pace[0][0]<=b-18)s.pace.shift()}
+    if(dHot(s)&&(s.z.some(q=>res.from[q.foe])||res.list.some(i=>s.z.some(q=>q.cells.includes(i)))))s.part[p.u]=(s.part[p.u]||0)+1;
+    // место сбора взято раньше удара — набега не будет
+    if(s.ph==='warn'&&s.need&&dGot(s)>=s.need)dJudge(s,t,true);
+    const e=s.ev;if(e&&e.foe&&res.from[e.foe]){e.who[p.u]=1;if(e.k==='ally')e.got+=res.from[e.foe]}
+    // живые противники: пока люди отбирают клетки у этой страны, боты на этот её фронт не лезут
+    for(const k in res.from)for(const f of dFronts(+k)){if(dDist(j,f.j)>3600)continue;if(t-f.ht>180000){f.ht=t;f.hc=0}f.hc+=res.from[k];if(f.hc>=5)f.hum=t}
+  }
+  const dGot=s=>s.st.reduce((n,i)=>n+(own[i]===s.c?1:0),0);
+  // «Укрепить»: каждый игрок один раз за набег ставит щиты на несколько клеток участка — чем больше людей, тем крепче граница
+  function dFort(p,c,t,i){
+    const s=dFronts(c).find(f=>(f.ph==='warn'||f.ph==='raid')&&f.z.some(z=>z.cells[0]===i));if(!s)return T('Набег уже закончился');
+    if(s.fort[p.u])return T('Ты уже укрепил этот участок');
+    const L=[];for(const z of s.z)for(const x of z.cells)if(L.length<D_FORT&&own[x]===c&&!((shields.get(x)||[0,0])[1]>t))L.push(x);
+    if(!L.length)return T('Участок уже укреплён');
+    for(const x of L)shields.set(x,[c,t+180000]);s.fort[p.u]=1;s.part[p.u]=(s.part[p.u]||0)+1;s.last=t;return true;
+  }
+  // граница нападавшего слабеет: 40 его клеток рядом с местом набега вдвое менее прочные
+  function dWeak(s,till){for(const z of s.z){let i0=-1;for(const i of z.cells){for(const n of nbs(i))if(own[n]===z.foe&&!z.cells.includes(n)&&!dCity(n)){i0=n;break}if(i0>=0)break}if(i0>=0)for(const i of dBlob(i0,z.foe,40))dirHP.set(i,[till,1,z.foe])}}
+  function dBlocked(s,t){
+    const c=s.c;if(capFall[c]||cellsOf[c].length<4||s.hum>=0&&t-s.hum<180000)return true;
+    if(warOrder&&t<warOrder.until&&warOrder.p)return true;
+    if(atkOrder&&(atkOrder.c===c||atkOrder.cs&&atkOrder.cs.includes(c)))return true;
+    // страна и так потеряла половину земли — вместо набега подмога
+    if(start0[c]>=50&&cellsOf[c].length<start0[c]*.5){if(!s.ev&&!s.evAt){s.help=1;s.evAt=t}return true}
+    return false;
+  }
+  function dWarn(s,t){
+    const c=s.c,o=dCo(c),L=dFront(c,s,t),size=cellsOf[c].length,room=dRoom(s,t),n=dN(s,t);if(!L.length||room<1){s.at=t+180000;if(!s.ev&&!s.evAt)s.evAt=t+30000;return}
+    const id=++o.seq,a=L[dRnd(c,id,11)%Math.min(L.length,14)],nb=!(s.vet>=0&&t-s.vet<180000),big=!nb&&s.w%3===2;
+    s.lim=Math.min(room,(nb?5:25)*n,Math.max(1,Math.round(size*.05)));s.nb=nb;
+    s.z=[{foe:a[2],cells:dBlob(a[1],c,Math.ceil(s.lim*(big?.9:1.6))+3)}];
+    if(big){const b=L.find(x=>x[2]!==a[2]&&dDist(x[1],a[1])>16)||L.find(x=>dDist(x[1],a[1])>100);if(b)s.z.push({foe:b[2],cells:dBlob(b[1],c,Math.ceil(s.lim*.9)+3)})}
+    // место сбора: клетки врага у границы, по восемь на каждого игрока фронта; их броня вдвое слабее
+    s.st=[];for(const z of s.z){let i0=-1;for(const i of nbs(z.cells[0]))if(own[i]===z.foe&&!dCity(i)){i0=i;break}if(i0>=0)for(const i of dBlob(i0,z.foe,Math.ceil(8*n/s.z.length)))if(!s.st.includes(i)){s.st.push(i);dirHP.set(i,[t+D_WARN,1,z.foe])}}
+    s.need=s.st.length>=4?Math.ceil(s.st.length*.65):0;
+    Object.assign(s,{id,ph:'warn',at:t+D_WARN,from:t,len:s.z.length>1?D_BIG:D_RAID,part:{},fort:{},tk:[],cr:0});
+  }
+  function dRaid(s,t){
+    const c=s.c,f=s.nb?1:Math.min(1,[.5,.7,.9][Math.min(s.w,2)]*s.lvl),rate=s.nb?6.7*dN(s,t):Math.max(4,dPace(s,t)*f);
+    s.cr+=rate/6;
+    // обстрел: трещины на границе, сам по себе клеток не забирает
+    for(const z of s.z){const e=z.cells.filter(i=>own[i]===c&&!canPaint(z.foe,i)&&hpOf(i)-dmgOf(i)>=2);for(let k=0;k<2&&e.length;k++){const i=e[dRnd(c,s.id,t/stepMs,k)%e.length];if(hpOf(i)-dmgOf(i)>=2)strike(z.foe,i,false,'','bot')}}
+    for(let g=0,m=0;s.tk.length<s.lim&&g<250&&m<s.z.length;g++){
+      const z=s.z[(s.tk.length+m)%s.z.length],i=dNext(z.cells,c,z.foe);if(i<0){m++;continue}
+      const cost=Math.max(1,(hpOf(i)-dmgOf(i))/2);if(s.cr<cost)break;s.cr-=cost;
+      if(dTake(z.foe,i)){s.tk.push(i);m=0}else m++;
+    }
+  }
+  // итог набега; foil — место сбора взяли до удара
+  function dJudge(s,t,foil){
+    const c=s.c,foes=s.z.map(z=>z.foe),rem=s.tk.filter(i=>foes.includes(own[i])).length,ok=foil||rem<=Math.floor(s.tk.length*.34),who=Object.keys(s.part).filter(u=>s.part[u]>=2).sort();
+    if(foil){s.re=t;dWeak(s,t+D_OPEN)}
+    if(ok){s.win++;s.lose=0;s.lvl=Math.min(1.3,Math.round((s.lvl+.12)*100)/100);for(const u of who){const p=players.get(safeId(u));if(p)credit(p,15,'bonus',season.start+t)}}
+    else{s.lose++;s.win=0;s.lvl=Math.max(.6,Math.round((s.lvl-.2)*100)/100);if(s.lose>=2){s.lose=0;s.help=1}}
+    dCo(c).dl+=rem;dOut(s,{k:foil?'foil':ok?'held':'lost',t,foe:foes[0],n:s.tk.length,rem,win:s.win,who});
+    s.w++;s.ph='calm';s.at=s.re+240000+(s.help?120000:0);if(!s.ev)s.evAt=s.help?t+10000:s.re+(foil?60000:150000);
+  }
+  // ---- случайные события ----
+  // размер задания растёт с числом игроков на фронте, награду получает каждый, кто бил по этому соседу
+  function dEvent(s,t){
+    const c=s.c,o=dCo(c),n=dN(s,t),n4=Math.min(n,4),id=++o.seq,E=dEdge(c,s,t),near=E.slice(0,14),pick=n=>near[dRnd(c,id,n)%near.length];if(!near.length)return null;
+    const mk={
+      mut(){const a=pick(1),cells=dBlob(a[1],a[2],Math.min(100,20*n));if(cells.length<10)return null;for(const i of cells)dirHP.set(i,[t+180000,2,a[2]]);return {k:'mut',foe:a[2],cells,need:Math.ceil(cells.length*.6),until:t+180000}},
+      car(){const a=pick(2),m=Math.min(25,3+2*n),q=dBlob(a[1],a[2],6*m+6),cells=[];for(let k=0;k<m;k++)if(q[5+6*k]!=null)cells.push(q[5+6*k]);if(cells.length<5)return null;return {k:'car',foe:a[2],cells,need:Math.ceil(cells.length*.8),until:t+240000}},
+      ally(){
+        // два соседа игрока, которые граничат между собой: одного бьют, он просит помощи
+        const mine=new Set(E.map(x=>x[2])),P=new Map();
+        dWin(s.j,40,i=>{const v=own[i];if(!mine.has(v)||dCity(i))return;for(const n of nbs(i)){const w=own[n];if(w!==v&&mine.has(w)){const k=v*256+w,d=dDist(i,s.j);if(!P.has(k)||P.get(k)[0]>d||P.get(k)[0]===d&&P.get(k)[1]>i)P.set(k,[d,i,v,w])}}});
+        const L=[...P.values()].filter(x=>cellsOf[x[2]].length>=20&&cellsOf[x[3]].length>=20&&!(o.truce[x[2]]>t)).sort(dBy);if(!L.length)return null;
+        const a=L[dRnd(c,id,3)%Math.min(4,L.length)];return {k:'ally',a:a[2],foe:a[3],cells:dBlob(a[1],a[2],16*n4),need:Math.min(100,10*n),max:12*n4,v:5*n4/6,until:t+240000,cr:0,tk:0};
+      },
+      merc(){return {k:'merc',until:t+120000,cr:0,need:0}}
+    };
+    let ord=['mut','car','ally','merc'];const r=dRnd(c,id,7)%4;ord=ord.slice(r).concat(ord.slice(0,r));if(s.evL)ord=ord.filter(k=>k!==s.evL).concat(s.evL);
+    if(s.help){s.help=0;ord=['merc']}
+    for(const k of ord){const e=mk[k]();if(e){s.evL=k;return Object.assign(e,{id,from:t,got:0,who:{}})}}
+    return null;
+  }
+  function dEvStep(s,t,act){
+    const e=s.ev,c=s.c;
+    if(!e){if(act&&s.evAt&&t>=s.evAt){s.evAt=0;s.ev=dEvent(s,t)}return}
+    if(e.k==='mut'||e.k==='car')e.got=e.cells.filter(i=>own[i]===c).length;
+    if(e.k==='merc'&&act&&t<e.until){
+      e.cr+=dClamp(dPace(s,t),8,25*Math.min(4,dN(s,t)))*.6/6;
+      for(let g=0;e.cr>=1&&g<16;g++){const L=dEdge(c,s,t),x=L[0];if(!x)break;e.cr--;if(dTake(c,x[1]))e.got++}
+    }
+    if(e.k==='ally'&&t<e.until&&e.tk<e.max){e.cr+=e.v;while(e.cr>=1&&e.tk<e.max){e.cr--;const i=dNext(e.cells,e.a,e.foe);if(i<0)break;if(dTake(e.foe,i))e.tk++}}
+    const done=e.need&&e.got>=e.need&&(e.k==='ally'||e.got>=e.cells.length);
+    if(!done&&t<e.until&&act)return;
+    const ok=e.k==='merc'||e.got>=e.need,who=Object.keys(e.who).sort();
+    if(ok&&e.k!=='merc')for(const u of who){const p=players.get(safeId(u));if(p)credit(p,15,'bonus',season.start+t)}
+    if(ok&&e.k==='ally')dCo(c).truce[e.a]=t+36e5;
+    if(e.k==='mut')for(const i of e.cells){const w=dirHP.get(i);if(w&&w[1]===2)dirHP.delete(i)}
+    dOut(s,{k:e.k,ok,t,foe:e.foe||0,a:e.a||0,got:e.got,who});s.ev=null;
+  }
+  // ---- стычки ботов между собой рядом с игроком ----
+  function dSkirmish(c,s,t){
+    for(const q of s.sk){
+      const [a,b]=q.back?[q.b,q.a]:[q.a,q.b],list=q.back?q.tk:q.cells;
+      if(t<q.until){q.cr+=1.5;while(q.cr>=1){q.cr--;const i=dNext(list,b,a);if(i<0)break;if(dTake(a,i)&&!q.back)q.tk.push(i)}}
+      else if(!q.back){q.back=1;q.until=t+120000;q.cr=0}
+      else q.end=1;
+    }
+    if(s.sk.some(q=>q.end)){s.sk=s.sk.filter(q=>!q.end);s.skAt=t+40000}
+    if(s.sk.length>=2||t<s.skAt||s.j<0)return;
+    const P=new Map(),busy=new Set();for(const q of s.sk){busy.add(q.a);busy.add(q.b)}
+    dWin(s.j,32,i=>{const v=own[i];if(!dBot(v,c,t)||dCity(i)||capFall[v]||busy.has(v))return;for(const n of nbs(i)){const w=own[n];if(w!==v&&dBot(w,c,t)&&!capFall[w]&&!busy.has(w)){const k=v*256+w,d=dDist(i,s.j),o=P.get(k);if(!o||o[0]>d||o[0]===d&&o[1]>i)P.set(k,[d,i,v,w])}}});
+    const L=[...P.values()].filter(x=>cellsOf[x[2]].length>=12&&cellsOf[x[2]].length>=start0[x[2]]*.6&&cellsOf[x[3]].length>=6).sort(dBy);
+    if(!L.length){s.skAt=t+60000;return}
+    const x=L[dRnd(c,t/stepMs,5)%Math.min(4,L.length)];
+    s.sk.push({a:x[3],b:x[2],cells:dBlob(x[1],x[2],Math.min(26,Math.floor(cellsOf[x[2]].length*.25))),until:t+120000+(dRnd(c,t/stepMs,6)%6)*10000,cr:0,tk:[],back:0});s.skAt=t+30000;
+  }
+  function dirStep(t){
+    if(!dir.size)return;
+    for(const key of [...dir.keys()].sort((a,b)=>a-b)){
+      const s=dir.get(key),c=s.c;if(s.ph==='off')continue;
+      if(t-s.last>D_GONE||!cellsOf[c].length){Object.assign(s,{ph:'off',ev:null,sk:[],evAt:0,z:[],st:[],tk:[],who:{},pace:[]});continue}
+      for(const u in s.who)if(s.who[u]<=t-120000)delete s.who[u];
+      const act=s.hit>=0&&t-s.hit<=D_IDLE;
+      if(s.j>=0)dSkirmish(c,s,t);
+      dEvStep(s,t,act);
+      if(s.ph==='calm'){if(act&&t>=s.at){if(dBlocked(s,t))s.at=t+60000;else dWarn(s,t)}}
+      else if(s.ph==='warn'){
+        if(!act){s.ph='calm';s.at=t+60000}
+        else if(t>=s.at){
+          // взяли только часть места сбора — набег выходит слабее
+          if(s.need)s.lim=Math.max(1,Math.ceil(s.lim*(1-.6*Math.min(1,dGot(s)/s.need))));
+          s.ph='raid';s.at=t+s.len;dRaid(s,t);
+        }
+      }
+      else if(s.ph==='raid'){
+        if(!act||t>=s.at||s.tk.length>=s.lim){
+          s.ph='open';s.re=t;s.at=t+D_OPEN;dWeak(s,t+D_OPEN);
+          if(!act){const foes=s.z.map(z=>z.foe);dCo(c).dl+=s.tk.filter(i=>foes.includes(own[i])).length;s.ph='calm';s.at=t+60000;s.w++}
+        }else dRaid(s,t);
+      }else if(s.ph==='open'){
+        const foes=s.z.map(z=>z.foe),rem=s.tk.some(i=>foes.includes(own[i]));
+        if(t>=s.at||!rem&&t>=s.re+10000)dJudge(s,t);
+      }
+    }
+    for(const [i,w] of dirHP)if(w[0]<=t||own[i]!==w[2])dirHP.delete(i);
+  }
+  // мировая война владельца: страна игрока за день теряет от ботов и получает от своих ботов не больше 10% земли без него
+  // и 15% при нём; столицу не трогают. n: 2 — потери, 3 — приобретения
+  function warRoom(v,t,n){
+    const d=Math.floor((season.start+t)/864e5);let w=warCap.get(v);if(!w||w[0]!==d)warCap.set(v,w=[d,cellsOf[v].length,0,0]);
+    return w[n]<Math.ceil(w[1]*(t+1-teamT[v]>D_GONE?.10:.15));
+  }
+  const dirSave=()=>({d:structuredClone(dir),c:structuredClone(dirC),h:[...dirHP].map(([a,b])=>[a,b.slice()]),t:teamT.slice(),w:[...warCap].map(([a,b])=>[a,b.slice()])});
+  function dirLoad(k){dir=structuredClone(k.d);dirC=structuredClone(k.c);dirHP=new Map(k.h.map(([a,b])=>[a,b.slice()]));teamT=k.t.slice();warCap=new Map(k.w.map(([a,b])=>[a,b.slice()]))}
+  function dirReset(){dir=new Map();dirC=new Map();dirHP=new Map();teamT=new Float64Array(N+1);warCap=new Map()}
   function defenseStep(t){
     const war=warOrder&&t<warOrder.until?warSkip():null;
+    // пока игроков страны нет, боты у неё ничего не отбирают: завоёванное ждёт возвращения (исключение — мировая война)
+    const dOn=dirOn();let held=false;const away=i=>{if(!dOn||!(teamT[own[i]]>0)||t+1-teamT[own[i]]<=D_GONE)return false;held=true;return true};
     for(const c of [...activeDefense].sort((a,b)=>a-b)){
       if(war&&!war.has(c))continue; // во время войны страна-участник отбивается общим боем
       const L=lost[c];if(!L.size){activeDefense.delete(c);defCredit[c]=0;continue}
       if(!cellsOf[c].length||capFall[c]){defCredit[c]=0;activeDefense.delete(c);continue}
-      const inc=botPower(c,season.start+t)*stepMs/(LIVE_REGEN*BOT_DEF);
+      // со второго сезона боты возвращают своё вдвое медленнее: напор теперь дают набеги, а не тихий откат
+      const inc=botPower(c,season.start+t)*stepMs/(LIVE_REGEN*BOT_DEF*(dirOn()?2:1));
       defCredit[c]=Math.min(6,defCredit[c]+Math.round(inc*1e6)/1e6);
       if(defCredit[c]<1)continue;
       const pool=[...L],seed=((Math.imul(c,48271)^Math.imul(Math.floor(t/stepMs),1664525))>>>0)%pool.length;
       while(defCredit[c]>=1){
         let best=-1,score=-1;
         for(let l=0;l<pool.length;l++){
-          const i=pool[(l+seed)%pool.length];if(!L.has(i)||canPaint(c,i))continue;
+          const i=pool[(l+seed)%pool.length];if(!L.has(i)||canPaint(c,i)||away(i))continue;
           const val=(capZone.has(i)?4:0)+(dmgOf(i)?2:0)+(capCoreSet.has(i)?8:0);
           if(val>score){best=i;score=val}
           if(l>128&&best>=0)break;
         }
-        if(best<0){defCredit[c]=0;activeDefense.delete(c);break}
+        if(best<0){defCredit[c]=0;if(!held)activeDefense.delete(c);break}
         defCredit[c]--;strike(c,best,false,'','bot');controlUpdate();
       }
     }
@@ -5436,7 +5916,7 @@
   function advanceTo(t){
     for(;;){
       let due=dueTime();
-      if(!activeDefense.size&&!atkOrder&&!warOrder){
+      if(!activeDefense.size&&!atkOrder&&!warOrder&&!dirBusy()){
         const n=Math.floor(Math.min(t,due)/stepMs)*stepMs;
         if(n>=nextDef){nextDef=n+stepMs;modelEdge=Math.max(modelEdge,n)}
       }
@@ -5444,7 +5924,7 @@
       if(time>t)break;
       simClock=time;
       if(due===time){settle(time);controlUpdate()}
-      if(nextDef===time){nextDef+=stepMs;defenseStep(time);attackStep(time);warStep(time)}
+      if(nextDef===time){nextDef+=stepMs;defenseStep(time);attackStep(time);warStep(time);dirStep(time)}
       modelEdge=time;
     }
     simClock=t;
@@ -5478,9 +5958,14 @@
     login(p,t);
     if(e.op==='day')return true;
     if(e.op==='item')return acceptItem(p,e,t);
+    if(e.op==='dir'){
+      if(!dirOn())return T('Ход сейчас недоступен');
+      if(e.k===1)return e.c===p.ci?dFort(p,p.ci,e.t,e.i):T('Не выбрана страна');
+      if(!e.k)dHello(p,e.t);return true;
+    }
     if(e.op==='switch'){
       if(!C[c]||c===p.ci||outOf(c)?.out||!(c===p.first||outOf(p.ci)?.out))return T('Смена команды сейчас недоступна');
-      p.ci=c;p.c=C[c].id;p.home=c===p.first?null:C[p.first].id;
+      p.ci=c;p.c=C[c].id;p.home=c===p.first?null:C[p.first].id;if(dirOn()){p.lj=-1;p.fr=0;dHello(p,e.t)}
       p.caps=capFall.reduce((n,v)=>n+(v===c),0);return true;
     }
     const j=e.i,area=e.op==='area';
@@ -5496,7 +5981,7 @@
         if(src==='own'||t<PAID_T0)countBomb(p,t);
       }
       p.stats.bombs++;
-    }else if(!free){
+    }else if(!free&&!(p.rush>t)){
       if(welLeft(p)){if(!--p.wel.n)p.wel.until=t+WEL_MS}
       else if(p.energy.n>0)p.energy.n--;
       else if(giftLeft(p))p.gift.n--;
@@ -5504,13 +5989,17 @@
       else return T('Нет энергии');
     }
     const res=strike(c,j,area,p.u,'live');
+    if(dirOn()){p.lj=j;dTouch(p,c,e.t,j,res)}
     trackStats(p.stats,res,c);
     p.byCountry[c]=(p.byCountry[c]||0)+res.taken.length;
     if(!p.vs)p.vs={};for(const k in res.from)p.vs[k]=(p.vs[k]||0)+res.from[k];
     for(const i of res.taken)if(cityHP.has(i))p.stats.city=(p.stats.city||0)+1;
     // сеанс: ходы без перерыва дольше SES_GAP; храним [начало, последний ход, лучший сеанс]
-    if(!p.ses||t-p.ses[1]>SES_GAP)p.ses=[t,t,p.ses?p.ses[2]:0];
-    p.ses[1]=t;if(t-p.ses[0]>p.ses[2])p.ses[2]=t-p.ses[0];
+    if(!p.ses||t-p.ses[1]>SES_GAP){p.ses=[t,t,p.ses?p.ses[2]:0];p.rushN=0}
+    p.ses[1]=t;
+    // 15 минут игры подряд — минута бесконечного заряда, потом снова каждые 15 минут
+    if(dirOn()){const m=Math.floor((t-p.ses[0])/RUSH_EVERY);if(m>(p.rushN||0)){p.rushN=m;p.rush=t+RUSH_MS}}
+    if(t-p.ses[0]>p.ses[2])p.ses[2]=t-p.ses[0];
     let xp=0;
     for(const i of new Set([...res.list,...res.pocket])){
       if(!p.scored.has(i)||t-p.scored.get(i)>=60000){
@@ -5547,7 +6036,7 @@
     p.itemN[k]=n+1;return true;
   }
   function rewind(){
-    quietRun=true;playingBack=true;ckpts=[];shields.clear();grantMap.clear();atkOrder=null;warOrder=null;atkCredit=new Float64Array(N+1);capHr=[];botT=new Float64Array(N+1);
+    quietRun=true;playingBack=true;ckpts=[];dirReset();shields.clear();grantMap.clear();atkOrder=null;warOrder=null;atkCredit=new Float64Array(N+1);capHr=[];botT=new Float64Array(N+1);
     own=orig.slice();resetCore();indexCells();changed.clear();capitSince.clear();capitDone.clear();capTaker.clear();cuts.clear();cutChk.clear();pctRule=false;ringRule=false;welAll=false;spared.clear();
     activeDefense.clear();controlDirty.clear();lost=Array.from({length:N+1},()=>new Set());
     capFall.fill(0);cursor=recN=0;nextDef=stepMs;modelEdge=-1;defCredit=new Float64Array(N+1);
@@ -5615,7 +6104,7 @@
       players:structuredClone(players),paintsBy:paintsBy.slice(),caps:caps.map(z=>[z.by,z.hit,z.hold,z.atkT]),
       grants:[...grantMap],atk:atkOrder&&{...atkOrder},war:warOrder&&{...warOrder},atkCredit:atkCredit.slice(),shields:[...shields].map(([a,b])=>[a,b.slice()]),
       cuts:[...cuts].map(([a,b])=>[a,{c:b.c,dl:b.dl,cells:b.cells.slice()}]),cutChk:[...cutChk],
-      wf:wfeed.map(e=>({...e})),brk:[...brk].map(([a,b])=>[a,b.slice()]),brkLast:[...brkLast],capHr:capHr.slice(),botT:botT.slice()};
+      wf:wfeed.map(e=>({...e})),brk:[...brk].map(([a,b])=>[a,b.slice()]),brkLast:[...brkLast],capHr:capHr.slice(),botT:botT.slice(),dir:dirSave()};
   }
   function restoreCkpt(k){
     quietRun=true;playingBack=true;
@@ -5635,7 +6124,7 @@
     grantMap.clear();for(const [a,b] of k.grants)grantMap.set(a,b);shields.clear();for(const [a,b] of k.shields)shields.set(a,b.slice());atkOrder=k.atk&&{...k.atk};warOrder=k.war?{...k.war}:null;atkCredit=k.atkCredit.slice();
     cursor=k.cursor;recN=k.recN;nextDef=k.nextDef;modelEdge=k.modelEdge;
     cuts=new Map(k.cuts.map(([a,b])=>[a,{c:b.c,dl:b.dl,cells:b.cells.slice()}]));cutChk=new Set(k.cutChk);
-    wfeed=k.wf.map(e=>({...e}));brk=new Map(k.brk.map(([a,b])=>[a,b.slice()]));brkLast=new Map(k.brkLast);capHr=k.capHr.slice();botT=k.botT.slice();
+    wfeed=k.wf.map(e=>({...e}));brk=new Map(k.brk.map(([a,b])=>[a,b.slice()]));brkLast=new Map(k.brkLast);capHr=k.capHr.slice();botT=k.botT.slice();dirLoad(k.dir);
     reindex();
     myDirty=cellsDirty=vecDirty=true;
   }
@@ -5656,7 +6145,7 @@
   }
   function addEvent(e){
     if(ledger.has(e.id)||!Number.isSafeInteger(e.t)||e.t<0||e.t>=closedAt||
-      !['hit','area','join','switch','day','grant','gift','atk','item','war','rev'].includes(e.op)||typeof e.u!=='string'||!e.u||e.pid!==safeId(e.u)||
+      !['hit','area','join','switch','day','grant','gift','atk','item','war','rev','dir'].includes(e.op)||typeof e.u!=='string'||!e.u||e.pid!==safeId(e.u)||
       (e.op==='grant'||e.op==='gift'?typeof e.g!=='string'||!e.g||e.op==='gift'&&!Number.isInteger(e.n):e.op!=='day'&&e.op!=='war'&&!(e.op==='rev'&&e.c===0)&&(!Number.isInteger(e.c)||e.c<1||e.c>N)))return;
     ledger.set(e.id,e);
     if(!seq.length||turnOrder(seq[seq.length-1],e)<0)seq.push(e);
@@ -5681,6 +6170,7 @@
       case 'rev':return [e.t,9,e.c,e.m|0];
       case 'war':return [e.t,8,e.on?1:0,e.lv|0,e.p?1:0,e.m|0];
       case 'item':return [e.t,7,e.c,ITEM_KEYS.indexOf(e.k),e.i|0];
+      case 'dir':return e.k?[e.t,12,e.c,e.k|0,e.i|0]:[e.t,12,e.c,0];
     }
     const o={...e};delete o.pid;delete o.u;delete o.id;return o;
   }
@@ -5700,6 +6190,7 @@
       case 10:return Array.isArray(a[2])&&a[2].length?{op:'atk',t,c:a[2][0]|0,cs:a[2].slice(0,200),f:a[3]|0,on:true,u,pid}:null;
       case 9:return {op:'rev',t,c:a[2]|0,m:a[3]|0,u,pid};
       case 8:return {op:'war',t,on:a[2]===1,lv:a[3]|0,p:a[4]===1,m:a[5]|0,u,pid};
+      case 12:return {op:'dir',t,c:a[2]|0,k:Math.max(0,Math.min(3,a[3]|0)),i:a[4]|0,u,pid};
       case 7:return {op:'item',t,c:a[2],k:ITEM_KEYS[a[3]]||'',i:a[4]|0,u,pid};
     }
     return null;
@@ -6363,6 +6854,7 @@
       [T('Звания'),[T('Звания за игру — Ефрейтор, Сержант, Лейтенант, Полковник и Генерал — даются за опыт за последние 30 дней: 300, 1 000, 2 200, 3 800 и 5 500. Они дают запас энергии, быстрый заряд, бомбы, метки союзникам и кнопку «Сбор!». Подробно — в «Бустах».'),T('Донатные звания — Сторонник, Знаменосец, Покровитель, Меценат и Основатель — действуют 30 дней. Бонусы к энергии и бомбам не складываются со званием за игру: действует больший. Оформление (цвет вспышки, девиз, салют, титры) складывается.'),T('Генералы сезона попадают в титры таймлапса отдельной строкой.')]],
       [T('Штурм и помощь отстающим'),[T('Каждый день с 20:00 до 20:30 по Москве (17:00–17:30 UTC) идёт штурм: опыт за закраски удваивается сверх дневного лимита, а все клетки вдвое слабее — карта двигается быстрее всего. За час до начала появляется отсчёт.'),T('Страна, у которой осталась половина родной земли или меньше, держится крепче: её родные клетки ×1,5, а если осталась четверть — ×2. Вместе с бонусом маленьких стран — не больше ×3.')]],
       [T('Столицы и защита'),[T('Возьми город и строго больше половины домашних клеток его зоны 7×7 одной командой. Пока столица под твоим контролем, её боты остановлены. Каждая из первых трёх столиц ускоряет зарядку на 10% от базовой скорости.'),T('Если захватчик потеряет контроль, защитники возобновят работу. Выход к океану даёт защитникам 10%. Каспий не считается.'),LIVE?T('В общей игре боты только отбивают свою землю. Они активнее вечером по местному времени.'):T('В локальной игре боты могут расширяться. После долгого отсутствия моделируется до 20 минут пропущенных ходов.')]],
+      [T('Набеги и события'),[T('Когда ты играешь, соседи-боты иногда нападают. За 30 секунд до удара появляется предупреждение, участок отмечен на карте. Каждый игрок может укрепить несколько клеток. А если вместе взять место сбора врага до удара, набега не будет.'),T('Набег идёт около минуты и берёт не больше 5% земли страны, а городов и столицу не трогает. Потом боты выдыхаются, и две минуты их граница вдвое слабее: верни своё и бей в ответ. Отбитый набег даёт опыт и жетоны каждому участнику, а каждый третий подряд — ещё и ящик.'),T('Чем больше игроков бьётся рядом, тем сильнее набег. У большой страны может быть до восьми фронтов сразу. Если у союзников набег, а у тебя тихо, плашка внизу покажет, где нужна помощь.'),T('Между набегами случаются события: бунт у соседа, караван с грузом, просьба о помощи, наёмники. Без тебя соседи-боты на твою страну не нападают.'),T('Каждые 15 минут игры подряд дают минуту бесконечного заряда: энергия не тратится, экран в золотой рамке.')].concat(dirOn()?[]:T('Это работает со второго сезона, с 27 декабря.'))],
       [T('Падение и возвращение'),[T('Если дома не осталось земли, на стартовой территории можно высадиться без соседства. Страна капитулирует, когда у неё остаётся меньше 7% от стартового размера: например, меньше 40 клеток из 569 у Ирака. На спасение есть 32 секунды: отбей землю, чтобы снова стало не меньше. Если своей земли дома нет совсем, а за рубежом 1–20 клеток, отсчёт тоже идёт: верни домашнюю клетку или набери 21.'),T('После потери всей земли или капитуляции команда выбывает на 12 часов. Затем у неё есть 2 часа на возвращение. Нужно удержать 20 клеток или исходный размер, если он меньше. При 20 и менее сохрани хотя бы одну дома. После возвращения правило 7% не действует, пока страна снова не вырастет выше этого порога.'),T('Повторная потеря всех клеток в этом окне не сбрасывает таймер. При неудаче пауза повторится. В паузу можно сменить команду и затем вернуться кнопкой под названием страны.')]],
       [T('Итоги и ресурсы'),[T('Побеждает страна с наибольшей территорией. «Экспансия» учитывает чужую землю, «Прорыв» — относительный прирост от базы не меньше 200 клеток.'),T('Базовый заряд восстанавливается за ')+(LIVE?15:8)+T(' с. Лимиты — 30 зарядов, двойная скорость и 10 бомб. Новый день начинается в 00:00 UTC.')+(LIVE?T(' Новичок получает +100 энергии: они тратятся первыми. Потом 4 часа базовый запас копится на 300% быстрее.'):''),LIVE?T('В личном зачёте каждый переход земли даёт очко, повторно за ту же клетку — через 5 минут. Бонус за команду требует очков. Метки «Атака» и «Защита» ставят только Генералы, метка видна союзникам час.'):T('Локальная тренировка включает бесконечные ресурсы до отключения. Её результаты не попадают в общий рейтинг.')]],
       [T('Обоз: жетоны, ящики, задания'),[T('Жетоны дают за вход раз в день (+10), задания дня (+20…40), каждые 5 взятых клеток (+1, до 60 в день), последний удар по столице (+50), ордена и места в тройке сезона.'),T('Ящики: обычный — каждый день за вход, редкий — за все три задания дня, генеральский — за каждые 7 дней подряд и место в тройке игроков сезона. В ящиках жетоны и предметы.'),T('Предметы: бомба, сухпаёк (+10 энергии до полного запаса), марш-бросок (час заряды в 1,5 раза быстрее, вместе с бонусами не больше ×2) и щит (клетки 3×3 своей страны 10 минут крепче на 1 удар). Каждый можно применить не больше 2–3 раз в день.'),T('В лавке предметы продаются за жетоны — не больше 3 штук каждого в день. Ордена дают за достижения в три степени: бронза, серебро, золото.'),T('Каждый день при входе приходит «Донесение»: итоги вчерашнего дня, звание, серия и новые задания. «Послужной список» в обозе показывает, сколько ты брал клеток по дням.')]],
@@ -6446,7 +6938,7 @@
         (w?'<p style="margin:0 0 8px"><b>'+T('Идёт: ')+warUi().n+T(', осталось ')+left+T(' мин')+'</b></p>':
         '<label class="mute" style="font-size:13px" for="warlv">'+T('Режим')+'</label><select id="warlv" style="width:100%;margin:2px 0 8px"><option value="0">'+T('Пограничные конфликты')+'</option><option value="1" selected>'+T('Большая война')+'</option><option value="2">'+T('Мясорубка (до 3 часов)')+'</option></select>'+
         '<label class="mute" style="font-size:13px" for="warm">'+T('Сколько идёт')+'</label><select id="warm" style="width:100%;margin:2px 0 8px">'+[[15,T('15 минут')],[60,T('1 час')],[180,T('3 часа')],[720,T('12 часов')]].map(([v,n])=>'<option value="'+v+'"'+(v===60?' selected':'')+'>'+n+'</option>').join('')+'</select>'+
-        '<label style="display:flex;gap:8px;align-items:center;font-size:14px;margin:0 0 10px"><input type="checkbox" id="warp"> '+T('Страны с живыми игроками тоже воюют')+'</label>')+
+        '<label style="display:flex;gap:8px;align-items:center;font-size:14px;margin:0 0 10px"><input type="checkbox" id="warp"> '+T('Страны с живыми игроками тоже воюют')+'</label>'+(dirOn()?'<p class="mute" style="margin:-4px 0 10px;font-size:13px">'+T('Страна игрока теряет от ботов не больше 10% земли в день без него и 15% при нём. Столицу боты не берут.')+'</p>':''))+
         '<button type="button" class="btn'+(w?'':' gold')+'" data-act="war">'+(w?T('Остановить войну'):T('Начать войну'))+'</button></div>';
     }
     h+=T('<div class="box"><h3>Проверка обоза</h3><p class="mute" style="margin:0 0 6px;font-size:13px">Только тебе: +500 жетонов и по одному ящику каждого вида.</p><button type="button" class="btn" data-bag="test">Выдать себе</button></div>');
@@ -6579,7 +7071,7 @@
       let small = 0; for (let c = 1; c <= N; c++) if (start0[c] && start0[c] < 20) small++;
       return { routes: routes.length, cells: tot, main: comps[0], outComps: comps.length - 1, outCells: tot - comps[0], shared, cities: cities.length, cityCells: cityCells.size, caps: caps.length, capOff, small20: small };
     },
-    moved: () => { let n = 0; for (let i = 0; i < orig.length; i++) if (land(orig[i]) && own[i] !== orig[i]) n++; return n; }, war: () => warOrder, setWar: q => submit('war', q), adm: () => ({ grants: [...grantMap], atk: atkOrder, unl: unl(), owner: season && season.owner, canMark: canMark() }),
+    moved: () => { let n = 0; for (let i = 0; i < orig.length; i++) if (land(orig[i]) && own[i] !== orig[i]) n++; return n; }, war: () => warOrder, setWar: q => submit('war', q), dirS: () => { const p = players.get(myPid); return p && dir.get(p.fr) || dFronts(me)[0]; }, dirSet: o => Object.assign(dir.get(players.get(myPid).fr) || dFronts(me)[0], o), fronts: () => dFronts(me), hitAt: (i, n = 1) => { let k = 0; for (let q = 0; q < n; q++) { buildMine(); const L = [...myFront].filter(x => !canPaint(me, x)).sort((a, b) => dDist(a, i) - dDist(b, i)); if (!L.length) break; commitMove(L[0], false, areaSignature([L[0]])); k++; } return k; }, dirC: () => dirC.get(me), rushSet: ms => { const p = players.get(myPid); p.rush = Date.now() + ms; p.rushN = 1; }, raidUI: () => { renderRaid(); renderRush(); }, goto: i => gotoCell(i, false), dirT: () => timeNow(), dirHP: () => dirHP.size, adm: () => ({ grants: [...grantMap], atk: atkOrder, unl: unl(), owner: season && season.owner, canMark: canMark() }),
     bag: () => B && JSON.parse(JSON.stringify(B)),
     bagSet: f => { f(B); bagTouch(); return true; },
     shields: () => [...shields].length,
