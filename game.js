@@ -1617,7 +1617,7 @@
   }
   $('#refE').onclick=()=>refill('energy');
   function renderRefill(){
-    const can=refCan(),eDry=can&&st.energy.n===0&&!extraLeft(LIVE&&players.get(myPid))&&!storeRemaining().energy,bDry=can&&!bombArmed&&!availableBombs();
+    const can=refCan(),eDry=can&&st.energy.n===0&&!extraLeft(LIVE&&players.get(myPid))&&!storeRemaining().energy,bDry=can&&!bombArmed&&!['own','paid'].includes(myBlast());
     const e=$('#refE'),b=$('#bomb'),ef=eDry&&refFrom('energy'),bf=bDry&&refFrom('bombs');
     const et=!eDry?'':ef==='item'?T('Восполнить +10'):ef==='store'?T('Восполнить +')+Math.min(10,store.have('energy')):T('Купить энергию');
     if(e.textContent!==et)e.textContent=et;e.hidden=!eDry;$('#energy').classList.toggle('dry',eDry);
@@ -3300,6 +3300,17 @@
     if(!bombLimitOn(t))return false;
     return p?.storeDay===Shop.iso(t)&&(p.storeCount||0)>=Shop.LIMIT;
   }
+  // С PAID_T0 лимит касается только обычных бомб: купленные взрываются сверх него и в счёт не идут.
+  // own — обычная бомба, paid — купленная, limit — обычные на сегодня исчерпаны, none — бомб нет
+  const PAID_T0=(/^localhost$/.test(location.hostname)&&window.__paidT0)||Date.UTC(2026,11,24,13,26);
+  function blastFrom(p,t,paid){
+    const cap=bombLimit(p,t);
+    if(cap&&t<PAID_T0)return 'limit';
+    if(!cap&&p.bombs>0)return 'own';
+    if(paid()>0)return 'paid';
+    return cap&&p.bombs>0?'limit':'none';
+  }
+  const myBlast=()=>LIVE?blastFrom(players.get(myPid)||st,Date.now(),()=>storeRemaining().bombs):blastFrom(st,Date.now(),()=>storeRemaining().bombs);
   function countBomb(p,t){
     const d=Shop.iso(t);
     if(p.storeDay!==d){p.storeDay=d;p.storeCount=0}
@@ -4969,11 +4980,11 @@
     const list=area?splash(j,me):[j];
     if(!list.length||areaSignature(list)!==signature){inspectCell(j);return toast(T('Обстановка изменилась. Проверь цель ещё раз.'),true)}
     tickEnergy();
-    if(area&&!unl()&&bombLimit(LIVE?players.get(myPid):st,Date.now()))return toast(store.limitText,true);
+    if(area&&!unl()&&myBlast()==='limit')return toast(store.limitText,true);
     if(area?(!availableBombs()&&!unl()):(!st.energy.n&&!extraLeft(LIVE&&players.get(myPid))&&!storeRemaining().energy&&!unl()))return toast(area?T('Бомбы закончились'):T('Подожди восстановления энергии'),true);
     if(LIVE){submit(area?'area':'hit',{c:me,i:j,owner:own[j],sig:area?signature:''});clearTarget();return}
     if(area){
-      if(!unl()){countBomb(st,Date.now());if(st.bombs)st.bombs--;else st.usedPaidBombs=(st.usedPaidBombs||0)+1}
+      if(!unl()){if(myBlast()==='own'){st.bombs--;countBomb(st,Date.now())}else st.usedPaidBombs=(st.usedPaidBombs||0)+1}
       st.stats.bombs++;
     }else if(!unl()){
       if(st.energy.n===maxE())st.energy.t=Date.now();
@@ -5231,11 +5242,11 @@
     const free=grantMap.get(e.pid)===true;
     if(area){
       if(!free){
-        if(bombLimit(p,t))return store.limitText;
-        if(p.bombs>0)p.bombs--;
-        else if(reserve(p,t,store.book(p.u),season).bombs>0)p.usedPaidBombs=(p.usedPaidBombs||0)+1;
-        else return T('Бомбы закончились');
-        countBomb(p,t);
+        const src=blastFrom(p,t,()=>reserve(p,t,store.book(p.u),season).bombs);
+        if(src==='limit')return store.limitText;
+        if(src==='none')return T('Бомбы закончились');
+        if(src==='own')p.bombs--;else p.usedPaidBombs=(p.usedPaidBombs||0)+1;
+        if(src==='own'||t<PAID_T0)countBomb(p,t);
       }
       p.stats.bombs++;
     }else if(!free){

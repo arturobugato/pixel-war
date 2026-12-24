@@ -7,7 +7,7 @@ window.createPWStore=function(host){
     (location.protocol==='file:'&&window.PW_LOCAL_PREVIEW===true);
   const date=ms=>new Date(ms).toLocaleDateString(en?'en-GB':'ru-RU',{day:'numeric',month:'short'});
   const price=S.amount, product=id=>S.catalog[id][en?'en':'ru'];
-  const capText=t('Не больше 5 взрывов в сутки по UTC','Up to 5 blasts per UTC day');
+  const capText=t('Обычные бомбы: до 5 взрывов в сутки по UTC. Купленные — без лимита','Regular bombs: up to 5 blasts per UTC day. Bought bombs: no limit');
   const demoKey='pw-demo-shop-v1';
   let wallet=S.initial(),books=new Map(),tab='offers',busy=false,notice='';
   let playing=0,readyForPayments=false,effectsReady=false,unsubs=[];const waiters=[];
@@ -154,12 +154,11 @@ window.createPWStore=function(host){
     return `<div class="pw-wrap">${busy||notice?`<div class="pw-status" role="status">${esc(busy?t('Подожди…','Please wait…'):notice)}</div>`:''}${progress(host.state(),perks())}</div>`;
   }
   function inventory(g,a){
-    const today=wallet.redeemed.day===S.iso(Date.now())?wallet.redeemed:{};
     const spent=g.player?.storeDay===S.iso(Date.now())?g.player.storeCount:0;
     return `<section class="pw-command"><b>${t('Резерв аккаунта','Account reserve')}</b>
       <p>${t('Запас переносится между сезонами. После передачи на карту доступен до конца сезона. Сначала тратится обычный запас.','Reserves carry over. Supplies transferred to the map last until season end. Normal supplies are spent first.')}</p>
-      ${['bombs','energy'].map(k=>`<div class="pw-item"><div><b>${k==='energy'?t('Энергия','Energy'):t('Бомбы','Bombs')} × ${wallet[k]}</b><small>${t('На карте','On map')} +${g.inventory[k]} · ${t('сегодня','today')} ${today[k]||0}/3</small></div>
-      ${button('use-'+k,t('В бой +','Deploy +')+(k==='bombs'?1:Math.min(10,wallet[k]||10)),'ink',!g.active||!wallet[k]||today[k]>=3)}</div>`).join('')}
+      ${['bombs','energy'].map(k=>`<div class="pw-item"><div><b>${k==='energy'?t('Энергия','Energy'):t('Бомбы','Bombs')} × ${wallet[k]}</b><small>${t('На карте','On map')} +${g.inventory[k]}</small></div>
+      ${button('use-'+k,t('В бой +','Deploy +')+(k==='bombs'?1:Math.min(10,wallet[k]||10)),'ink',!g.active||!wallet[k])}</div>`).join('')}
       <p>${limitLabel()}${g.limitOn?' · '+spent+'/'+S.LIMIT:''}</p></section>
       ${g.st?`<div class="pw-line">${t('Запас энергии','Energy cap')} <b>${g.max()}</b></div><div class="pw-line">${t('Время заряда','Recharge time')} <b>${(g.interval()/1000).toFixed(1)} ${t('с','s')}</b></div>`:''}
       ${Object.entries(a.ends).map(([id,end])=>`<div class="pw-line">${product(id)} <b>${date(end)}</b></div>`).join('')}
@@ -451,7 +450,7 @@ window.createPWStore=function(host){
     return `<button type="button" class="btn" data-open="sup">${t('Пропуск и снабжение','Pass and supplies')}<small>${t('Магазин, резерв и боевой отчёт','Shop, reserve and battle report')}</small></button>`;
   }
   // запасы и покупка с нижней панели
-  const canUse=k=>!demo&&walletOn&&readyForPayments&&!busy&&(wallet[k]||0)>0&&!(wallet.redeemed?.day===S.iso(Date.now())&&wallet.redeemed[k]>=3);
+  const canUse=k=>!demo&&walletOn&&readyForPayments&&!busy&&(wallet[k]||0)>0;
   const useKind=k=>perform(async()=>{await action('use-'+k);host.toast(k==='bombs'?t('+1 бомба из резерва','+1 bomb from Reserve'):t('Энергия из резерва добавлена','Energy added from Reserve'),false,3000)});
   const buyNow=id=>perform(()=>action('buy-'+id));
   return {canUse,useKind,buyNow,payOpen:()=>pay.open,price,have:k=>wallet[k]||0,_wallet:w=>{wallet=w;inboxTick()},watch,start,book,view,progressView,levelState,mark,link,move,name,whenReady,ready:()=>effectsReady,inject,limitText:capText};

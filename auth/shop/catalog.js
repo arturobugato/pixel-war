@@ -72,8 +72,7 @@
     const qty=kind==='bombs'?1:Math.min(10,wallet.energy);
     if (!qty||wallet[kind]<qty) throw Error('empty');
     if (wallet.redeemed.day!==iso(t)) wallet.redeemed={day:iso(t),bombs:0,energy:0};
-    if (wallet.redeemed[kind]>=3) throw Error('limit');
-    wallet.redeemed[kind]++;
+    wallet.redeemed[kind]++; // только счёт: дневного лимита на перенос купленного нет
     wallet[kind]-=qty;
     // ход игрока отмечен его часами: если они отстают от сервера на несколько секунд, ход сразу после
     // переноса не должен отклоняться при пересчёте карты, поэтому перенос датируется на 30 с раньше
@@ -112,6 +111,9 @@
     return special[level]?.[Number(paid)]||['coins',paid?25:10];
   }
   const goals={take:15,back:5,defend:1,hits:30,assist:1};
+  // Три задания — про защиту своей земли. Если защищать нечего, их заменяют другие: засчитывается то из двух, что выполнено первым.
+  const swaps={back:['more',30],defend:['quiz',1],assist:['crate',1]};
+  const goalDone=(d,k)=>(d[k]||0)>=goals[k]||!!swaps[k]&&(d[swaps[k][0]]||0)>=swaps[k][1];
   function track(progress,t,access){
     // Buying partway through a free track keeps earned points and claimed levels.
     if (access.tier && progress.passStart!==access.start) {
@@ -120,21 +122,29 @@
     }
     if (!progress.end||t>=progress.end) resetTrack(progress,t);
     if (progress.day!==iso(t)) {progress.day=iso(t);progress.daily={};}
+    // день, начатый до появления замен: уже взятые клетки засчитываются
+    if (progress.daily.take&&progress.daily.more==null) progress.daily.more=progress.daily.take;
     const level=Math.min(30,1+Math.floor(progress.xp/100)+(access.tier===2?5:0));
     return {level,progress};
   }
   function resetTrack(p,t){
     Object.assign(p,{end:t+28*DAY,passStart:0,xp:0,free:0,paid:0,day:'',daily:{}});
   }
-  function advance(p,stats,t,access){
+  // free — ход при безлимите: задания дня засчитываются, а очки за каждый удар нет, иначе уровни можно накрутить
+  function advance(p,stats,t,access,free){
     track(p,t,access);
+    const d=p.daily;
     for(const [k,target] of Object.entries(goals)){
-      const old=p.daily[k]||0;
-      const next=Math.min(target,old+(stats[k]||0));
-      p.daily[k]=next;
-      if(old<target&&next===target) p.xp+=35;
+      const was=goalDone(d,k),alt=swaps[k];
+      if(alt){
+        const from=d[alt[0]]||0;
+        d[alt[0]]=Math.min(alt[1],from+((alt[0]==='more'?stats.take:stats[alt[0]])||0));
+      }
+      d[k]=Math.min(target,(d[k]||0)+(stats[k]||0));
+      if(!was&&goalDone(d,k)) p.xp+=35;
     }
-    p.xp=Math.min(2900,p.xp+Math.min(10,stats.hits*2+stats.take*3));
+    if(free)p.xp=Math.min(2900,p.xp);
+    else p.xp=Math.min(2900,p.xp+Math.min(10,stats.hits*2+stats.take*3));
   }
   function claim(p,t,access){
     const {level}=track(p,t,access),list=[];
@@ -143,6 +153,6 @@
     }
     return list;
   }
-  const api=Object.freeze({DAY,LIMIT,catalog,amount,initial,empty,perks,quote,grant,redeem,accept,drops,boundaries,reward,goals,track,advance,claim,iso});
+  const api=Object.freeze({DAY,LIMIT,catalog,amount,initial,empty,perks,quote,grant,redeem,accept,drops,boundaries,reward,goals,swaps,goalDone,track,advance,claim,iso});
   if(typeof module==='object'&&module.exports)module.exports=api;else root.PWStore=api;
 })(globalThis);

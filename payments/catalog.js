@@ -72,8 +72,7 @@
     const qty=kind==='bombs'?1:Math.min(10,wallet.energy);
     if (!qty||wallet[kind]<qty) throw Error('empty');
     if (wallet.redeemed.day!==iso(t)) wallet.redeemed={day:iso(t),bombs:0,energy:0};
-    if (wallet.redeemed[kind]>=3) throw Error('limit');
-    wallet.redeemed[kind]++;
+    wallet.redeemed[kind]++; // только счёт: дневного лимита на перенос купленного нет
     wallet[kind]-=qty;
     // ход игрока отмечен его часами: если они отстают от сервера на несколько секунд, ход сразу после
     // переноса не должен отклоняться при пересчёте карты, поэтому перенос датируется на 30 с раньше
