@@ -927,7 +927,7 @@
       const margin=(CW-$('#lbox').getBoundingClientRect().width)/2;
       boxes.push([-1e6,-1e6,margin+10,1e6],[CW-margin-10,-1e6,1e6,1e6],[0,0,CW,76],[0,CH-74,CW,CH]);
     }
-    labDrawn.clear();
+    labDrawn.clear(); labOff.clear();
     // порядок важности: твоя страна → столицы → другие страны → остальные города
     const myL = labels.filter(L => L.c === me), others = labels.filter(L => L.c !== me);
     const shown = [];
@@ -943,6 +943,7 @@
     if (lapse) { countryLabels(g, kp, others, boxes, hit); cityLabels(g, caps, boxes, hit); cityLabels(g, rest, boxes, hit); return; }
     cityLabels(g, caps, boxes, hit);
     countryLabels(g, kp, others, boxes, hit);
+    roamNames(g, kp, boxes, hit);
     cityLabels(g, rest, boxes, hit);
   }
   function cityLabels(g, list, boxes, hit) {
@@ -1148,7 +1149,78 @@
     g.fillStyle = '#1D2224'; g.textAlign = 'left'; g.textBaseline = 'middle'; g.fillText(txt, bx + 7 + fs * 0.7, by + h / 2 + 0.5);
     g.restore(); g.textAlign = 'center'; g.textBaseline = 'middle';
   }
-  const labDrawn = new Set(); let labLog = null;
+  const labDrawn = new Map(); let labLog = null; // страна → клеток в самом большом подписанном куске
+  // ---------- название видно при любом приближении ----------
+  // Обычно оно стоит в центре страны. Центр ушёл за экран или под панель — подпись переезжает на видимую часть страны
+  // и стоит там, пока это место на виду, чтобы не дёргаться при каждом сдвиге карты.
+  const labOff = new Set(), roam = new Map(); let roamT = 0, hudT = -1e9, hudR = [];
+  function hudRects() {
+    const now = performance.now(); if (now - hudT < 400) return hudR; hudT = now; hudR = [];
+    const o = cv.fx.getBoundingClientRect();
+    for (const q of ['#me', '#tactics', '#lvl', '#season', '#storm', '#coord', '.ctl', '.dock', '#energy', '#legend', '#sheet', '#upd', '#feed']) {
+      const e = $(q); if (!e || e.hidden) continue; const b = e.getBoundingClientRect();
+      if (b.width && b.height) hudR.push([b.left - o.left - 4, b.top - o.top - 4, b.right - o.left + 4, b.bottom - o.top + 4]);
+    }
+    return hudR;
+  }
+  const inHud = (x, y) => hudRects().some(o => x > o[0] && x < o[2] && y > o[1] && y < o[3]);
+  function roamNames(g, kp, boxes, hit) {
+    const cp = S * kp, step = Math.max(1, Math.round(6 / cp)), copy = view.x < 0 ? 1 : 0;
+    const c0 = Math.max(0, Math.floor(view.x / S)), c1 = Math.min(COLS - 1, Math.floor((view.x + view.w) / S)), r0 = Math.max(0, Math.floor(view.y / S)), r1 = Math.min(ROWS - 1, Math.floor((view.y + vh()) / S));
+    if (c0 > c1 || r0 > r1) return;
+    const cnt = new Int32Array(C.length), mx = new Float64Array(C.length), my = new Float64Array(C.length);
+    for (let y = r0; y <= r1; y += step) for (let x = c0, i = y * COLS + c0; x <= c1; x += step, i += step) { const c = own[i]; if (land(c)) { cnt[c]++; mx[c] += x; my[c] += y; } }
+    const hud = hudRects(), free = b => b[0] > 4 && b[1] > 4 && b[2] < CW - 4 && b[3] < CH - 4 && !hud.some(o => o[0] < b[2] && b[0] < o[2] && o[1] < b[3] && b[1] < o[3]) && !hit(b);
+    const list = []; for (let c = 1; c < C.length; c++) if (cnt[c] && C[c]) list.push(c);
+    list.sort((a, b) => (b === me) - (a === me) || cnt[b] - cnt[a]);
+    if (roam.size > 300) roam.clear();
+    // места не нашлось — ищем снова не чаще раза в полсекунды, а не на каждом кадре
+    const now = performance.now(), later = () => { if (!roamT) roamT = setTimeout(() => { roamT = 0; vecDirty = true; req(); }, 520); };
+    for (const c of list) {
+      const key = c * 2 + copy, cells = cnt[c] * step * step;
+      if (labDrawn.has(c) ? labDrawn.get(c) >= cells * 0.3 : kp < 2.6 && !labOff.has(c)) { roam.delete(key); continue; }
+      const txt = C[c].n.toUpperCase(), side = Math.sqrt(cells) * cp; let was = roam.get(key);
+      const width = f => { g.font = '400 ' + f.toFixed(1) + 'px Osifont, "Golos Text", sans-serif'; return g.measureText(txt).width + txt.length * f * 0.14; };
+      const boxAt = (i, f, tw, dx = 0) => { const X = sx((i % COLS + 0.5) * S) + dx * kp, Y = sy((Math.floor(i / COLS) + 0.5) * S); return [X - tw / 2 - 2, Y - f * 0.6, X + tw / 2 + 2, Y + f * 0.6]; };
+      if (was && was.i < 0) { if (now - was.t < 500 && Math.abs(Math.log(kp / was.kp)) < 0.05) { if (was.vx !== view.x || was.vy !== view.y) later(); continue; } was = null; }
+      if (was && (own[was.i] !== c || Math.abs(Math.log(kp / was.kp)) > 0.25)) was = null;
+      if (was && !free(boxAt(was.i, was.f, width(was.f), was.dx))) was = null;
+      if (!was) {
+        roam.delete(key);
+        const f0 = Math.min(26, side * 0.2); if (f0 < 11 && (kp < 2.6 || side * side < width(11) * 13)) continue;
+        const ax = mx[c] / cnt[c], ay = my[c] / cnt[c], st2 = step * Math.max(1, Math.ceil(Math.sqrt(cnt[c] / 500)));
+        // последний заход: виден только узкий край страны — слово сдвигаем внутрь экрана
+        for (const [f, slide] of [[Math.max(11, f0), 0], [Math.max(11, f0 * 0.75), 0], [11, 0], [11, 1]]) {
+          const tw = width(f), hw = Math.max(1, Math.round(tw / 2 / cp)), hh = Math.max(1, Math.round(f / cp)); let best = -1, bd = 1e18, bdx = 0;
+          for (let y = r0; y <= r1; y += st2) for (let x = c0; x <= c1; x += st2) {
+            const i = y * COLS + x; if (own[i] !== c) continue;
+            // лучше там, где и края слова лежат на своей земле
+            let miss = 0; for (const [q, w] of [[x - hw, y], [x + hw, y], [x - (hw >> 1), y], [x + (hw >> 1), y], [x, y - hh], [x, y + hh]]) if (q < 0 || w < 0 || q >= COLS || w >= ROWS || own[w * COLS + q] !== c) miss++;
+            const d = ((x - ax) * (x - ax) + (y - ay) * (y - ay)) * cp * cp + miss * 60000; if (d >= bd) continue;
+            let dx = 0; if (slide) { const X = sx((x + 0.5) * S), m = tw / 2 + 8; dx = (Math.max(m, Math.min(CW - m, X)) - X) / kp; }
+            if (free(boxAt(i, f, tw, dx))) { bd = d; best = i; bdx = dx; }
+          }
+          if (best >= 0) { was = { i: best, f, kp, dx: bdx }; roam.set(key, was); break; }
+        }
+        if (!was) { roam.set(key, { i: -1, t: now, kp, vx: view.x, vy: view.y }); continue; }
+      }
+      const f = was.f, b = boxAt(was.i, f, width(f), was.dx);
+      drawName(g, kp, { c, main: true, cnt: cells }, txt, f, (b[0] + b[2]) / 2, (b[1] + b[3]) / 2, b, boxes, hit);
+    }
+    g.textAlign = 'start';
+  }
+  function drawName(g, kp, L, txt, f, x, y, b, boxes, hit) {
+    boxes.push(b); labDrawn.set(L.c, Math.max(labDrawn.get(L.c) || 0, L.cnt)); g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = '400 ' + f.toFixed(1) + 'px Osifont, "Golos Text", sans-serif'; if (labLog) labLog.push([L.c, b.slice(), f, x, y]);
+    try { g.letterSpacing = (f * 0.14).toFixed(1) + 'px'; } catch (e) { /* */ }
+    const dim = focusS && !focusS.has(L.c) && L.c !== me;
+    g.lineJoin = 'round'; g.lineWidth = Math.min(3.5, f * 0.32); g.strokeStyle = dim ? 'rgba(238,241,236,.5)' : 'rgba(246,247,243,.82)'; g.strokeText(txt, x, y);
+    g.fillStyle = dim ? 'rgba(29,34,36,.42)' : '#1D2224'; g.fillText(txt, x, y);
+    // чертёжный шрифт тонкий — своё название наводим ещё раз, чтобы читалось жирнее
+    if (L.c === me) { g.lineWidth = 0.7; g.strokeStyle = '#1D2224'; g.strokeText(txt, x, y); }
+    try { g.letterSpacing = '0px'; } catch (e) { /* */ }
+    if (L.main && kp < 2.6 && hasFlag(L.c)) { const sp = flagSpot(L.c, b, f, x, y, hit, lapse ? lapse.own : own); if (sp) { boxes.push(sp.box); drawFlagAt(g, L.c, sp, dim); g.textAlign = 'center'; g.textBaseline = 'middle'; } }
+    if (LIVE && !lapse && L.main) { const on = playersNow(L.c); if (on > (L.c === me ? 1 : 0)) onlineBadge(g, on, b, f, x, y, hit, boxes, dim); }
+  }
   function countryLabels(g, kp, list, boxes, hit) {
     g.textAlign = 'center'; g.textBaseline = 'middle';
     for (const L of list) {
@@ -1158,7 +1230,8 @@
       let f = Math.max(fs, minF), x = sx(L.x), y = sy(L.y); const txt = L.n.toUpperCase();
       const boxAt = (ff, yy) => { g.font = '400 ' + ff.toFixed(1) + 'px Osifont, "Golos Text", sans-serif'; const tw = g.measureText(txt).width + txt.length * ff * 0.14; return [x - tw / 2 - 2, yy - ff * 0.6, x + tw / 2 + 2, yy + ff * 0.6]; };
       let b = boxAt(f, y);
-      if (b[2] < 0 || b[0] > CW || b[3] < 0 || b[1] > CH) continue;
+      if (b[2] < 0 || b[0] > CW || b[3] < 0 || b[1] > CH) { if (L.main) labOff.add(L.c); continue; }
+      if (!lapse && (x < 8 || x > CW - 8 || y < 8 || y > CH - 8 || inHud(x, y))) { labOff.add(L.c); continue; }
       // таймлапс: место занято — пробуем чуть выше или ниже и чуть мельче, чтобы подписать каждую страну
       if (hit(b) && lapse && L.main) {
         const f0 = f;
@@ -1168,16 +1241,7 @@
         y = (b[1] + b[3]) / 2;
       }
       if (hit(b)) continue;
-      boxes.push(b); labDrawn.add(L.c); boxAt(f, y); if (labLog) labLog.push([L.c, b.slice(), f, x, y]);
-      try { g.letterSpacing = (f * 0.14).toFixed(1) + 'px'; } catch (e) { /* */ }
-      const dim = focusS && !focusS.has(L.c) && L.c !== me;
-      g.lineJoin = 'round'; g.lineWidth = Math.min(3.5, f * 0.32); g.strokeStyle = dim ? 'rgba(238,241,236,.5)' : 'rgba(246,247,243,.82)'; g.strokeText(txt, x, y);
-      g.fillStyle = dim ? 'rgba(29,34,36,.42)' : '#1D2224'; g.fillText(txt, x, y);
-      // чертёжный шрифт тонкий — своё название наводим ещё раз, чтобы читалось жирнее
-      if (L.c === me) { g.lineWidth = 0.7; g.strokeStyle = '#1D2224'; g.strokeText(txt, x, y); }
-      try { g.letterSpacing = '0px'; } catch (e) { /* */ }
-      if (L.main && kp < 2.6 && hasFlag(L.c)) { const sp = flagSpot(L.c, b, f, x, y, hit, lapse ? lapse.own : own); if (sp) { boxes.push(sp.box); drawFlagAt(g, L.c, sp, dim); g.textAlign = 'center'; g.textBaseline = 'middle'; } }
-      if (LIVE && !lapse && L.main) { const on = playersNow(L.c); if (on > (L.c === me ? 1 : 0)) onlineBadge(g, on, b, f, x, y, hit, boxes, dim); }
+      drawName(g, kp, L, txt, f, x, y, b, boxes, hit);
     }
     g.textAlign = 'start';
   }
