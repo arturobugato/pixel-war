@@ -3069,11 +3069,13 @@
     const r = s / (s - 4), at = (k, m) => ((k + 2 / s) * r / (m * r - 1) * 100).toFixed(3) + '%';
     x.textContent = '.fla{background-image:url(' + c.toDataURL() + ');background-size:' + w * r * 100 + '% ' + h * r * 100 + '%}' + LK.FLAG.map((id, k) => '.fla.f' + k + '{background-position:' + at(k % w, w) + ' ' + at(Math.floor(k / w), h) + '}').join(''); document.head.append(x);
   }
-  // картинки фонов рисуются, когда до них долистали
+  // картинки фонов рисуются по нескольку сразу после открытия списка: он появляется без задержки, пустых мест почти не видно
   function lazyBg(root) {
-    const go = i => { i.src = LK.bgUrl(+i.dataset.bgl); i.removeAttribute('data-bgl'); }, all = [...root.querySelectorAll('img[data-bgl]')]; if (!all.length) return;
-    if (!window.IntersectionObserver) return all.forEach(go);
-    const o = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { o.unobserve(e.target); go(e.target); } }), { root, rootMargin: '160px 0px' }); all.forEach(i => o.observe(i));
+    const all = [...root.querySelectorAll('img[data-bgl]')], step = () => {
+      if (!root.isConnected) return; const t = performance.now();
+      while (all.length && performance.now() - t < 10) { const i = all.shift(); i.src = LK.bgUrl(+i.dataset.bgl); i.removeAttribute('data-bgl'); }
+      if (all.length) setTimeout(step, 4);
+    }; if (all.length) setTimeout(step, 0);
   }
   const cntN = id => { const c = C.find(q => q && q.id === id); return c ? c.n : ''; };
   // своя страна первой, остальные по алфавиту
