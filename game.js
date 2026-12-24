@@ -4927,7 +4927,7 @@
       if($('#start').hidden)openStart();
       if(land(own[j]))previewCountry(own[j]);return
     }
-    if(!$('#start').hidden||panel||st?.season.over||sealed)return;
+    if(!$('#start').hidden||st?.season.over||sealed)return; // открытая вкладка красить не мешает
     if(markArmed){placeMark(j);return}
     if(shieldArmed){placeShield(j);return}
     if(k()*S<(pt==='mouse'?5:8)){gotoCell(j);return}
@@ -6139,7 +6139,7 @@
       if(['ArrowRight','ArrowLeft'].includes(e.code)){stepLapse(e.code==='ArrowRight'?1:-1);e.preventDefault();return true}
       return false;
     }
-    if(!me||panel||!$('#start').hidden)return false;
+    if(!me||!$('#start').hidden||panel&&e.target.closest?.('#sheet'))return false; // внутри вкладки стрелки листают её
     if(e.code==='KeyJ')goFront();
     else if(e.code==='KeyI')$('#inspect').click();
     else if(e.code==='Enter'&&targetCell&&!e.target.closest('button')){

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Пиксельная война</title>
-<meta name="pw-build" content="19e97ded">
+<meta name="pw-build" content="f04cb13c">
 <meta name="description" content="Pixel War: a free browser game on a real world map. Pick a country, paint cells and push the front together with other players.">
 <meta property="og:title" content="Pixel War">
 <meta property="og:description" content="Pick a country and take over the world cell by cell with your friends. Free, right in your browser.">
@@ -1055,6 +1055,9 @@ img.flag{display:inline-block;vertical-align:-1px;margin-right:5px;border-radius
 #stage.picking #tactics,#stage.picking #dock,#stage.picking #legend,#stage.picking #energy,#stage.picking #me,#stage.picking #feed,#stage.picking #storm{display:none}
 #stage:has(#sheet:not([hidden])) #tip{display:none}
 #stage:has(#sheet:not([hidden])) #toast{z-index:10}
+/* вкладка открыта — энергия и бомба остаются на виду слева от неё */
+@media(min-width:1181px){#stage:has(#sheet:not([hidden])) #energy{right:424px;left:auto;transform:none}}
+@media(min-width:761px) and (max-width:1180px){#stage:has(#sheet:not([hidden])) #energy{right:424px;left:auto;transform:none;bottom:84px}#stage:has(#sheet:not([hidden])) #legend{display:none}}
 #stage .startp,#stage .sheet,.btn,#stpv .btn{border-radius:9px}
 #stage .dock{border-radius:10px}
 #stage .sheet,#stage .startp{border-color:var(--edge)}
@@ -1191,7 +1194,7 @@ img.flag{display:inline-block;vertical-align:-1px;margin-right:5px;border-radius
 <script src="store.js?v=d9b39b40"></script>
 <script src="quiz.js?v=32dda737"></script>
 <script src="pen.js?v=b648e7cd"></script>
-<script src="game.js?v=8097a899"></script>
+<script src="game.js?v=7fa7f92b"></script>
 <script defer src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{"token": "ed4d61533bcb4823b5f036ac5a02ff21"}'></script>
 </body>
 </html>
