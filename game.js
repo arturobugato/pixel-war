@@ -2192,7 +2192,7 @@
   }
   // ---------- создатель игры: смена страны когда угодно и режим наблюдателя ----------
   const BOSS = () => window.PIXWAR_OWNER_UID || (season && season.owner) || '', isBoss = u => !!u && u === BOSS();
-  const bossFree = () => LIVE && amOwner && canWrite && !!season && season.shopRules === 1 && seasonActive() && !liveLoading && !sealed;
+  const bossFree = () => LIVE && amOwner && canWrite && !!season && bossT(Date.now()) && seasonActive() && !liveLoading && !sealed;
   let obsKey = ''; try { obsKey = localStorage.getItem('pixwar-obs') || ''; } catch (e) { /* */ }
   const isObs = () => { if (!LIVE || !amOwner || !season || me || !seasonActive()) return false; const p = players.get(myPid); return p ? !!p.obs : obsKey === String(season.start); };
   function obsOn() {
@@ -2207,9 +2207,9 @@
   }
   function renderObs() { const el = $('#obs'), on = isObs() && $('#start').hidden && !lapse && !CER; if (el.hidden === on) el.hidden = !on; if (on && !el.innerHTML) el.innerHTML = '<span class="obi" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></span><span class="obt"><b>' + esc(T('Наблюдатель')) + '</b><i>' + esc(T('ты ни за одну страну')) + '</i></span><button type="button" class="btn gold" data-x="bossswap">' + esc(T('Выбрать страну')) + '</button>'; }
   function bossBox() {
-    const p = players.get(myPid), o = isObs(), late = season.shopRules !== 1;
+    const p = players.get(myPid), o = isObs(), late = !bossT(Date.now());
     return '<div class="box god"><h3>' + esc(T('Моя страна')) + '</h3><p class="bmc">' + (me ? flagBig(me, 16) + ' <b>' + esc(C[me].n) + '</b> · ' + esc(cellsN(cellsOf[me].length)) : '<b>' + esc(o ? T('Наблюдатель') : T('Страна не выбрана')) + '</b>') + '</p><p class="mute gd2">' +
-      esc(late ? T('Менять страну можно со второго сезона.') : T('Меняй когда угодно. Закрашенное останется стране, а опыт, обоз и энергия перейдут с тобой. В рейтинге и наградах ты не участвуешь.')) + '</p>' +
+      esc(late ? T('Менять страну можно будет через несколько минут.') : T('Меняй когда угодно. Закрашенное останется стране, а опыт, обоз и энергия перейдут с тобой. В рейтинге и наградах ты не участвуешь.')) + '</p>' +
       (late ? '' : '<div class="gb"><button type="button" class="btn gold" data-x="bossswap">' + esc(me ? T('Сменить страну') : T('Выбрать страну')) + '</button>' + (o ? '' : '<button type="button" class="btn" data-x="bossobs">' + esc(T('Наблюдать')) + '</button>') + '</div>') + '</div>';
   }
   function play(c) {
@@ -6495,6 +6495,8 @@
     simClock=t;
   }
   // создатель ушёл, и своих игроков у страны больше нет — она живёт как обычная страна ботов
+  // раньше этого времени старые ходы пересчитываются по прежним правилам
+  const BOSS_T0=/^localhost$/.test(location.hostname)&&window.__bossT0||Date.UTC(2026,11,24,21,45),bossT=t=>season.shopRules===1||t>=BOSS_T0;
   function bossLeft(p,c){p.lj=-1;p.fr=0;if(![...players.values()].some(q=>q!==p&&!q.obs&&q.ci===c))teamT[c]=0}
   function accept(e){
     const t=season.start+e.t,p=players.get(e.pid),c=e.c;
@@ -6534,8 +6536,8 @@
       if(!e.k)dHello(p,e.t);return true;
     }
     if(e.op==='switch'){
-      // создатель игры не привязан к стране: со второго сезона меняет её когда угодно, c: 0 — наблюдатель
-      const boss=season.shopRules===1&&!!season.owner&&e.u===season.owner,was=p.ci;
+      // создатель игры не привязан к стране: с 24 декабря 21:45 UTC меняет её когда угодно, c: 0 — наблюдатель
+      const boss=bossT(t)&&!!season.owner&&e.u===season.owner,was=p.ci;
       if(boss&&c===0){if(p.obs)return T('Ты уже наблюдатель');p.obs=true;bossLeft(p,was);return true}
       if(boss&&p.obs&&c===was&&!outOf(c)?.out){p.obs=false;if(dirOn())dHello(p,e.t);return true}
       if(!C[c]||c===p.ci||outOf(c)?.out||!boss&&!(c===p.first||outOf(p.ci)?.out))return T('Смена команды сейчас недоступна');
