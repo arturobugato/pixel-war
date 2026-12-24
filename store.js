@@ -65,8 +65,8 @@ window.createPWStore=function(host){
   errors.tester=t('Оплата доступна только тестовому аккаунту.','Only the test account can make test payments.');
   errors.reconcile=t('Проверь предыдущий заказ в резерве.','Check your last order in Reserve.');
   errors.closed=t('Этот заказ уже закрыт. Проверь историю покупок.','That order is closed. Check your purchase history.');
-  const limitLabel=()=>host.state().live&&host.state().season?.shopRules!==1
-    ?t('Лимит взрывов начнёт действовать в новом сезоне','Blast limit starts next season'):capText;
+  const limitLabel=()=>!host.state().limitOn
+    ?t('Лимит взрывов скоро включится','The blast limit starts soon'):capText;
   const badge=`<svg viewBox="0 0 96 96" class="pw-crest" aria-hidden="true"><path fill="#927039" d="M22 10h52v10h9v42H73v9H63v9H53v8H43v-8H33v-9H23v-9H13V20h9z"/><path fill="#f3cf81" d="M19 11h58v8h7v36H74v10H64v9H54v7H42v-7H32v-9H22V55H12V19h7z"/><path fill="#163762" d="M24 17h48v8h6v25H68v10H58v8H38v-8H28V50H18V25h6z"/><path fill="#ffdf96" d="M43 24h10v9h9v-6h8v20H26V27h8v6h9zm-17 27h44v5H26z"/></svg>`;
   const button=(act,txt,cls='',off=false)=>`<button type="button" class="pw-btn ${cls}" data-pw="${act}" ${off||busy?'disabled':''}>${txt}</button>`;
   const names={offers:t('Магазин','Shop'),reserve:t('Резерв','Reserve'),report:t('Отчёт','Report')};
@@ -160,7 +160,7 @@ window.createPWStore=function(host){
       <p>${t('Запас переносится между сезонами. После передачи на карту доступен до конца сезона. Сначала тратится обычный запас.','Reserves carry over. Supplies transferred to the map last until season end. Normal supplies are spent first.')}</p>
       ${['bombs','energy'].map(k=>`<div class="pw-item"><div><b>${k==='energy'?t('Энергия','Energy'):t('Бомбы','Bombs')} × ${wallet[k]}</b><small>${t('На карте','On map')} +${g.inventory[k]} · ${t('сегодня','today')} ${today[k]||0}/3</small></div>
       ${button('use-'+k,t('В бой +','Deploy +')+(k==='bombs'?1:Math.min(10,wallet[k]||10)),'ink',!g.active||!wallet[k]||today[k]>=3)}</div>`).join('')}
-      <p>${limitLabel()}${g.live&&g.season?.shopRules!==1?'':' · '+spent+'/'+S.LIMIT}</p></section>
+      <p>${limitLabel()}${g.limitOn?' · '+spent+'/'+S.LIMIT:''}</p></section>
       ${g.st?`<div class="pw-line">${t('Запас энергии','Energy cap')} <b>${g.max()}</b></div><div class="pw-line">${t('Время заряда','Recharge time')} <b>${(g.interval()/1000).toFixed(1)} ${t('с','s')}</b></div>`:''}
       ${Object.entries(a.ends).map(([id,end])=>`<div class="pw-line">${product(id)} <b>${date(end)}</b></div>`).join('')}
       ${wallet.pending?button('verify',t('Проверить заказ','Check order'),'ink')+button('cancel',t('Отменить неоплаченный заказ','Cancel unpaid order')):''}

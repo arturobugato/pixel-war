@@ -39,10 +39,13 @@ export function makeHandler(deps = {}) {
     const ready = ['live', 'test'].includes(mode) && (live ? /^[sr]k_live_/ : /^[sr]k_test_/).test(sk) && !!env.SA_JSON;
     const testers = String(env.TEST_UID || '').split(',').map(s => s.trim()).filter(Boolean);
     const mkdb = () => deps.db || createFirestore(env.SA_JSON, { fetch: fetcher });
-    // Настоящие продажи открыты только в сезоне с лимитом взрывов (shopRules). Проверяющий может купить раньше.
+    // Настоящие продажи открыты там, где действует лимит взрывов: в сезоне shopRules или с момента SALES_FROM,
+    // когда лимит включился в первом сезоне. Проверяющий может купить раньше.
     const saleOpen = async uid => {
       if (testers.includes(uid)) return true;
       if (!live) return false;
+      const from = Number(env.SALES_FROM), at = deps.clock ? deps.clock() : Date.now();
+      if (from > 0 && at >= from) return true;
       const s = (await mkdb().doc('game/pixelV2').get()).data();
       return !!s && s.shopRules === 1;
     };

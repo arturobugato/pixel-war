@@ -3180,7 +3180,7 @@
       active:!!(me&&st&&!st.season.over&&!lapse&&(!LIVE||(seasonActive()&&!liveLoading&&canWrite))),
       player:LIVE?players.get(myPid):st, country:C[me], world:W, orig,own, cols:COLS, rows:ROWS,
       page:panel, inventory:storeRemaining(), max:maxE, interval:regenMs,
-      isCapital:i=>capCoreSet.has(i), unlim:unl(), lost:!!me&&homeN[me]<start0[me], capital:!!me&&!!capOf[me]&&capOf[me].zone.some(i=>own[i]!==me), territory:me?cellsOf[me].length:0}),
+      isCapital:i=>capCoreSet.has(i), unlim:unl(), limitOn:bombLimitOn(Date.now()), lost:!!me&&homeN[me]<start0[me], capital:!!me&&!!capOf[me]&&capOf[me].zone.some(i=>own[i]!==me), territory:me?cellsOf[me].length:0}),
     rerender:()=>{if(panel==='sup'||panel==='prog')renderPanel();if(st)renderEnergy();renderLevel()},
     open:()=>{if(panel!=='sup')openPanel('sup');else renderPanel()},
     // изменилась книга покупок: пересчитать карту с первого затронутого момента (как при опоздавшем ходе)
@@ -3229,9 +3229,12 @@
     return reserve(LIVE?players.get(myPid):st,Date.now(),myBook(),LIVE?season:st?.season);
   }
   function availableBombs(){return (st?.bombs||0)+storeRemaining().bombs}
-  // не больше 5 взрывов за сутки (UTC) — с сезонов, созданных с этим правилом
+  // Не больше 5 взрывов за сутки (UTC): со второго сезона — всегда, в первом — с момента LIM_T0, когда открылись продажи.
+  // Более ранние ходы пересчитываются по-старому. t — обычное время, не время сезона.
+  const LIM_T0=(/^localhost$/.test(location.hostname)&&window.__limT0)||Date.UTC(2026,11,24,3,5);
+  const bombLimitOn=t=>!LIVE||season?.shopRules===1||t>=LIM_T0;
   function bombLimit(p,t){
-    if(LIVE&&season?.shopRules!==1)return false;
+    if(!bombLimitOn(t))return false;
     return p?.storeDay===Shop.iso(t)&&(p.storeCount||0)>=Shop.LIMIT;
   }
   function countBomb(p,t){
@@ -6214,6 +6217,7 @@
     ownAt: q => Array.from(ownAtLive(timeNow() * q)), idAt: () => C.map(c => c && c.id),
     welList: () => [...players.values()].map(p => [names.get(p.u) || p.u.slice(0, 5), C[p.ci].n, p.wel ? p.wel.n : null]),
     welP: () => { const p = players.get(myPid); return p && { gift: p.gift || null, wel: p.wel || null, e: { ...p.energy }, cap: capacity(p), ms: interval(p), pid: myPid }; },
+    bombN: async n => { const o = []; for (let k = 0; k < n; k++) { const j = myFront.find(i => !canPaint(me, i) && splash(i, me).length); if (j === undefined) { o.push('нет цели'); break; } const r = await submit('area', { c: me, i: j, owner: own[j], sig: areaSignature(splash(j, me)) }); o.push(r === true || typeof r === 'string' ? r : r && r.list ? 'взрыв' : String(r)); await new Promise(z => setTimeout(z, 250)); } const p = players.get(myPid); return { o, счёт: p.storeCount, день: p.storeDay, бомбы: p.bombs, куплено: storeRemaining().bombs }; },
     hitN: (n, lim = 1e9) => { let k = 0; for (let g = 0; g < 40 && k < n; g++) { buildMine(); for (const i of myFront.slice(0, lim)) { if (k >= n) break; if (canPaint(me, i)) continue; const o = own[i]; submit('hit', { c: me, i, owner: o, sig: '' }); k++; } } return k; },
     front: n => { if (myDirty) buildMine(); const r = cv.fx.getBoundingClientRect(), out = []; for (const i of myFront) { if (!inView(i)) continue; const [x, y] = xyOf(i); out.push([r.left + sx(x + S / 2), r.top + sy(y + S / 2), i]); if (out.length >= n) break; } return out; },
     owner: i => C[own[i]] ? C[own[i]].id : own[i],

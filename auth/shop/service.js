@@ -11,6 +11,19 @@ function matches(order,session){
     session.livemode===order.live && session.mode==='payment' &&
     session.currency==='usd' && session.amount_total===order.price;
 }
+// Какой сезон идёт сейчас. Новый начинается сам через 48 часов после конца прошлого, а запись о нём в базе
+// появляется, только когда в игру зайдёт владелец, — поэтому считаем его так же, как игра: по залу славы.
+const BREAK=48*3600000;
+async function seasonAt(tx,db,now){
+  let s=(await tx.get(db.doc('game/pixelV2'))).data();
+  for(let i=0;s&&i<20;i++){
+    const h=await tx.get(db.doc('hallV2/s'+s.n)); if(!h.exists)return s;
+    const start=Number(h.data().end)+BREAK;
+    if(!(start>s.start)||now<start)return null;
+    s={n:s.n+1,start,shopRules:1};
+  }
+  return s||null;
+}
 function createService(db,stripe,site,live,clock=Date.now){
   const walletRef=u=>db.collection('shopWalletV1').doc(u);
   const effectRef=u=>db.collection('shopEffectsV1').doc(u);
@@ -139,9 +152,8 @@ function createService(db,stripe,site,live,clock=Date.now){
     return db.runTransaction(async tx=>{
       const used=(await tx.get(ref)).data();
       if(used)return {qty:used.qty};
-      const season=(await tx.get(db.doc('game/pixelV2'))).data();
+      const season=await seasonAt(tx,db,clock());
       if(!season||season.start!==expectedStart)throw Error('season');
-      if((await tx.get(db.doc('hallV2/s'+season.n))).exists)throw Error('season');
       const [w,b]=await docs(tx,u),at=clock();
       const qty=S.redeem(w,b,kind,season,at);
       tx.set(walletRef(u),w);
@@ -159,9 +171,8 @@ function createService(db,stripe,site,live,clock=Date.now){
       if(order.accepted)return {bombs:0,energy:0};
       let season=null;
       if(!keep){
-        season=(await tx.get(db.doc('game/pixelV2'))).data();
+        season=await seasonAt(tx,db,clock());
         if(!season||season.start!==expectedStart)throw Error('season');
-        if((await tx.get(db.doc('hallV2/s'+season.n))).exists)throw Error('season');
       }
       const [w,b]=await docs(tx,u),at=clock();
       const out=keep?{bombs:0,energy:0}:S.accept(w,b,order.id,season,at);
