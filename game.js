@@ -1182,7 +1182,7 @@
       const txt = C[c].n.toUpperCase(), side = Math.sqrt(cells) * cp; let was = roam.get(key);
       const width = f => { g.font = '400 ' + f.toFixed(1) + 'px Osifont, "Golos Text", sans-serif'; return g.measureText(txt).width + txt.length * f * 0.14; };
       const boxAt = (i, f, tw, dx = 0) => { const X = sx((i % COLS + 0.5) * S) + dx * kp, Y = sy((Math.floor(i / COLS) + 0.5) * S); return [X - tw / 2 - 2, Y - f * 0.6, X + tw / 2 + 2, Y + f * 0.6]; };
-      if (was && was.i < 0) { if (now - was.t < 500 && Math.abs(Math.log(kp / was.kp)) < 0.05) { if (was.vx !== view.x || was.vy !== view.y) later(); continue; } was = null; }
+      if (was && was.i < 0) { if (now - was.t < 500 && Math.abs(Math.log(kp / was.kp)) < 0.05 && Math.abs(was.vx - view.x) + Math.abs(was.vy - view.y) < view.w * 0.08) { if (was.vx !== view.x || was.vy !== view.y) later(); continue; } was = null; }
       if (was && (own[was.i] !== c || Math.abs(Math.log(kp / was.kp)) > 0.25)) was = null;
       if (was && !free(boxAt(was.i, was.f, width(was.f), was.dx))) was = null;
       if (!was) {
