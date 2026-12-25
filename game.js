@@ -476,7 +476,9 @@
     const conq = new Int32Array(N + 1);
     for (let i = 0; i < own.length; i++) { const v = own[i], o = orig[i]; if (land(v) && land(o) && v !== o) conq[v]++; }
     const grow = c => (cellsOf[c].length - start0[c]) / Math.max(start0[c], 200) * 100;
-    const best = f => { let b = 1, bv = -Infinity; for (let c = 1; c <= N; c++) { const v = f(c); if (v > bv || (v === bv && cellsOf[c].length > cellsOf[b].length)) { bv = v; b = c; } } return [b, bv]; };
+    // в номинациях только страны, за которые красили люди (создатель не в счёт); если таких нет — все
+    const H = new Set(); if (LIVE) for (const p of players.values()) if (!isBoss(p.u)) for (const c in p.byCountry) if (p.byCountry[c] > 0) H.add(+c);
+    const best = f => { let b = 0, bv = -Infinity; for (let c = 1; c <= N; c++) { if (H.size && (!H.has(c) || !cellsOf[c].length)) continue; const v = f(c); if (v > bv || (b && v === bv && cellsOf[c].length > cellsOf[b].length)) { bv = v; b = c; } } return b ? [b, bv] : [1, 0]; };
     return { conq, grow, imp: best(c => cellsOf[c].length), exp: best(c => conq[c]), pro: best(grow) };
   }
   const pct = v => (v >= 0 ? '+' : '−') + Math.abs(v).toFixed(v >= 100 || v <= -100 ? 0 : 1).replace('.', DC) + '%';
@@ -2495,6 +2497,7 @@
     else if (x === 'grant') grantSup(false);
     else if (x === 'revoke') grantSup(true);
     else if (x === 'closeover') $('#over').hidden = true;
+    else if (x === 'cntoff') { cntOff = season ? season.n : 0; brkTick(); }
     else if (x === 'watch') { closeStart(); if (isObs()) { hideHUD(); renderObs(); } else showHUD(); }
     else if (x === 'bossswap') { if (!bossFree()) return toast(T('Сменить страну можно, когда идёт сезон'), true); panel = null; renderPanel(); GF.arm = false; GF.i = -1; godBar(); swapMode = 'boss'; openStart(); renderObs(); }
     else if (x === 'bossobs') goObs();
@@ -2643,7 +2646,7 @@
     const rk = ranking(), top = rk.slice(0, 10), place = me ? rk.indexOf(me) + 1 : 0;
     const nx = nextSeasonAt(), hh = hall.get('s' + season.n);
     $('#overc').innerHTML = T('<h2 id="oh" class="stamp"><b>Сезон ') + season.n + T(' окончен</b></h2>') + awardsHtml(awardData()) +
-      (nx ? '<p class="mute">' + esc(T('Сезон ') + (season.n + 1) + T(' начнётся сам через ') + leftTxt(nx - Date.now())) + '</p>' : '') +
+      (nx ? '<p class="cnn row"><span>' + esc(T('Сезон ') + (season.n + 1) + T(' начнётся через')) + '</span><strong data-cd>' + cdTxt(nx - Date.now()) + '</strong></p>' : '') +
       (me ? '<p>' + esc(C[me].n) + ': ' + ord(place) + T(' место. Ты закрасил ') + fmt(st.stats.painted) + ' ' + plural(st.stats.painted, T('клетку'), T('клетки'), T('клеток')) + '.</p>' : '') +
       '<div class="sbody" style="padding:0;overflow:auto">' + rankTable(top) + '</div>' +
       T('<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px"><button type="button" class="btn gold" data-x="lapse">Смотреть таймлапс</button>') +
@@ -2666,6 +2669,31 @@
   const cidOf = id => C.findIndex(x => x && x.id === id);
   const leftTxt = ms => { const m = Math.max(1, Math.ceil(ms / 6e4)), h = Math.floor(m / 60); return h ? h + T(' ч ') + (m % 60) + T(' мин') : m + T(' мин'); };
   function nextSeasonAt() { const h = season && hall.get('s' + season.n); return LIVE && sealed && h && h.end ? h.end + BREAK : 0; }
+  // ---------- перерыв между сезонами: всем сразу видно, что сезон окончен, итоги считаются и сколько ждать ----------
+  function pauseInfo() {
+    if (!LIVE || !season) return null; const h = hall.get('s' + season.n), end = h && h.end || season.start + SEASON, now = Date.now(); if (now < end) return null;
+    const next = end + BREAK; if (now >= next) return null; return { n: season.n, next, wait: !(sealed && !liveLoading && h) };
+  }
+  const spinHtml = '<i class="bspin" aria-hidden="true"></i>';
+  let cntOff = 0, cntOn = false, brkKey = '';
+  function brkTick() {
+    const b = pauseInfo(), el = $('#brk'), box = $('#cnt'), busy = !!lapse || !!CER || !$('#cer').hidden;
+    // окно: пока итоги считаются, его видят все; закрыл — остаётся плашка
+    const on = !!b && b.wait && cntOff !== b.n && !busy;
+    if (on !== cntOn) {
+      cntOn = on; box.hidden = !on;
+      if (on) { $('#cntc').innerHTML = '<h2 id="cnth" class="stamp"><b>' + esc(T('Сезон ') + b.n + T(' окончен')) + '</b></h2><p class="cnw" role="status">' + spinHtml + '<b>' + esc(T('Подсчитываем результаты…')) + '</b></p><p class="mute">' + esc(T('Обычно меньше минуты. Итоги и награды откроются сами.')) + '</p><p class="cnn"><span>' + esc(T('Сезон ') + (b.n + 1) + T(' начнётся через')) + '</span><strong data-cd></strong></p><button type="button" class="btn" data-x="cntoff">' + esc(T('Смотреть карту')) + '</button>'; if (seasonSeen && document.hasFocus() && !document.querySelector('.nbox,[role=dialog]:focus-within')) box.querySelector('button').focus({ preventScroll: true }); }
+    }
+    const key = !b || on || busy || !$('#start').hidden || !$('#over').hidden ? '' : [b.n, b.wait, signOpen() && canWrite, (mySign() || {}).c].join();
+    if (key !== brkKey) {
+      brkKey = key; el.hidden = !key; stage.classList.toggle('hasbrk', !!key);
+      if (key) el.innerHTML = '<div class="bkh"><span><b>' + esc(T('Сезон ') + b.n + T(' окончен')) + '</b><i>' + (b.wait ? spinHtml + esc(T('Подсчитываем результаты…')) : esc(T('до сезона ') + (b.n + 1))) + '</i></span><strong data-cd></strong></div>' + (b.wait ? '' : '<div class="bkb"><button type="button" data-act="results">' + esc(T('Итоги')) + '</button>' + (signOpen() && canWrite ? '<button type="button" data-x="signopen">' + (mySign() ? flagBig(cidOf(mySign().c), 12) + ' ' + esc(C[cidOf(mySign().c)].n + ' · ' + T('Сменить')) : esc(T('Записаться на сезон ') + (b.n + 1))) + '</button>' : '') + '</div>');
+    }
+    const line = b ? T('Сезон ') + b.n + T(' окончен') + (b.wait ? T(', подсчитываем результаты') : '') + '. ' + T('Сезон ') + (b.n + 1) + T(' начнётся через ') : '', cd = b ? cdTxt(b.next - Date.now()) : '';
+    for (const x of document.querySelectorAll('[data-cd]')) if (x.textContent !== cd) x.textContent = cd;
+    for (const x of document.querySelectorAll('[data-brk]')) { if (x.hidden === !!b) x.hidden = !b; const v = b ? line + cd : ''; if (x.textContent !== v) x.textContent = v; }
+  }
+  setInterval(brkTick, 500);
   function chainCheck() {
     if (!LIVE || !season || !sealed || liveLoading || CER || chaining) return;
     const h = hall.get('s' + season.n); if (!h || !h.end || Date.now() < h.end + BREAK) return;
@@ -2720,6 +2748,7 @@
     if (M) for (const [x, n] of [['cells', 6], ['city', 7], ['ses', 0], ['don', 0]]) if (Array.isArray(M[x]) && M[x][0] === u) M[x] = n ? top(n) : null;
     return h;
   }
+  const FIX = window.PIXWAR_FIX || {};
   const cerWanted = h => !!h && h.end > Date.now() - 14 * KDAY && !(B && Array.isArray(B.cer) && B.cer.includes(h.n));
   const playedIn = h => !!(uid && h && Array.isArray(h.pl) && (h.boss && h.boss[0] === uid || h.pl.some(r => Array.isArray(r) && r[0] === uid)));
   // кому и когда показать: один раз каждому, кто играл; старше двух недель — молча отмечаем
@@ -3042,7 +3071,7 @@
   }
   function renderSignBar() {
     const el = $('#signbar'); if (!el) return;
-    const on = signOpen() && canWrite && $('#start').hidden && !CER && $('#over').hidden;
+    const on = signOpen() && canWrite && $('#start').hidden && !CER && $('#over').hidden && !pauseInfo();
     el.hidden = !on; if (!on) return;
     const my = mySign(), at = nextSeasonAt(), n = signNext(), c = my ? cidOf(my.c) : 0;
     const when = at ? T('старт через ') + leftTxt(at - Date.now()) : T('скоро старт');
@@ -3444,7 +3473,7 @@
       x.innerHTML = canWrite&&amOwner ? '<button type="button" class="btn gold" data-x="firstseason">' + esc(T('Начать сезон ') + signNext()) + '</button>' : T('<p class="mute" style="margin:0">Как только владелец карты начнёт сезон, карта оживёт.</p>');
       return;
     }
-    if(!seasonActive()){$('#sth').textContent=T('Сезон окончен');x.innerHTML=T('<button data-x="watch" class="btn">Смотреть карту</button>');return}
+    if(!seasonActive()){$('#sth').textContent=T('Сезон окончен');x.innerHTML='<p class="bline" data-brk hidden></p>'+T('<button data-x="watch" class="btn">Смотреть карту</button>');return}
     if (!canWrite) {
       $('#sth').textContent = T('Общая карта');
       x.innerHTML = T('<p style="margin:0">Ты смотришь войну вживую. Красить могут только приглашённые в игру: попроси владельца карты пригласить тебя по почте с правом редактирования.</p><button type="button" class="btn gold" data-x="watch">Смотреть карту</button>');
@@ -3552,9 +3581,11 @@
         if (ch.type === 'removed') { hall.delete(ch.doc.id); continue; }
         const d = ch.doc.data() || {};
         if (!(Number(d.n) >= 1)) continue;
-        hall.set(ch.doc.id, noBoss({ v1:!!d.v1,hidden:d.hidden||[],entries:d.entries,n: Math.floor(Number(d.n)), start: Number(d.start) || 0, end: Number(d.end) || 0, early: !!d.early, win: String(d.win || ''), cells: Number(d.cells) || 0,
+        if (FIX[ch.doc.id]) Object.assign(d, FIX[ch.doc.id]);
+        hall.set(ch.doc.id, noBoss({ v1:!!d.v1,fx:d.fx||0,hidden:d.hidden||[],entries:d.entries,n: Math.floor(Number(d.n)), start: Number(d.start) || 0, end: Number(d.end) || 0, early: !!d.early, win: String(d.win || ''), cells: Number(d.cells) || 0,
           top: Array.isArray(d.top) ? d.top.slice(0, 5) : [], aw: d.aw && typeof d.aw === 'object' ? d.aw : null, hm: d.hm && typeof d.hm === 'object' && !Array.isArray(d.hm) ? d.hm : null, pl: Array.isArray(d.pl) ? d.pl.slice(0, 5000) : [], sup: Array.isArray(d.sup) ? d.sup.slice(0, 100) : [], profiles: typeof d.profiles === 'string' ? d.profiles : '{}', cr: d.cr && typeof d.cr === 'object' && !Array.isArray(d.cr) ? d.cr : null }));
       }
+      if (Object.keys(FIX).length) setTimeout(() => { if (amOwner && canWrite) for (const id in FIX) { const q = qs.docs.find(x => x.id === id), d = q && q.data(); if (d && !d.fx && d.start === FIX[id].start) db.doc('hallV2/' + id).set({ ...d, ...FIX[id] }).catch(() => {}); } }, 9000);
       refreshNames(); if(season)useFinish(hall.get('s'+season.n));
       if (panel === 'rank') renderPanel();
       setTimeout(() => { if (!liveLoading) { cerCheck(); chainCheck(); } }, 1500);
@@ -3982,15 +4013,17 @@
     let ch = false;
     for (const h of [...hall.values(), extra]) {
       if (!h || !(h.n >= 1)) continue;
-      const key = 'v2:' + h.n; if (B.szn.includes(key) || !Array.isArray(h.pl) || (h.v1 && h.early)) continue;
+      const key = 'v2:' + h.n, had = B.szn.includes(key), again = had && h.fx && !(Array.isArray(B.szf) && B.szf.includes(key)); if (had && !again || !Array.isArray(h.pl) || (h.v1 && h.early)) continue;
       const k = h.pl.findIndex(r => Array.isArray(r) && r[0] === uid); if (k < 0) continue;
-      B.szn.push(key); ch = true;
+      // итоги пересчитаны: кто успел получить награду по неверным, получает недостающее; лишнее не отбираем
+      const old = again && B.rw[key] || null; ch = true; if (!had) B.szn.push(key); if (h.fx) B.szf = [...(Array.isArray(B.szf) ? B.szf : []), key];
+      if (again && Array.isArray(B.cer)) B.cer = B.cer.filter(n => n !== h.n);
       const row = h.pl[k], cp = Array.isArray(h.top) ? h.top.findIndex(r => Array.isArray(r) && r[0] === row[1]) : -1;
       const won = NOMS.map(x => x[0]).filter(x => h.aw && Array.isArray(h.aw[x]) && h.aw[x][0] === row[1] && Number(h.aw[x][1]) > 0);
       const coins = ([200, 120, 80][k] || 0) + ([100, 60, 30][cp] || 0), g = (k < 3 ? 1 : 0) + won.length;
-      B.ch.s = (B.ch.s || 0) + 1; B.ch.g += g;
-      B.sord.push([h.n, 'p']); for (const w of won) B.sord.push([h.n, w]);
-      if (coins) { B.coins += coins; hist(today())[4] += coins; }
+      const c1 = Math.max(0, coins - (old ? old.coins || 0 : 0)), g1 = Math.max(0, g - (old ? old.g || 0 : 0)); if (!had) B.ch.s = (B.ch.s || 0) + 1; B.ch.g += g1;
+      for (const w of ['p', ...won]) if (!B.sord.some(q => q[0] === h.n && q[1] === w)) B.sord.push([h.n, w]);
+      if (c1) { B.coins += c1; hist(today())[4] += c1; }
       B.rw[key] = { coins, s: 1, g, ord: ['p', ...won], place: k + 1 };
       if (!B.szl.includes(key)) B.szl.push(key);
       // церемония покажет награды сама; если её уже не будет — короткий штамп
@@ -4899,6 +4932,9 @@
   $('#rushpop').onclick = () => { clearTimeout(rushPopT); $('#rushpop').hidden = true; };
 
   const RD_COIN = 10, RD_COIN_DAY = 100, RD_BOX_DAY = 3;
+  // значки событий: rdHov — под мышкой, rdTap — раскрыт пальцем, rdNew — только появился, rdFold — свёрнутые набеги
+  let rdKeyI = '', rdHov = '', rdHovT = 0, rdTap = '', rdTapT = 0, rdNew = '', rdNewT = 0, rdShown = '', rdWarm = false, rdPtr = '';
+  const rdFold = new Set(), rdMet = new Set(), rdSvg = r => r.k === 'god' || r.gd ? GOD_IC[r.ic.slice(2)] : RD_IC[r.ic];
   let rdKey = '', rdBusy = false, rdHello = 0, rdSnd = '';
   const rdLive = () => !!(LIVE && me && !lapse && season && !liveLoading && dirOn() && seasonActive());
   const rdMe = () => uid || devId;
@@ -4947,14 +4983,30 @@
   function renderRaid() {
     const el = $('#raid'); if (!el) return;
     raidHello(); raidPay();
-    const s = rdFront(), t = LIVE && season ? timeNow() : 0, rows = crBusy() ? [] : (s ? rdRows(s, t) : []).concat(godRows(t)).slice(0, !$('#onb').hidden ? 1 : CW < 760 ? 2 : 3), key = rows.map(r => [r.k, r.b, r.p, r.fort || 0, r.sh || 0, r.i, r.st].join('|')).join('~') + (rdBusy ? '#' : '');
-    if (key !== rdKey) {
-      rdKey = key; el.hidden = !rows.length;
-      el.innerHTML = rows.map((r, n) => '<div class="rr ' + r.k + '"><button type="button" class="rg" data-rd="go" data-i="' + r.i + '" title="' + esc(T('Показать на карте')) + '"><span class="ric" aria-hidden="true">' + (r.k === 'god' ? GOD_IC[r.ic.slice(2)] : RD_IC[r.ic]) + '</span><span class="rx"><b>' + esc(r.b) + '</b><span>' + r.fl + esc(r.p) + '</span></span><i class="rt" data-n="' + n + '"></i></button>' +
+    const s = rdFront(), t = LIVE && season ? timeNow() : 0, rows = crBusy() ? [] : (s ? rdRows(s, t).map(r => Object.assign(r, { id: r.k === 'ev' ? 'e' + s.key + '.' + s.ev.id : 'r' + s.key + '.' + s.id, ph: r.k, own: r.k === 'warn' || r.k === 'raid' })) : []).concat(godRows(t, s));
+    const now = performance.now(), ids = new Set(rows.map(r => r.id)), onb = !$('#onb').hidden;
+    if (rdHov && !ids.has(rdHov)) rdHov = ''; if (rdTap && (now > rdTapT || !ids.has(rdTap))) rdTap = '';
+    // набег на свою страну раскрыт, пока игрок сам его не свернёт; прочее — первые пять секунд
+    const pin = rows.find(r => r.own && !rdFold.has(r.id));
+    for (const r of rows) { const k = r.id + r.ph; if (rdMet.has(k)) continue; rdMet.add(k); if (!r.own && rdWarm && !document.hidden) { rdNew = r.id; rdNewT = now + 5000; } }
+    rdWarm = LIVE && !!season && !liveLoading;
+    if (rdNew && (now > rdNewT || !ids.has(rdNew))) rdNew = '';
+    if (pin || onb) rdNew = '';
+    const show = rdHov || rdTap || rdNew, open = rows.filter(r => r === pin || r.id === show), ic = rows.filter(r => r !== pin);
+    const kI = ic.map(r => [r.id, r.k, r.b, r.i, r.id === show].join('|')).join('~'), kC = open.map(r => [r.id, r.k, r.b, r.p, r.fort || 0, r.sh || 0, r.i, r.st, r === pin].join('|')).join('~') + (rdBusy ? '#' : '');
+    rdShown = show;
+    if (kI !== rdKeyI || kC !== rdKey) {
+      if (!el.firstChild) el.innerHTML = '<div class="rcs"></div><div class="ris"></div>';
+      const foc = document.activeElement && el.contains(document.activeElement) ? document.activeElement.dataset.rk : '';
+      if (kC !== rdKey) el.firstChild.innerHTML = open.map(r => '<div class="rr ' + r.k + (r.own ? ' own' : '') + '" data-rk="' + r.id + '"><button type="button" class="rg" data-rd="go" data-i="' + r.i + '"' + (r.i >= 0 ? ' title="' + esc(T('Показать на карте')) + '"' : '') + '><span class="ric" aria-hidden="true">' + rdSvg(r) + '</span><span class="rx"><b>' + esc(r.b) + '</b><span>' + r.fl + esc(r.p) + '</span></span><i class="rt" data-t="' + r.id + '"></i></button>' +
+        (r === pin ? '<button type="button" class="rfold" data-rd="fold" data-f="' + r.id + '" aria-label="' + esc(T('Свернуть')) + '" title="' + esc(T('Свернуть')) + '"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>' : '') +
         (r.ask ? '<div class="rb"><button type="button" data-rd="fort" data-i="' + r.i + '"' + (rdBusy || r.fort > 1 ? ' disabled' : '') + '>' + esc(r.fort > 1 ? T('Укреплено') : T('Укрепить')) + ' <em>' + r.sh + '/' + r.zn + '</em></button>' + (r.st >= 0 ? '<button type="button" data-rd="go" data-i="' + r.st + '">' + esc(T('К месту сбора')) + '</button>' : '') + '</div>' : '') + '</div>').join('');
+      if (kI !== rdKeyI) el.lastChild.innerHTML = ic.map(r => '<button type="button" class="rk ' + r.k + (r.own ? ' own' : '') + (r.id === show ? ' on' : '') + '" data-rd="ic" data-rk="' + r.id + '" data-i="' + r.i + '" aria-label="' + esc(r.b + '. ' + r.p) + '"><span class="ric" aria-hidden="true">' + rdSvg(r) + '</span><i class="rt" data-t="' + r.id + '" aria-hidden="true"></i></button>').join('');
+      rdKeyI = kI; rdKey = kC; el.hidden = !rows.length;
+      if (foc && !el.contains(document.activeElement)) { const b = el.querySelector('.rk[data-rk="' + foc + '"]'); if (b) b.focus({ preventScroll: true }); }
       stage.classList.toggle('hasraid', !!rows.length); rdPlace();
     }
-    rows.forEach((r, n) => { const i = el.querySelector('.rt[data-n="' + n + '"]'), v = rdTime(r.at - t); if (i && i.textContent !== v) i.textContent = v; });
+    for (const r of rows) { const v = rdTime(r.at - t), hot = r.at - t < 10000; for (const i of el.querySelectorAll('.rt[data-t="' + r.id + '"]')) if (i.textContent !== v) i.textContent = v; const b = el.querySelector('.rk[data-rk="' + r.id + '"]'); if (b && b.classList.contains('soon') !== hot) b.classList.toggle('soon', hot); }
     // звук и первая подсказка — на начало угрозы, набега и события
     const k = s ? s.ph + s.key + '.' + s.id + (s.ev ? 'e' + s.ev.id : '') : '';
     if (k !== rdSnd) {
@@ -4967,9 +5019,18 @@
   }
   function rdPlace() { const el = $('#raid'); stage.style.setProperty('--rh', (el && !el.hidden ? el.offsetHeight + 8 : 0) + 'px'); }
   if (window.ResizeObserver) new ResizeObserver(rdPlace).observe($('#raid'));
+  document.addEventListener('pointerdown', e => { rdPtr = e.pointerType === 'mouse' ? 'mouse' : 'touch'; if (rdTap && !(e.target.closest && e.target.closest('#raid'))) { rdTap = ''; renderRaid(); } }, true);
+  document.addEventListener('keydown', () => { rdPtr = 'key'; }, true);
+  $('#raid').addEventListener('pointerover', e => { if (e.pointerType !== 'mouse') return; const b = e.target.closest('[data-rk]'); if (!b) return; clearTimeout(rdHovT); if (rdHov !== b.dataset.rk) { rdHov = b.dataset.rk; renderRaid(); } });
+  $('#raid').addEventListener('pointerout', e => { if (e.pointerType !== 'mouse' || e.relatedTarget && e.relatedTarget.closest && e.relatedTarget.closest('#raid [data-rk]')) return; clearTimeout(rdHovT); rdHovT = setTimeout(() => { rdHov = ''; renderRaid(); }, 260); });
+  $('#raid').addEventListener('focusin', e => { const b = e.target.closest('.rk'); if (b && rdPtr === 'key' && rdHov !== b.dataset.rk) { rdHov = b.dataset.rk; renderRaid(); } });
+  $('#raid').addEventListener('focusout', e => { if (rdPtr === 'key' && !(e.relatedTarget && e.relatedTarget.closest && e.relatedTarget.closest('#raid'))) { rdHov = ''; setTimeout(renderRaid, 0); } });
   $('#raid').addEventListener('click', e => {
-    const b = e.target.closest('[data-rd]'); if (!b) return;
-    if (b.dataset.rd === 'go') { const i = +b.dataset.i; if (i >= 0) gotoCell(i, false); return; }
+    const b = e.target.closest('[data-rd]'); if (!b) return; const k = b.dataset.rd, i = +b.dataset.i;
+    if (k === 'fold') { rdFold.add(b.dataset.f); rdHov = rdTap = rdNew = ''; renderRaid(); return; }
+    // мышь: значок раскрыт наведением, нажатие переносит; палец: первое нажатие раскрывает, второе переносит
+    if (k === 'ic') { const id = b.dataset.rk; if (rdPtr === 'touch' && rdShown !== id) { rdTap = id; rdTapT = performance.now() + 8000; rdNew = ''; renderRaid(); return; } if (rdPtr === 'touch') rdTap = ''; if (i >= 0) gotoCell(i, false); renderRaid(); return; }
+    if (k === 'go') { if (rdPtr === 'touch') rdTap = ''; if (i >= 0) gotoCell(i, false); return; }
     raidFort(+b.dataset.i);
   });
   async function raidFort(i) {
@@ -5087,9 +5148,9 @@
   const godLive = () => LIVE && season && seasonActive() && !liveLoading && !lapse && dirOn() ? gods.filter(g => g.st === 'wait' || g.st === 'on') : [];
   const godWho = g => g.c ? C[g.c].n : T('весь мир');
   function godNear(g) { const p = players.get(myPid), j = p && p.lj >= 0 ? p.lj : me && capOf[me] ? capOf[me].core : 0; let b = -1, bd = Infinity; for (const i of g.box || []) { const d = dDist(i, j); if (d < bd) { bd = d; b = i; } } return b; }
-  function godRows(t) {
+  function godRows(t, s) {
     const mp = players.get(myPid), rush = mp && mp.rush > season.start + t;
-    return godLive().filter(g => !(g.k === 'inf' && g.st === 'on' && rush) && !(g.k === 'met' && g.st === 'on')).sort((a, b) => (a.st === 'wait' ? 0 : 1) - (b.st === 'wait' ? 0 : 1) || a.id - b.id).slice(0, 3).map(g => {
+    return godLive().filter(g => !(g.k === 'inf' && g.st === 'on' && rush) && !(g.k === 'met' && g.st === 'on') && !(g.k === 'raid' && g.st === 'on' && s && g.fr && g.fr.includes(s.key) && dHot(s))).sort((a, b) => a.id - b.id).map(g => {
       const w = g.st === 'wait', at = w ? g.from : g.until, F = C[g.c] ? flagImg(g.c, 18) : ''; let p = godWho(g), i = g.i;
       if (g.k === 'inf') { p = (g.c ? godWho(g) : T('всем игрокам')) + ' · ' + g.m + ' ' + T('мин'); i = -1; }
       else if (g.k === 'met') p += w ? T(' · уходи из круга') : T(' · упал');
@@ -5098,14 +5159,14 @@
       else if (g.k === 'merc') p += w ? '' : ' · +' + g.n;
       else if (g.k === 'hunt') { p += T(' · её клетки дают тройной опыт'); i = capOf[g.c] ? capOf[g.c].core : cellsOf[g.c][0] ?? -1; }
       else if (g.k === 'raid') { p += w ? T(' · готовьте оборону') : g.fr && g.fr.length ? T(' · бой на фронте') : ' · −' + g.n; if (i < 0) i = g.cells ? g.cells[0] : capOf[g.c] ? capOf[g.c].core : -1; }
-      return { k: 'god', ic: 'g:' + g.k, fl: F, b: (w ? T('Скоро: ') : '') + GODN[g.k], p, at, i: i ?? -1 };
+      return { k: g.k === 'raid' && g.c === me ? 'raid' : 'god', gd: 1, id: 'g' + g.id, ph: g.st, ic: 'g:' + g.k, fl: F, b: (w ? T('Скоро: ') : '') + GODN[g.k], p, at, i: i ?? -1 };
     });
   }
   // объявление за минуту и штамп на старте — один раз на событие; сообщение создателя — окном
   let godSeen = null, godSays = [];
   function godTick() {
     if (!LIVE || !season || liveLoading || lapse || !dirOn()) return; const t = timeNow(), key = 'pixwar-god:' + season.start;
-    if (!godSeen) { godSeen = new Map(); let last = 0; try { last = +localStorage.getItem(key) || 0; } catch (e) { /* */ } for (const g of gods) godSeen.set(g.id, g.k === 'say' && g.id > last && t - g.t < 6e5 ? '' : g.st); }
+    if (!godSeen) { godSeen = new Map(); let last = 0; try { last = +localStorage.getItem(key) || 0; } catch (e) { /* */ } for (const g of gods) godSeen.set(g.id, g.k === 'say' && g.id > last && Date.now() - season.start - g.t < 6e5 ? '' : g.st); }
     for (const g of gods) {
       const was = godSeen.get(g.id); if (was === g.st) continue; godSeen.set(g.id, g.st); if (document.hidden && g.k !== 'say') continue;
       if (g.k === 'say') { const s = LANG === 'en' ? g.y || g.x : g.x || g.y; godSays.push([g.id, s]); continue; }
@@ -6951,7 +7012,8 @@
     watchExtra();
     if(room)try{room.onPeers(ch=>countPeers(ch.peers),()=>{})}catch{}
     if(room)try{room.on('paint',onRoomTurn,()=>{canEmit=false})}catch{canEmit=false}
-    setInterval(flushTurns,1000);
+    // каждую запись страницы читают все открытые вкладки, поэтому пишем раз в 5 с: сами ходы другие видят сразу через комнату
+    let lastFl=0;setInterval(()=>{const now=Date.now();if(now-lastFl<(room&&canEmit?4800:1500))return;lastFl=now;flushTurns()},1000);
     addEventListener('pagehide',flushTurns);document.addEventListener('visibilitychange',()=>{if(document.hidden)flushTurns()});
     updStart();
     setTimeout(()=>{if(!seasonSeen)onDbErr()},14000);
@@ -6962,7 +7024,7 @@
     if(typeof msg==='string')el.querySelector('.retry').firstChild.textContent=msg;
     $('#again').onclick=()=>location.reload();
   }
-  let seasonSeen=false,sealed=false,finalizing=false;
+  let seasonSeen=false,sealed=false,finalizing=false,rosterSeen=false,enterAt=0;
   function onSeasonSnap(s){
     if(s.metadata?.fromCache||s.metadata?.hasPendingWrites)return;
     seasonSeen=true;const d=s.exists?s.data():null;
@@ -6988,6 +7050,8 @@
       // первый пересчёт ждёт донатные звания: от них зависят запас и заряд
       if(liveLoading&&!supReady){supWait.push(()=>receive(qs));return}
       if(liveLoading&&!store.ready()){store.whenReady(()=>receive(qs));return}
+      // состав, выбранный до старта, должен быть на месте раньше первого пересчёта: без него чужие ходы сыплются
+      if(liveLoading&&!rosterSeen&&Date.now()-enterAt<8000){setTimeout(()=>receive(qs),120);return}
       if(liveLoading&&Array.isArray(qs.docs)){for(const doc of qs.docs)loadTurn(doc)}
       else for(const ch of qs.docChanges())if(ch.type!=='removed'&&!ch.doc.metadata?.hasPendingWrites)loadTurn(ch.doc);
       const first=liveLoading;liveLoading=false;netState=T('В сети');clearTimeout(loadTimer);
@@ -7005,15 +7069,20 @@
       if(hall.has('s'+season.n))useFinish(hall.get('s'+season.n));if(first||players.size!==n){refreshNames();if(!$('#start').hidden&&!pv)renderPicks()}
       if(panel==='rank')renderPanel();
     };
-    subs.push(turns.onSnapshot(receive,()=>{if(epoch===sessionKey)onDbErr()}));
-    setTimeout(async()=>{if(epoch===sessionKey&&liveLoading)try{
+    const file=(window.PIXWAR_JOURNAL||{})['s'+d.n];
+    if(file)fetch(file).then(r=>r.json()).then(j=>{
+      if(epoch!==sessionKey)return;const docs=j.docs.map(([id,u,ev])=>({id,data:()=>({start:d.start,v:3,u,ev})}));
+      receive({docs,docChanges:()=>[],metadata:{}});
+    }).catch(()=>{if(epoch===sessionKey)onDbErr()});
+    else subs.push(turns.onSnapshot(receive,()=>{if(epoch===sessionKey)onDbErr()}));
+    if(!file)setTimeout(async()=>{if(epoch===sessionKey&&liveLoading)try{
       const snapshot=await turns.get();if(liveLoading&&epoch===sessionKey)receive(snapshot)
     }catch{}},4500);
     subs.push(db.collection(sPath()+'/marks').onSnapshot(q=>{if(epoch===sessionKey)onMarksSnap(q)},()=>{}));
-    rosterDoc=null;rosterBusy=false;
+    rosterDoc=null;rosterBusy=false;rosterSeen=false;enterAt=Date.now();
     subs.push(db.doc('rosterV2/s'+d.n).onSnapshot(r=>{
       if(epoch!==sessionKey||r.metadata?.fromCache||r.metadata?.hasPendingWrites)return;
-      if(r.exists)applyRoster(r.data());else setTimeout(ensureRoster,300+Math.random()*1500);
+      rosterSeen=true;if(r.exists)applyRoster(r.data());else setTimeout(ensureRoster,300+Math.random()*1500);
     },()=>{}));
   }
   function profiles(end,early){
@@ -7036,7 +7105,7 @@
   const SES_GAP=600000;
   // лучшие игроки страны за сезон: по очкам, набранным за неё, затем по взятым за неё клеткам
   function topFor(c,n=3){
-    return [...players.values()].filter(p=>!isBoss(p.u)&&(p.activity[c]||0)>0||(p.byCountry[c]||0)>0)
+    return [...players.values()].filter(p=>!isBoss(p.u)&&((p.activity[c]||0)>0||(p.byCountry[c]||0)>0))
       .sort((x,y)=>(y.activity[c]||0)-(x.activity[c]||0)||(y.byCountry[c]||0)-(x.byCountry[c]||0)||(x.u<y.u?-1:1))
       .slice(0,n).map(p=>[p.u,p.activity[c]||0,p.byCountry[c]||0]);
   }
@@ -7050,8 +7119,10 @@
     }
     return {don:don?don.slice(0,3):null,ses:best(p=>p.ses?p.ses[2]:0),cells:best(p=>p.stats.painted||0),city:best(p=>p.stats.city||0)};
   }
+  // запись попадает в итог, если она есть на странице журнала; состав, выбранный до старта, хранится отдельно и входит всегда
+  const inPages=(id,entries)=>id[0]==='!'||Number(id.slice(-3))<(entries[id.slice(0,-4)]||0);
   async function writeHall(early){
-    if(!canWrite||!season||liveLoading||unsaved())return null;
+    if(!canWrite||!season||liveLoading||unsaved()||!rosterSeen)return null;
     const id='s'+season.n,ref=db.doc('hallV2/'+id),epoch=sessionKey;
     const lease=await ref.acquire({holder:hostKey,ttlMs:12000});
     if(!lease?.acquired)return null;
@@ -7063,10 +7134,19 @@
     for(const doc of docs.docs){
       loadTurn(doc);entries[doc.id]=turnCount(doc.data());
     }
-    const allow=ev=>ev.t<cutoff&&Number(ev.id.slice(-3))<(entries[ev.id.slice(0,-4)]||0);
+    const allow=ev=>ev.t<cutoff&&inPages(ev.id,entries);
     const prior=closedAt;
     try{
     seq=seq.filter(allow);closedAt=cutoff;dirtyHistory=true;applyStream(cutoff-1);
+    const data=hallData(cutoff,early,entries);
+    await ref.set(data);return data;
+    }catch(error){
+      if(epoch===sessionKey&&!sealed){closedAt=prior;seq=[...ledger.values()].sort(turnOrder);dirtyHistory=true;applyStream()}
+      throw error;
+    }
+  }
+  // итоги по текущему состоянию модели (она уже стоит на конце сезона)
+  function hallData(cutoff,early,entries){
     const rk=ranking(),a=awardData(),end=season.start+cutoff;
     finalTop=rk.slice(0,3);finalOrder=[...players.keys()].sort((x,y)=>isBoss(players.get(x).u)-isBoss(players.get(y).u)||players.get(y).stats.points-players.get(x).stats.points||(x<y?-1:1));
     const pl=finalOrder.filter(pid=>(players.get(pid).stats.hits||0)>0).map(pid=>{const p=players.get(pid);return [p.u,p.c,p.stats.points,p.stats.captured,p.stats.retaken,p.invites,p.stats.painted||0,p.stats.city||0]});
@@ -7074,18 +7154,14 @@
     const aw={imp:[C[a.imp[0]].id,a.imp[1],topFor(a.imp[0])],exp:[a.exp[1]>0?C[a.exp[0]].id:'',a.exp[1],a.exp[1]>0?topFor(a.exp[0]):[]],pro:[a.pro[1]>0?C[a.pro[0]].id:'',a.pro[1],a.pro[1]>0?topFor(a.pro[0]):[]]};
     const data={n:season.n,start:season.start,end,early:!!early,win:C[rk[0]].id,cells:cellsOf[rk[0]].length,top:rk.slice(0,5).map(c=>[C[c].id,cellsOf[c].length]),pl,aw,hm:mentions(end),cr,profiles:profiles(end,early),entries:JSON.stringify(entries)};
     data.hidden=[...players.values()].filter(p=>p.anon).map(p=>p.u);
-    await ref.set(data);return data;
-    }catch(error){
-      if(epoch===sessionKey&&!sealed){closedAt=prior;seq=[...ledger.values()].sort(turnOrder);dirtyHistory=true;applyStream()}
-      throw error;
-    }
+    return data;
   }
   function useFinish(d){
     if(!season||liveLoading||!d||d.n!==season.n||d.start!==season.start||sealed)return;
     const entries=JSON.parse(d.entries||'{}');
     if(Object.entries(entries).some(([k,n])=>!ledger.has(k+'_'+String(n-1).padStart(3,'0'))))return;
     sealed=true;closedAt=d.end-season.start;
-    seq=seq.filter(e=>e.t<closedAt&&+e.id.slice(-3)<(entries[e.id.slice(0,-4)]||0));
+    seq=seq.filter(e=>e.t<closedAt&&inPages(e.id,entries));
     dirtyHistory=true;applyStream(closedAt-1);
     if(lapse)closeLapse();overFor=season.n;
     if(Date.now()>=d.end+BREAK){setTimeout(()=>{if(!cerCheck(d))chainCheck()},300);return}
