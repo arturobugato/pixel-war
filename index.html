@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Пиксельная война</title>
-<meta name="pw-build" content="94b9a13c">
+<meta name="pw-build" content="2b91ad88">
 <meta name="description" content="Pixel War: a free browser game on a real world map. Pick a country, paint cells and push the front together with other players.">
 <meta property="og:title" content="Pixel War">
 <meta property="og:description" content="Pick a country and take over the world cell by cell with your friends. Free, right in your browser.">
@@ -896,6 +896,39 @@ img.av{width:24px;height:24px;image-rendering:pixelated;border-radius:3px;vertic
 #cer .chmc b{font-size:16px}
 #cer .chmc .c{font-size:13px;color:var(--ink2);display:flex;align-items:center;gap:5px}
 #cer .chmc em{font-style:normal;font-family:var(--disp);font-size:22px;letter-spacing:.06em}
+#cer .cpod{width:100%;display:flex;flex-direction:column;align-items:center;gap:12px}
+#cer .cpod h3{margin:0;font-family:var(--disp);font-weight:400;font-size:clamp(20px,5.6vw,30px);letter-spacing:.08em;text-transform:uppercase;background:var(--panel);padding:6px 14px;border:2.5px solid var(--ink);text-align:center}
+#cer .cpods{width:100%;display:flex;align-items:flex-end;justify-content:center;gap:4px;border-bottom:5px solid var(--ink);min-height:min(372px,52vh)}
+#cer .cpo{flex:1 1 0;min-width:0;max-width:172px;display:flex;flex-direction:column;align-items:center;visibility:hidden}
+#cer .cpo.on{visibility:visible}#cer .cpo.p1{flex-grow:1.14}
+#cer .cpw{display:flex;flex-direction:column;align-items:center;gap:3px;width:100%;padding:0 2px 6px}
+#cer .cpo.on .cpw{animation:cpDrop .5s .22s cubic-bezier(.2,.9,.3,1.25) both}
+@keyframes cpDrop{from{opacity:0;transform:translateY(-46px) scale(1.25)}to{opacity:1;transform:none}}
+#cer .cpa{width:66px;height:66px;display:block;image-rendering:pixelated;border:3px solid var(--ink);background:#fff}
+#cer .cpa.fl{image-rendering:auto}
+#cer .p1 .cpa{width:84px;height:84px}
+#cer .cpc{width:46px;display:block;margin-bottom:-2px}
+#cer .cpn{max-width:100%;padding:2px 7px 3px;background:var(--panel);border:1.5px solid var(--ink);font-size:clamp(11px,3.3vw,13.5px);font-weight:800;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#cer .cpf{max-width:100%;display:flex;align-items:center;justify-content:center;gap:5px;padding:1px 6px 2px;background:var(--panel);font-size:12px;font-weight:600;min-width:0}
+#cer .cpf img{flex:none;box-shadow:0 0 0 1px var(--ink)}
+#cer .cpf i{font-style:normal;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#cer .cpb{width:100%;display:flex;flex-direction:column;align-items:center;padding:5px 4px 8px;border:3px solid var(--ink);border-bottom:0;color:var(--ink);background:var(--pc);transform-origin:50% 100%}
+#cer .cpo.on .cpb{animation:cpRise .34s cubic-bezier(.2,.9,.3,1.1) both}
+@keyframes cpRise{from{transform:scaleY(.05)}to{transform:none}}
+#cer .p1 .cpb{--pc:#F2C230;height:206px}#cer .p2 .cpb{--pc:#B9C3CC;height:166px}#cer .p3 .cpb{--pc:#CF8A55;height:134px}
+#cer .cpb strong{font-size:36px;font-weight:800;line-height:1}#cer .p1 .cpb strong{font-size:50px}
+#cer .cpb>b{font-size:19px;font-weight:800;line-height:1.15}#cer .p1 .cpb>b{font-size:23px;margin-top:4px}
+#cer .cpb small{font-size:12px;font-weight:600;line-height:1.1}
+#cer .cpb ul{list-style:none;margin:6px 0 0;padding:0;display:flex;flex-wrap:wrap;justify-content:center;gap:1px 8px;font-size:12.5px;font-weight:700}
+#cer .cpb li{display:flex;align-items:center;gap:4px;white-space:nowrap}
+#cer .cpb .coin{width:14px;height:14px}#cer .cpb .cbx{width:14px;height:12px}
+#cer .cpr{list-style:none;width:100%;margin:0;padding:0;display:flex;flex-direction:column;gap:5px}
+#cer .cpr li{display:flex;align-items:center;gap:9px;padding:5px 10px;background:#FBF8EE;border:2px solid var(--ink);font-size:14px}
+#cer .cpr li>b{font-size:16px;font-weight:800}#cer .cpr .av{width:26px;height:26px;image-rendering:pixelated;border:1.5px solid var(--ink)}#cer .cpr .av.fl{image-rendering:auto}
+#cer .cpr span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:700}#cer .cpr em{margin-left:auto;font-style:normal;font-weight:700;white-space:nowrap}
+#cer .cpr,#cer .cpbt{opacity:0;pointer-events:none;transition:opacity .4s}#cer .cpod.done .cpr,#cer .cpod.done .cpbt{opacity:1;pointer-events:auto}
+@media (max-height:640px){#cer .cpods{min-height:0}#cer .p1 .cpb{height:160px}#cer .p2 .cpb{height:138px}#cer .p3 .cpb{height:120px}#cer .cpa,#cer .p1 .cpa{width:52px;height:52px}#cer .cpr li:nth-child(2){display:none}}
+@media (prefers-reduced-motion:reduce){#cer .cpo.on .cpw,#cer .cpo.on .cpb{animation:none}}
 #cer .csheet{position:relative;width:100%;padding:18px 20px 16px;background:#FBF8EE;border:3px solid var(--ink);box-shadow:inset 0 0 0 3px #FBF8EE,inset 0 0 0 4.5px var(--ink),0 14px 34px rgba(29,34,36,.35);text-align:center}
 #cer .csh{display:flex;flex-direction:column;align-items:center;gap:2px;padding-bottom:10px;border-bottom:2px solid var(--ink);margin-bottom:10px}
 #cer .csh span{font-family:var(--disp);font-size:13px;letter-spacing:.2em;text-transform:uppercase}
@@ -1377,10 +1410,10 @@ img.av{width:24px;height:24px;image-rendering:pixelated;border-radius:3px;vertic
 @media(max-width:360px){#raid{bottom:calc(157px + env(safe-area-inset-bottom))}#raid .rb button{font-size:12px;padding:4px 1px}}
 @media(prefers-reduced-motion:reduce){#rushfx::after,#rushpop,#raid .rr,#raid .raid .ric{animation:none}#rushfx::after{opacity:.4}}
 </style>
-<script src="config.js?v=f5e7638f"></script>
+<script src="config.js?v=e26c5d66"></script>
 <script src="fb.js?v=7c2e726f"></script>
-<script src="en.js?v=02f9d757"></script>
-<script src="news.js?v=6403f08e"></script>
+<script src="en.js?v=6d118730"></script>
+<script src="news.js?v=501b5637"></script>
 <script src="qr.js?v=d894840b"></script>
 <script src="payments/catalog.js?v=8e5f3a6b"></script>
 <script src="sights.js?v=8d943fd1"></script>
@@ -1389,7 +1422,7 @@ img.av{width:24px;height:24px;image-rendering:pixelated;border-radius:3px;vertic
 <script src="quiz.js?v=32dda737"></script>
 <script src="pen.js?v=b648e7cd"></script>
 <script src="results.js?v=d8660005"></script>
-<script src="game.js?v=2e2b3824"></script>
+<script src="game.js?v=3cc862ad"></script>
 <script defer src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{"token": "ed4d61533bcb4823b5f036ac5a02ff21"}'></script>
 </body>
 </html>

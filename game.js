@@ -2642,12 +2642,18 @@
     try { if (season) { renderSeason(); renderMe(); } req(); } catch (e) { /* */ }
   }
   const playersNow = c => (realOn[c] || 0) + (c === me && !(realOn[c] > 0) ? 1 : 0);
+  // само окно итогов открывается один раз; потом итоги — по кнопке на плашке
+  function overAuto() {
+    let was = 0; try { was = Number(localStorage.getItem('pixwar-over')) || 0; } catch (e) { /* */ }
+    if (was >= season.n || playedIn(hall.get('s' + season.n)) && B && Array.isArray(B.cer) && B.cer.includes(season.n)) { overFor = season.n; return; }
+    seasonOverLive();
+  }
   function seasonOverLive() {
-    overFor = season.n;
+    overFor = season.n; try { localStorage.setItem('pixwar-over', season.n); } catch (e) { /* */ }
     clearTarget();closeStart();tacticalStatus();
     const rk = ranking(), top = rk.slice(0, 10), place = me ? rk.indexOf(me) + 1 : 0;
     const nx = nextSeasonAt(), hh = hall.get('s' + season.n);
-    $('#overc').innerHTML = T('<h2 id="oh" class="stamp"><b>Сезон ') + season.n + T(' окончен</b></h2>') + awardsHtml(awardData()) +
+    $('#overc').innerHTML = '<h2 id="oh" class="stamp"><b>' + esc(T('Итоги сезона ') + season.n) + '</b></h2>' + awardsHtml(awardData()) +
       (nx ? '<p class="cnn row"><span>' + esc(T('Сезон ') + (season.n + 1) + T(' начнётся через')) + '</span><strong data-cd>' + cdTxt(nx - Date.now()) + '</strong></p>' : '') +
       (me ? '<p>' + esc(C[me].n) + ': ' + ord(place) + T(' место. Ты закрасил ') + fmt(st.stats.painted) + ' ' + plural(st.stats.painted, T('клетку'), T('клетки'), T('клеток')) + '.</p>' : '') +
       '<div class="sbody" style="padding:0;overflow:auto">' + rankTable(top) + '</div>' +
@@ -2660,8 +2666,10 @@
   // ---------- торжество конца сезона ----------
   // Церемония по шагам: горн и штамп, таймлапс сезона, номинации по одной с салютом, «Достойны упоминания»,
   // личный наградной лист (картинкой 9:16) и награды. Видят все, кто играл в сезоне, — один раз, сразу или при следующем входе.
-  // Через 48 часов после конца следующий сезон начинается сам: его начало считается по записи зала славы, одинаково у всех.
+  // Через 48 часов после конца (или в назначенный час) следующий сезон начинается сам: его начало считается по записи зала славы, одинаково у всех.
   const BREAK = 48 * 36e5;
+  // начало следующего сезона: через 48 часов после конца либо в час, который назначил создатель (PIXWAR_NEXT в config.js)
+  const nextAt = (n, end) => { const t = window.PIXWAR_NEXT && Number(window.PIXWAR_NEXT[n]); return t > end ? t : end + BREAK; };
   const NOMS = [
     ['imp', T('Империя'), T('больше всех клеток'), '#B8911C', x => fmt(x) + ' ' + plural(x, T('клетка'), T('клетки'), T('клеток'))],
     ['exp', T('Экспансия'), T('больше всех чужой земли'), '#B8322A', x => fmt(x) + ' ' + plural(x, T('клетка'), T('клетки'), T('клеток'))],
@@ -2670,11 +2678,11 @@
   let CER = null, chaining = false;
   const cidOf = id => C.findIndex(x => x && x.id === id);
   const leftTxt = ms => { const m = Math.max(1, Math.ceil(ms / 6e4)), h = Math.floor(m / 60); return h ? h + T(' ч ') + (m % 60) + T(' мин') : m + T(' мин'); };
-  function nextSeasonAt() { const h = season && hall.get('s' + season.n); return LIVE && sealed && h && h.end ? h.end + BREAK : 0; }
+  function nextSeasonAt() { const h = season && hall.get('s' + season.n); return LIVE && sealed && h && h.end ? nextAt(h.n, h.end) : 0; }
   // ---------- перерыв между сезонами: всем сразу видно, что сезон окончен, итоги считаются и сколько ждать ----------
   function pauseInfo() {
     if (!LIVE || !season) return null; const h = hall.get('s' + season.n), end = h && h.end || season.start + SEASON, now = Date.now(); if (now < end) return null;
-    const next = end + BREAK; if (now >= next) return null; return { n: season.n, next, wait: !(sealed && !liveLoading && h) };
+    const next = nextAt(season.n, end); if (now >= next) return null; return { n: season.n, next, wait: !(sealed && !liveLoading && h) };
   }
   const spinHtml = '<i class="bspin" aria-hidden="true"></i>';
   let cntOff = 0, cntOn = false, brkKey = '';
@@ -2698,9 +2706,9 @@
   setInterval(brkTick, 500);
   function chainCheck() {
     if (!LIVE || !season || !sealed || liveLoading || CER || chaining) return;
-    const h = hall.get('s' + season.n); if (!h || !h.end || Date.now() < h.end + BREAK) return;
+    const h = hall.get('s' + season.n); if (!h || !h.end || Date.now() < nextAt(h.n, h.end)) return;
     chaining = true;
-    const old = season.n, d = { n: old + 1, start: h.end + BREAK, shopRules: 1, profiles: h.profiles || '{}', own: season.owner || '' };
+    const old = season.n, d = { n: old + 1, start: nextAt(h.n, h.end), shopRules: 1, profiles: h.profiles || '{}', own: season.owner || '' };
     try { enterSeason(d); } finally { chaining = false; }
     if (amOwner && canWrite) persistChain(d, old);
   }
@@ -2711,6 +2719,7 @@
     } catch (e) { /* следующий вход повторит */ }
   }
   // данные церемонии из записи зала славы
+  const POD_COINS = [200, 120, 80];
   function cerFor(h) {
     const aw = [];
     for (const [k, t, d, col, f] of NOMS) {
@@ -2725,6 +2734,7 @@
     if (ok(M.cells)) hm.push([T('Больше всех закрасил'), M.cells, fmt(Number(M.cells[2]))]);
     if (ok(M.city)) hm.push([T('Решающие удары по городам'), M.city, fmt(Number(M.city[2]))]);
     const pl = Array.isArray(h.pl) ? h.pl.filter(r => Array.isArray(r) && typeof r[0] === 'string') : [];
+    const pod = pl.filter(r => Number(r[2]) > 0 || Number(r[6]) > 0).slice(0, 5).map((r, i) => ({ u: r[0], c: Math.max(0, cidOf(r[1])), n: Number(r[6]) || Number(r[2]) || 0, pt: !(Number(r[6]) > 0), coins: POD_COINS[i] || 0 }));
     const k = uid ? pl.findIndex(r => r[0] === uid) : -1;
     let mine = null;
     if (k >= 0) {
@@ -2740,7 +2750,7 @@
       if (!cplace && season && season.n === h.n && c > 0) cplace = ranking().indexOf(c) + 1;
       mine = { c, pts: Number(r[2]) || 0, cap: Number(r[3]) || 0, ret: Number(r[4]) || 0, painted, city, best, bestD, place: k + 1, of: pl.length, cplace, rw: B && B.rw ? B.rw['v2:' + h.n] || null : null };
     }
-    return { n: h.n, start: h.start, end: h.end, aw, hm, mine, pl: pl.length, nc: new Set(pl.map(r => r[1])).size, h };
+    return { n: h.n, start: h.start, end: h.end, aw, hm, pod, mine, pl: pl.length, nc: new Set(pl.map(r => r[1])).size, h };
   }
   // создатель игры вне зачёта: его строку из итогов убираем при чтении, следующие игроки поднимаются на место выше
   function noBoss(h) {
@@ -2759,7 +2769,7 @@
   function cerInvite(h) {
     if (cerInv === h.n) return true; cerInv = h.n; overFor = season ? season.n : overFor; closeStart(); clearTarget();
     const nx = nextSeasonAt();
-    $('#overc').innerHTML = '<h2 id="oh" class="stamp"><b>' + esc(T('Сезон ') + h.n + T(' окончен')) + '</b></h2><p class="inv1">' + esc(T('Итоги готовы')) + '</p><p class="mute inv2">' + esc(T('Таймлапс сезона, номинации, лучшие игроки и твоя награда.')) + '</p>' +
+    $('#overc').innerHTML = '<h2 id="oh" class="stamp"><b>' + esc(T('Итоги сезона ') + h.n) + '</b></h2><p class="inv1">' + esc(T('Всё подсчитано')) + '</p><p class="mute inv2">' + esc(sealed && season && season.n === h.n ? T('Таймлапс сезона, номинации, лучшие игроки и твоя награда.') : T('Номинации, лучшие игроки и твоя награда.')) + '</p>' +
       '<div class="invb"><button type="button" class="btn gold" data-x="cergo" data-n="' + h.n + '">' + esc(T('Смотреть церемонию')) + '</button><button type="button" class="btn" data-x="cerskip" data-n="' + h.n + '">' + esc(T('Сразу к итогам')) + '</button></div>' +
       (nx ? '<p class="cnn row"><span>' + esc(T('Сезон ') + (season.n + 1) + T(' начнётся через')) + '</span><strong data-cd>' + cdTxt(nx - Date.now()) + '</strong></p>' : '');
     $('#over').hidden = false; $('#overc').querySelector('[data-x=cergo]').focus({ preventScroll: true }); return true;
@@ -2796,7 +2806,7 @@
     if (panel) { panel = null; renderPanel(); }
     if (!$('#chestov').hidden) closeChest();
     const live = LIVE && season && season.n === h.n && sealed && recN > 0;
-    const steps = ['open']; D.aw.forEach((_, i) => steps.push('aw' + i)); if (D.hm.length) steps.push('hm'); if (D.mine) steps.push('me'); steps.push('end');
+    const steps = ['open']; D.aw.forEach((_, i) => steps.push('aw' + i)); if (D.pod.length) steps.push('pod'); if (D.hm.length) steps.push('hm'); if (D.mine) steps.push('me'); steps.push('end');
     CER = { D, steps, i: -1, timers: [], live, opt: opt || {}, dl: null };
     try { if (window.claude && typeof window.claude.use === 'function') CER.dl = window.claude.use('downloads').catch(() => null); } catch (e) { CER.dl = null; }
     const el = $('#cer');
@@ -2827,7 +2837,7 @@
     if (s === 'open') {
       el.classList.remove('dim');
       const paints = CER.live ? lapse.end : 0;
-      st0.innerHTML = '<div class="cop cin"><div class="stamp"><b>' + esc(T('Сезон ') + D.n + T(' окончен')) + '</b><span>' + esc(dmy(D.start) + ' — ' + dmy(D.end)) + '</span></div><p class="csum">' +
+      st0.innerHTML = '<div class="cop cin"><div class="stamp"><b>' + esc(T('Сезон ') + D.n) + '</b><span>' + esc(dmy(D.start) + ' — ' + dmy(D.end)) + '</span></div><p class="csum">' +
         esc(fmt(D.pl) + ' ' + plural(D.pl, T('игрок'), T('игрока'), T('игроков')) + ' · ' + fmt(D.nc) + ' ' + plural(D.nc, T('страна'), T('страны'), T('стран')) + (paints ? ' · ' + fmt(paints) + ' ' + plural(paints, T('закраска'), T('закраски'), T('закрасок')) : '')) + '</p></div>';
       SFX.fanfare(); cerLater(() => SFX.stamp(), 160);
       if (CER.live) {
@@ -2861,6 +2871,7 @@
       }, 1250);
       return;
     }
+    if (s === 'pod') { podShow(st0, D); return; }
     if (s === 'hm') {
       st0.innerHTML = '<div class="chm"><h3 class="cin">' + esc(T('Достойны упоминания')) + '</h3><div class="chmg">' + D.hm.map(([t, r, v], k) => {
         const c = cidOf(r[1]);
@@ -2901,6 +2912,66 @@
     const list = mainCells(c); let x = 0, y = 0; for (const i of list) { const p = xyOf(i); x += p[0]; y += p[1]; }
     const px = sx(x / list.length + S / 2), py = sy(y / list.length + S / 2);
     return [Math.max(40, Math.min(w - 40, px)), Math.max(60, Math.min(h * 0.55, py))];
+  }
+  // ---------- пьедестал: лучшие игроки сезона выходят по одному, с третьего места ----------
+  const podUnit = q => q.pt ? plural(q.n, T('очко'), T('очка'), T('очков')) : plural(q.n, T('клетка'), T('клетки'), T('клеток'));
+  function podShow(st0, D) {
+    const P = D.pod, col = [1, 0, 2].filter(i => P[i]);
+    st0.innerHTML = '<div class="cpod"><h3 class="cin">' + esc(T('Лучшие игроки сезона')) + '</h3><div class="cpods">' + col.map(i => {
+      const q = P[i], L = lookOf(q.u);
+      return '<div class="cpo p' + (i + 1) + (q.u === uid ? ' me' : '') + '" data-p="' + i + '"><div class="cpw">' + (i ? '' : '<svg class="cpc" viewBox="0 0 34 20" aria-hidden="true"><path d="M2 18L1 5l8 6 8-10 8 10 8-6-1 13z" fill="#F2C230" stroke="#1D2224" stroke-width="2" stroke-linejoin="round"/></svg>') + avImg(L.av, L.ac, 'cpa') +
+        '<b class="cpn">' + nameHtml(q.u) + '</b><span class="cpf">' + (q.c > 0 ? flagBig(q.c, 13) + ' <i>' + esc(C[q.c].n) + '</i>' : '') + '</span></div>' +
+        '<div class="cpb"><strong>' + (i + 1) + '</strong><b>' + fmt(q.n) + '</b><small>' + esc(podUnit(q)) + '</small><ul>' + (q.coins ? '<li>' + COIN + ' +' + q.coins + '</li>' : '') + '<li title="' + esc(CHESTS.g.n) + '"><i class="cbx" style="--cc:' + CHESTS.g.col + '"></i> × 1</li></ul></div></div>';
+    }).join('') + '</div>' + (P.length > 3 ? '<ol class="cpr" start="4">' + P.slice(3).map((q, k) => '<li><b>' + (k + 4) + '</b>' + avatarHtml(q.u) + '<span>' + nameHtml(q.u) + '</span><em>' + fmt(q.n) + ' ' + esc(podUnit(q)) + '</em></li>').join('') + '</ol>' : '') +
+      '<div class="cbtns cpbt"><button type="button" class="btn gold" data-cer="podpng">' + esc(T('Сохранить картинку')) + '</button><button type="button" class="btn" data-cer="next">' + esc(T('Дальше')) + '</button></div></div>';
+    const box = st0.firstChild, up = i => {
+      const e = box.querySelector('[data-p="' + i + '"]'); if (!e || e.classList.contains('on')) return; e.classList.add('on'); SFX.stamp();
+      const a = $('#cer').getBoundingClientRect(), b = e.querySelector('.cpa').getBoundingClientRect(), x = b.left - a.left + b.width / 2, y = a.height * (i ? .34 : .26), q = P[i], cc = [q.c > 0 ? C[q.c].col : '#2457A6', ['#B8911C', '#8C98A4', '#B3672E'][i], '#B8322A'];
+      fxBurst(x, y, cc); if (!i) { cerLater(() => SFX.fanfare(), 120); fxConfetti(120, cc[0]); cerLater(() => fxBurst(x - 90, y + 26, ['#2457A6', '#B8911C']), 320); cerLater(() => fxBurst(x + 90, y + 10, ['#B8322A', '#2E7D4F']), 620); }
+    };
+    CER.podUp = () => { cerClear(); for (const i of [2, 1, 0]) { const e = box.querySelector('[data-p="' + i + '"]'); if (e && !e.classList.contains('on')) { if (i) e.classList.add('on'); else up(0); } } box.classList.add('done'); CER.podUp = null; };
+    let t = 350; for (const i of [2, 1, 0]) if (P[i]) { cerLater(() => SFX.roll(), t); t += i ? 1250 : 1700; cerLater(() => up(i), t); t += i ? 900 : 1300; }
+    cerLater(() => { box.classList.add('done'); CER.podUp = null; }, t);
+  }
+  // пьедестал картинкой 9:16 — для TikTok и Discord
+  async function podPng(D) {
+    try { await Promise.all([document.fonts.load('400 40px Osifont'), document.fonts.load('400 40px "Golos Text"'), document.fonts.load('700 40px "Golos Text"')]); } catch (e) { /* */ }
+    const W = 1080, H = 1920, cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+    const g = cv.getContext('2d'), P = D.pod, INK = '#1D2224', MUT = '#5C625F', BC = ['#F2C230', '#B9C3CC', '#CF8A55'];
+    const disp = s => '400 ' + s + 'px Osifont, "Golos Text", sans-serif', golos = (w, s) => w + ' ' + s + 'px "Golos Text", system-ui, sans-serif';
+    const sp = (txt, x, y, ls) => { try { g.letterSpacing = ls + 'px'; } catch (e) { /* */ } g.fillText(txt, x, y); try { g.letterSpacing = '0px'; } catch (e) { /* */ } };
+    const cut = (s, w) => { while (g.measureText(s).width > w && s.length > 3) s = s.replace(/.…?$/, '') + '…'; return s; };
+    const pic = await Promise.all(P.map(q => new Promise(ok => { const L = lookOf(q.u), im = new Image(); im.onload = () => ok([im, L.av >= LK.FL0]); im.onerror = () => ok(null); im.src = avSrc(L.av, L.ac); })));
+    const face = (k, x, y, s) => { if (!pic[k]) return; g.imageSmoothingEnabled = pic[k][1]; g.drawImage(pic[k][0], x, y, s, s); g.imageSmoothingEnabled = true; g.strokeStyle = INK; g.lineWidth = Math.max(4, s / 26); g.strokeRect(x, y, s, s); };
+    const flg = (c, x, y, h) => { const w = h * 1.5; if (!(c > 0)) return; if (hasFlag(c)) { try { g.drawImage(flagBitmap(C[c].id, 64), x, y, w, h); } catch (e) { /* */ } } else { g.fillStyle = C[c].col; g.fillRect(x, y, w, h); } g.strokeStyle = INK; g.lineWidth = 2; g.strokeRect(x, y, w, h); };
+    g.fillStyle = '#F1ECDD'; g.fillRect(0, 0, W, H);
+    // лучи за победителем
+    g.save(); g.translate(W / 2, 700); g.fillStyle = 'rgba(242,194,48,.26)'; for (let k = 0; k < 18; k++) { const a = k * Math.PI / 9; g.beginPath(); g.moveTo(0, 0); g.lineTo(Math.cos(a) * 1500, Math.sin(a) * 1500); g.lineTo(Math.cos(a + Math.PI / 18) * 1500, Math.sin(a + Math.PI / 18) * 1500); g.fill(); } g.restore();
+    g.strokeStyle = INK; g.lineWidth = 5; g.strokeRect(36, 36, W - 72, H - 72); g.lineWidth = 2; g.strokeRect(50, 50, W - 100, H - 100);
+    g.textAlign = 'center'; g.textBaseline = 'alphabetic'; g.fillStyle = INK;
+    g.font = disp(44); sp(T('Пиксельная война').toUpperCase(), W / 2, 150, 9);
+    g.font = disp(92); sp((T('Сезон ') + D.n).toUpperCase(), W / 2, 258, 8);
+    g.font = golos(700, 40); g.fillText(T('Лучшие игроки сезона'), W / 2, 326); g.font = golos(500, 32); g.fillStyle = MUT; g.fillText(dmy(D.start) + ' — ' + dmy(D.end), W / 2, 374);
+    const bw = 296, base = 1370, bh = [560, 440, 330], bx = [W / 2 - bw / 2, W / 2 - bw * 1.5 - 8, W / 2 + bw / 2 + 8];
+    [1, 2, 0].forEach(i => {
+      const q = P[i]; if (!q) return; const x = bx[i], y = base - bh[i], cx = x + bw / 2, av = i ? 170 : 210;
+      g.fillStyle = BC[i]; g.fillRect(x, y, bw, bh[i]); g.strokeStyle = INK; g.lineWidth = 6; g.strokeRect(x, y, bw, bh[i]);
+      g.fillStyle = INK; g.font = golos(800, i ? 110 : 140); g.fillText(String(i + 1), cx, y + (i ? 112 : 142));
+      g.font = golos(800, 58); g.fillText(fmt(q.n), cx, y + (i ? 184 : 226)); g.font = golos(600, 28); g.fillText(podUnit(q), cx, y + (i ? 222 : 266));
+      if (q.coins) { g.font = golos(700, 30); g.fillText('+' + q.coins + ' ' + plural(q.coins, T('жетон'), T('жетона'), T('жетонов')), cx, y + (i ? 278 : 330)); }
+      const ay = y - av - 104; face(i, cx - av / 2, ay, av);
+      if (!i) { g.save(); g.translate(cx - 85, ay - 104); g.scale(5, 5); const p = new Path2D('M2 18L1 5l8 6 8-10 8 10 8-6-1 13z'); g.fillStyle = '#F2C230'; g.fill(p); g.strokeStyle = INK; g.lineWidth = 1.6; g.lineJoin = 'round'; g.stroke(p); g.restore(); }
+      g.fillStyle = INK; g.font = golos(800, 36); g.fillText(cut(publicName(q.u), bw - 12), cx, y - 60);
+      const nm = q.c > 0 ? C[q.c].n : ''; g.font = golos(600, 27); const t = cut(nm, bw - 60), tw = g.measureText(t).width; flg(q.c, cx - (tw + 46) / 2, y - 42, 24); g.fillStyle = INK; g.textAlign = 'left'; g.fillText(t, cx - (tw + 46) / 2 + 46, y - 20); g.textAlign = 'center';
+    });
+    g.fillStyle = INK; g.fillRect(70, base, W - 140, 10);
+    P.slice(3).forEach((q, k) => {
+      const y = 1424 + k * 116; g.fillStyle = '#FBF8EE'; g.fillRect(96, y, W - 192, 98); g.strokeStyle = INK; g.lineWidth = 3; g.strokeRect(96, y, W - 192, 98);
+      g.textAlign = 'left'; g.fillStyle = INK; g.font = golos(800, 44); g.fillText(String(k + 4), 124, y + 65); face(k + 3, 176, y + 13, 72); flg(q.c, 276, y + 34, 30); g.fillStyle = INK; g.font = golos(700, 36); g.fillText(cut(publicName(q.u), 330), 340, y + 62);
+      g.textAlign = 'right'; g.fillText(fmt(q.n), W - 124, y + 62); g.textAlign = 'center';
+    });
+    g.fillStyle = INK; g.fillRect(96, 1690, W - 192, 122); g.fillStyle = '#FBF8EE'; g.font = disp(62); sp('PIXELWARGAME.COM', W / 2, 1772, 6);
+    return cv;
   }
   function sheetHtml(D) {
     const m = D.mine, c = m.c, name = publicName(uid), rw = m.rw;
@@ -2993,20 +3064,20 @@
     for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (q.isDark(r, c)) g.fillRect(x + off + c * cell, y + off + r * cell, cell, cell);
     return true;
   }
-  async function cerPng() {
-    if (!CER || !CER.D.mine || CER.busy) return; CER.busy = true;
-    const btn = $('#cer [data-cer="png"]'); if (btn) btn.disabled = true;
+  async function cerPng(pod) {
+    if (!CER || !(pod ? CER.D.pod.length : CER.D.mine) || CER.busy) return; CER.busy = true;
+    const btn = $('#cer [data-cer="' + (pod ? 'podpng' : 'png') + '"]'); if (btn) btn.disabled = true;
     try {
-      const cv = await sheetPng(CER.D), blob = await new Promise(r => cv.toBlob(r, 'image/png'));
+      const cv = await (pod ? podPng : sheetPng)(CER.D), blob = await new Promise(r => cv.toBlob(r, 'image/png'));
       if (!blob) throw new Error('png');
-      const dl = CER && CER.dl ? await CER.dl : null, name = 'pixel-war-season-' + CER.D.n + '.png';
+      const dl = CER && CER.dl ? await CER.dl : null, name = 'pixel-war-season-' + CER.D.n + (pod ? '-podium' : '') + '.png';
       if (dl) {
         try { await dl.save({ filename: name, data: blob }); toast(T('Картинка сохранена')); return; }
         catch (e) { if (e && e.code === 'declined') return; }
       }
       // сохранять файлы страница не может — показываем картинку: её можно сохранить из меню браузера
       const url = URL.createObjectURL(blob), box = document.createElement('div'); box.className = 'cimg';
-      box.innerHTML = '<img alt="' + esc(T('Наградной лист')) + '"><p>' + esc(T('Зажми картинку и выбери «Сохранить изображение». На компьютере — правая кнопка мыши.')) + '</p><button type="button" class="btn gold" data-cer="imgx">' + esc(T('Готово')) + '</button>';
+      box.innerHTML = '<img alt="' + esc(pod ? T('Лучшие игроки сезона') : T('Наградной лист')) + '"><p>' + esc(T('Зажми картинку и выбери «Сохранить изображение». На компьютере — правая кнопка мыши.')) + '</p><button type="button" class="btn gold" data-cer="imgx">' + esc(T('Готово')) + '</button>';
       box.querySelector('img').src = url; $('#cer').appendChild(box);
     } catch (e) { toast(T('Не получилось собрать картинку'), true); }
     finally { if (CER) CER.busy = false; if (btn) btn.disabled = false; }
@@ -3019,6 +3090,7 @@
       if (a === 'skip') cerSkip();
       else if (a === 'next') cerNext();
       else if (a === 'png') cerPng();
+      else if (a === 'podpng') { if (CER.podUp) CER.podUp(); cerPng(true); }
       else if (a === 'imgx') { const box = b.closest('.cimg'); const im = box && box.querySelector('img'); if (im) URL.revokeObjectURL(im.src); if (box) box.remove(); }
       else if (a === 'chest') { cerClose(); setTimeout(() => openChest('s'), 300); }
       else if (a === 'newseason') { cerClose(); startNextSeason(false); }
@@ -3029,6 +3101,7 @@
     if (b || e.target.closest('a,.cimg')) return;
     const s = CER.steps[CER.i];
     if (s === 'me' || s === 'end') return;
+    if (s === 'pod' && CER.podUp) { CER.podUp(); return; } // первое нажатие показывает всех сразу
     if (s === 'open' && lapse && lapse.cer && lapse.pos < lapse.end) { lapse.play = false; lapseTo(lapse.end); req(); return; }
     cerNext();
   });
@@ -3490,7 +3563,7 @@
       x.innerHTML = canWrite&&amOwner ? '<button type="button" class="btn gold" data-x="firstseason">' + esc(T('Начать сезон ') + signNext()) + '</button>' : T('<p class="mute" style="margin:0">Как только владелец карты начнёт сезон, карта оживёт.</p>');
       return;
     }
-    if(!seasonActive()){$('#sth').textContent=T('Сезон окончен');x.innerHTML='<p class="bline" data-brk hidden></p>'+T('<button data-x="watch" class="btn">Смотреть карту</button>');return}
+    if(!seasonActive()){$('#sth').textContent=T('Перерыв между сезонами');x.innerHTML='<p class="bline" data-brk hidden></p>'+T('<button data-x="watch" class="btn">Смотреть карту</button>');return}
     if (!canWrite) {
       $('#sth').textContent = T('Общая карта');
       x.innerHTML = T('<p style="margin:0">Ты смотришь войну вживую. Красить могут только приглашённые в игру: попроси владельца карты пригласить тебя по почте с правом редактирования.</p><button type="button" class="btn gold" data-x="watch">Смотреть карту</button>');
@@ -4037,7 +4110,7 @@
       if (again && Array.isArray(B.cer)) B.cer = B.cer.filter(n => n !== h.n);
       const row = h.pl[k], cp = Array.isArray(h.top) ? h.top.findIndex(r => Array.isArray(r) && r[0] === row[1]) : -1;
       const won = NOMS.map(x => x[0]).filter(x => h.aw && Array.isArray(h.aw[x]) && h.aw[x][0] === row[1] && Number(h.aw[x][1]) > 0);
-      const coins = ([200, 120, 80][k] || 0) + ([100, 60, 30][cp] || 0), g = (k < 3 ? 1 : 0) + won.length;
+      const coins = (POD_COINS[k] || 0) + ([100, 60, 30][cp] || 0), g = (k < 3 ? 1 : 0) + won.length;
       const c1 = Math.max(0, coins - (old ? old.coins || 0 : 0)), g1 = Math.max(0, g - (old ? old.g || 0 : 0)); if (!had) B.ch.s = (B.ch.s || 0) + 1; B.ch.g += g1;
       for (const w of ['p', ...won]) if (!B.sord.some(q => q[0] === h.n && q[1] === w)) B.sord.push([h.n, w]);
       if (c1) { B.coins += c1; hist(today())[4] += c1; }
@@ -7181,10 +7254,16 @@
     seq=seq.filter(e=>e.t<closedAt&&inPages(e.id,entries));
     dirtyHistory=true;applyStream(closedAt-1);
     if(lapse)closeLapse();overFor=season.n;
-    if(Date.now()>=d.end+BREAK){setTimeout(()=>{if(!cerCheck(d))chainCheck()},300);return}
+    if(Date.now()>=nextAt(d.n,d.end)){setTimeout(()=>{if(!cerCheck(d))chainCheck()},300);return}
     // игроку сначала приглашение на церемонию; обоз с отметкой «уже смотрел» может загрузиться чуть позже
-    const ep=sessionKey,show=n=>{if(ep!==sessionKey||!sealed)return;if(uid&&playedIn(d)&&!(B&&bagReady)&&n<40)return setTimeout(()=>show(n+1),200);if(!cerCheck(d))seasonOverLive()};
-    if(uid&&playedIn(d))setTimeout(()=>show(0),300);else seasonOverLive();
+    // пока открыто окно входа, итоги ждут: иначе одно и то же написано в двух окнах сразу
+    const ep=sessionKey,show=n=>{
+      if(ep!==sessionKey||!sealed)return;
+      if(document.querySelector('#namebox'))return setTimeout(()=>show(0),400);
+      if(uid&&playedIn(d)&&!(B&&bagReady)&&n<40)return setTimeout(()=>show(n+1),200);
+      if(!cerCheck(d))overAuto();
+    };
+    setTimeout(()=>show(0),uid&&playedIn(d)?300:1500);
   }
   async function tryFinish(){
     if(!season||sealed||finalizing||liveLoading)return;
@@ -7233,6 +7312,7 @@
       if(n){
         if(!force&&seasonActive())return;
         saved=await writeHall(!!force&&seasonActive());
+        { const fixed=hall.get('s'+n); if(saved&&saved.n===n&&fixed&&fixed.fx&&fixed.profiles)saved=Object.assign({},saved,{profiles:fixed.profiles}); } // опыт и звания — из пересчитанных итогов
         if(!saved||saved.n!==n)return toast(T('Ждём подтверждения архива. Повтори через несколько секунд.'),true);
         useFinish(saved);
       }
@@ -7478,7 +7558,7 @@
     $('#goPrev').disabled=!camStack.length;
     const h=homeIdx()||me,o=outOf(h),m=outOf(me),t=seasonT();
     const lines=[LIVE?(!navigator.onLine?T('Нет связи'):unsaved()?T('Сохраняем…'):!canWrite?T('Наблюдение'):netState):(st.practice?T('Тренировка · ∞'):T('Локально · боты'))];
-    if(sealed||st.season.over)lines.push(T('Сезон окончен'));
+    if((sealed||st.season.over)&&!pauseInfo())lines.push(T('Сезон окончен')); // в перерыве об этом уже говорит плашка с отсчётом
     else if(capitSince.has(me))lines.push(T('Капитуляция через ')+Math.max(0,Math.ceil((capitSince.get(me)+CAPIT_WAIT-t)/1000))+T(' с'));
     else if(backBy[me])lines.push(T('Удержи ')+cellsOf[me].length+'/'+goal(me)+' '+untilTxt(backBy[me]));
     else if(m)lines.push((m.out?T('Пауза '):T('Высадка '))+untilTxt(m.until));
@@ -7677,7 +7757,7 @@
     if(b.dataset.jump!==undefined){const j=+b.dataset.jump;clearTarget();gotoCell(j);if(me)inspectCell(j);return}
     switch(b.dataset.act){
       case 'compare':compareId=compareId===pv?0:pv;pv=0;$('#q').value='';renderPreview();renderPicks();break;
-      case 'results':panel=null;renderPanel();$('#over').hidden=false;break;
+      case 'results':panel=null;renderPanel();if(LIVE&&sealed)seasonOverLive();else $('#over').hidden=false;break;
       case 'front':goFront();break;
       case 'prev':{const v=camStack.pop();if(v){clearTarget();flyTo(v.x,v.y,v.w,320);tacticalStatus()}break}
       case 'look':clearTarget();lookMode=!lookMode;options();tacticalStatus();toast(lookMode?T('Осмотр · обычный удар с подтверждением'):T('Быстрый ход · нажатие тратит заряд'));break;

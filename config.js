@@ -12,3 +12,6 @@ window.PIXWAR_OWNER_UID = 'sBT2HaYByYhb4Pmyv933IKPlFm62'; // создатель 
 window.PIXWAR_DISCORD = { worker: 'https://pixel-war-auth.arturhamina.workers.dev', invite: 'https://discord.gg/kFRZ4fTa5q', bonus: true };
 // магазин: тот же сервер; кнопки оплаты включаются сами, когда на сервере введены ключи Stripe
 window.PIXWAR_SHOP = { endpoint: 'https://pixel-war-auth.arturhamina.workers.dev' };
+// начало сезона 2: 27 декабря 00:00 по Хельсинки (26 декабря 22:00 UTC) — выбрал Артур.
+// Этот же час берёт сервер магазина (payments/deploy.sh пишет его в next.js): менять вместе и выкладывать оба.
+window.PIXWAR_NEXT={1:1798322400000};

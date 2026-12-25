@@ -13,12 +13,14 @@ function matches(order,session){
 }
 // Какой сезон идёт сейчас. Новый начинается сам через 48 часов после конца прошлого, а запись о нём в базе
 // появляется, только когда в игру зайдёт владелец, — поэтому считаем его так же, как игра: по залу славы.
-const BREAK=48*3600000;
+// Час начала может назначить создатель: next.js пишет deploy.sh из config.js сайта, {номер закончившегося сезона: время}.
+const BREAK=48*3600000,NEXT=require('./next');
+const nextAt=(n,end)=>Number(NEXT[n])>end?Number(NEXT[n]):end+BREAK;
 async function seasonAt(tx,db,now){
   let s=(await tx.get(db.doc('game/pixelV2'))).data();
   for(let i=0;s&&i<20;i++){
     const h=await tx.get(db.doc('hallV2/s'+s.n)); if(!h.exists)return s;
-    const start=Number(h.data().end)+BREAK;
+    const start=nextAt(s.n,Number(h.data().end));
     if(!(start>s.start)||now<start)return null;
     s={n:s.n+1,start,shopRules:1};
   }
@@ -186,4 +188,4 @@ function createService(db,stripe,site,live,clock=Date.now){
   }
   return {checkout,verify,use,accept,settle};
 }
-module.exports={createService,matches,valid};
+module.exports={createService,matches,valid,seasonAt};
