@@ -399,6 +399,8 @@ window.createPWStore=function(host){
       wallet=doc.exists?doc.data():S.initial();readyForPayments=true;rerender();inboxTick();
     },()=>{readyForPayments=false;rerender()}))}catch{}
   }
+  // отпечаток всех покупок, которые успели подействовать к моменту t: снимок карты годится, только если он тот же
+  const sig=t=>{const L=[];for(const [u,b] of books){for(const p of b?.periods||[])if(p.from<t)L.push(u+'|'+p.k+'|'+p.from+'|'+Math.min(p.to,t));for(const d of b?.drops||[])if(d.at<t)L.push(u+'|'+[d.kind,d.qty,d.at,d.start,d.n].join('|'))}return L};
   const whenReady=fn=>{if(effectsReady)fn();else waiters.push(fn)};
   // для проверок: подложить книгу эффектов игрока
   function inject(u,b){const old=books.get(u);if(b)books.set(u,b);else books.delete(u);host.changed(earliest(old,b))}
@@ -463,5 +465,5 @@ window.createPWStore=function(host){
   const canUse=k=>!demo&&walletOn&&readyForPayments&&!busy&&(wallet[k]||0)>0;
   const useKind=k=>perform(async()=>{await action('use-'+k);host.toast(k==='bombs'?t('+1 бомба из резерва','+1 bomb from Reserve'):t('Энергия из резерва добавлена','Energy added from Reserve'),false,3000)});
   const buyNow=id=>perform(()=>action('buy-'+id));
-  return {canUse,useKind,buyNow,payOpen:()=>pay.open,price,have:k=>wallet[k]||0,dc:()=>walletOn&&readyForPayments?wallet.dc||{}:null,_wallet:w=>{wallet=w;inboxTick()},watch,start,book,view,progressView,levelState,mark,link,move,name,whenReady,ready:()=>effectsReady,inject,limitText:capText};
+  return {sig,canUse,useKind,buyNow,payOpen:()=>pay.open,price,have:k=>wallet[k]||0,dc:()=>walletOn&&readyForPayments?wallet.dc||{}:null,_wallet:w=>{wallet=w;inboxTick()},watch,start,book,view,progressView,levelState,mark,link,move,name,whenReady,ready:()=>effectsReady,inject,limitText:capText};
 };

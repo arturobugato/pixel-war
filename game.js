@@ -1971,6 +1971,11 @@
       if (gain) h += '<p>' + (LIVE ? T('Твоя команда и боты взяли и вернули') : T('Твоя команда взяла и вернула')) + ': +' + fmt(gain) + '</p>';
     }
     if (cap) h += '<p>' + (capFall[me] ? T('<span style="color:var(--foe);font-weight:700">Столица ') + esc(cap.n) + T(' пала</span> — её держит ') + esc(C[capFall[me]].n) + T('. Отбей город и половину зоны.') : T('Столица ') + esc(cap.n) + T(' держится') + (cap.foe ? T(', но в её зоне враг: ') + cap.foe + T(' из ') + cap.zone.length : '') + '.') + '</p>';
+    if (LIVE && dir2()) {
+      const p = players.get(myPid), o = dirC.get(me), L = o && o.rev ? Object.keys(o.rev).map(Number).filter(v => o.rev[v].due && cellsOf[v].length && !capFall[v]).sort((x, y) => o.rev[x].due - o.rev[y].due).slice(0, 3) : [];
+      if (L.length) h += '<p>' + T('Готовят месть: ') + L.map(v => flagImg(v, 11) + esc(C[v].n)).join(', ') + '</p>';
+      if (p && p.lh && Date.now() - p.lh >= REV_GAP) h += '<p class="revl"><b>' + T('Реванш: 10 минут двойного опыта') + '</b><br>' + T('Время пойдёт с первого удара.') + '</p>';
+    }
     if(lostN){let j=b.findIndex((v,i)=>v===me&&own[i]!==me&&capZone.has(i));if(j<0)j=b.findIndex((v,i)=>v===me&&own[i]!==me);
       h+='<button type="button" class="btn" data-jump="'+j+T('">Показать потерю</button>')}
     h += T('<button type="button" class="btn" data-x="awaygo">Показать мою страну</button>');
@@ -1982,6 +1987,7 @@
   function ownAtLive(Tv){const a=orig.slice();for(let i=0;i<recN&&recT[i]<=Tv;i++)a[recE[i]>>>8]=recE[i]&255;return a}
   function awayLive() {
     if (!LIVE || !me || !st || !season || liveLoading) return;
+    if (recMiss) { recWait.push(awayLive); recNeed(); return; }
     const a = st.away, now = Date.now(); awayChecked = true;
     if (a && a.n === season.n && now - a.t >= AWAY_MIN && a.t > season.start) showAway(ownAtLive(a.t - season.start), now - a.t);
     st.away = { t: now, n: season.n };
@@ -2333,6 +2339,7 @@
   function openPanel(p) { if(lapse)return;atkSel=null;clearTarget();$('#toast').hidden=true; panel = panel === p ? null : p; renderPanel(); if (panel) $('#sbody').scrollTop = 0; }
   // ---------- таймлапс ----------
   function openLapse() {
+    if (LIVE && recMiss) { withRec(openLapse); return; }
     clearTarget();$('#tactics').hidden=true;
     panel = null; renderPanel(); $('#over').hidden = true;
     const cvs = document.createElement('canvas'); cvs.width = COLS; cvs.height = ROWS;
@@ -2800,6 +2807,7 @@
   const ordName = (k, n) => { const x = NOMS.find(o => o[0] === k); return x ? T('Орден «') + x[1] + T('» · сезон ') + n : T('Участник сезона ') + n; };
   const flagBig = (c, h) => c > 0 && hasFlag(c) ? flagImg(c, h) : '<span class="cerfsw" style="background:' + (C[c] ? C[c].col : '#999') + ';width:' + Math.round(h * 1.5) + 'px;height:' + h + 'px"></span>';
   function startCeremony(h, opt) {
+    if (LIVE && recMiss && season && season.n === h.n && sealed) { withRec(() => startCeremony(h, opt)); return; }
     if (!h || CER) return;
     const D = cerFor(h);
     closeMenus(); clearTarget(); $('#away').hidden = true; $('#news').hidden = true; $('#over').hidden = true; $('#cstamp').hidden = true;
@@ -5050,35 +5058,45 @@
     mut: '<svg viewBox="0 0 24 24"><path d="M6 21V4M6 5c4-3 7 3 12 0v8c-5 3-8-3-12 0"/></svg>',
     car: '<svg viewBox="0 0 24 24"><path d="M3 8h18v11H3zM3 8l3-4h12l3 4M12 8v11M8.500 13h7"/></svg>',
     ally: '<svg viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 5-3.500 8-8 9-4.500-1-8-4-8-9V6zM12 8v7M8.500 11.500h7"/></svg>',
-    merc: '<svg viewBox="0 0 24 24"><path d="M4 18l5-6-5-6M11 18l5-6-5-6M18 18l3-6-3-6"/></svg>'
+    merc: '<svg viewBox="0 0 24 24"><path d="M4 18l5-6-5-6M11 18l5-6-5-6M18 18l3-6-3-6"/></svg>',
+    cap: '<svg viewBox="0 0 24 24"><path d="M3 21h18M5 21V10h14v11M4 10l8-7 8 7M9 21v-6M15 21v-6"/></svg>',
+    rev: '<svg viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 1 2.500 5.800M4 12V6M4 12h6"/></svg>'
   };
   function rdRows(s, t) {
     const out = [], n = s.tk.filter(i => own[i] !== me).length, fl = s.z.map(z => flagImg(z.foe, 18)).join(''), p = players.get(myPid), ally = dHot(s) && !(p && p.fr === s.key), m = dN(s, t);
     const us = m > 1 ? T(' · наших в бою: ') + m : '', cells = k => k + ' ' + plural(k, T('клетка'), T('клетки'), T('клеток')), help = ally ? T('Союзникам нужна помощь') : '';
     if (s.ph === 'warn') {
       const z = s.z.flatMap(q => q.cells), sh = z.filter(i => { const q = shields.get(i); return q && q[0] === me && q[1] > t; }).length, g = s.need ? Math.min(dGot(s), s.need) : 0;
-      out.push({ k: 'warn', ic: 'raid', fl, b: help || (s.z.length > 1 ? T('Готовится набег с двух сторон') : T('Готовится набег')), p: rdFoe(s) + us + (s.need ? T(' · место сбора ') + g + '/' + s.need + T(' — возьми его, и набега не будет') : ''), at: s.at, i: s.z[0].cells[0], st: s.need ? s.st.find(i => own[i] !== me) ?? s.st[0] : -1, ask: 1, fort: s.fort[rdMe()] ? 2 : sh >= z.length ? 3 : 1, sh, zn: z.length });
+      out.push({ k: 'warn', ic: 'raid', fl, b: help || (s.rv ? T('Готовится месть') : s.z.length > 1 ? T('Готовится набег с двух сторон') : T('Готовится набег')), p: rdFoe(s) + (s.rv ? T(' · хочет вернуть отнятое') : '') + us + (s.need ? T(' · место сбора ') + g + '/' + s.need + T(' — возьми его, и набега не будет') : ''), at: s.at, i: s.z[0].cells[0], st: s.need ? s.st.find(i => own[i] !== me) ?? s.st[0] : -1, ask: 1, fort: s.fort[rdMe()] ? 2 : sh >= z.length ? 3 : 1, sh, zn: z.length });
     }
-    else if (s.ph === 'raid') out.push({ k: 'raid', ic: 'raid', fl, b: help || T('Набег!'), p: rdFoe(s) + ' · ' + (n ? '−' + cells(n) + T(', отбивай!') : T('держи границу')) + us, at: s.at, i: s.tk.find(i => own[i] !== me) ?? s.z[0].cells[0] });
+    else if (s.ph === 'raid') out.push({ k: 'raid', ic: 'raid', fl, b: help || (s.rv ? T('Месть!') : T('Набег!')), p: rdFoe(s) + ' · ' + (n ? '−' + cells(n) + T(', отбивай!') : T('держи границу')) + us, at: s.at, i: s.tk.find(i => own[i] !== me) ?? s.z[0].cells[0] });
     else if (s.ph === 'open') out.push({ k: 'open', ic: 'raid', fl, b: help || T('Набег выдохся'), p: n ? T('Верни свои клетки: ') + n + T('. Их граница вдвое слабее') : T('Их граница вдвое слабее — бей в ответ'), at: s.at, i: (s.tk.find(i => own[i] !== me) ?? s.z[0].cells[0]) });
     else if (!s.ev && rdWeak(s, t)) out.push({ k: 'open', ic: 'raid', fl, b: T('Контратака'), p: rdFoe(s) + T(' · граница вдвое слабее'), at: s.re + D_OPEN, i: s.z[0].cells[0] });
     if (ally) return out;
     const e = s.ev;
-    if (e) out.push(e.k === 'mut' ? { k: 'ev', ic: 'mut', fl: flagImg(e.foe, 18), b: T('Бунт у соседа'), p: C[e.foe].n + T(' · клетки берутся с одного удара · ') + e.got + T(' из ') + e.need, at: e.until, i: e.cells.find(i => own[i] !== me) ?? e.cells[0] }
+    if (e && e.k === 'cap') {
+      const z = capOf[e.foe], city = own[z.core] === me, next = e.path.find(i => own[i] !== me) ?? (e.got >= e.need ? z.core : e.cells.find(i => own[i] !== me && z.zone.includes(i))) ?? z.core;
+      out.push({ k: 'ev', pin: 1, ic: 'cap', fl: flagImg(e.foe, 18), b: T('Операция: ') + z.n, p: T('возьми столицу, пока она слаба · зона ') + Math.min(e.got, e.need) + '/' + e.need + (city ? T(' · город взят') : T(' и сам город')), at: e.until, i: next });
+    } else if (e) out.push(e.k === 'mut' ? { k: 'ev', ic: 'mut', fl: flagImg(e.foe, 18), b: T('Бунт у соседа'), p: C[e.foe].n + T(' · клетки берутся с одного удара · ') + e.got + T(' из ') + e.need, at: e.until, i: e.cells.find(i => own[i] !== me) ?? e.cells[0] }
       : e.k === 'car' ? { k: 'ev', ic: 'car', fl: flagImg(e.foe, 18), b: T('Караван'), p: C[e.foe].n + T(' · захвати клетки с грузом · ') + e.got + T(' из ') + e.need, at: e.until, i: e.cells.find(i => own[i] !== me) ?? e.cells[0] }
       : e.k === 'ally' ? { k: 'ev', ic: 'ally', fl: flagImg(e.a, 18), b: T('Просят помощи'), p: C[e.a].n + T(' · отбей клетки у врага: ') + C[e.foe].n + ' · ' + Math.min(e.got, e.need) + T(' из ') + e.need, at: e.until, i: e.cells[0] }
       : { k: 'ev', ic: 'merc', fl: '', b: T('Подмога пришла'), p: T('Наёмники сами берут клетки рядом с твоими ударами · +') + e.got, at: e.until, i: s.j });
     return out;
   }
+  // реванш: первые 10 минут после долгого отсутствия опыт вдвойне
+  function revRow(t) {
+    const p = players.get(myPid), left = p && p.rev ? p.rev - season.start - t : 0; if (!(left > 0)) return [];
+    return [{ k: 'ev', id: 'rev', ph: 'on', ic: 'rev', fl: '', b: T('Реванш'), p: p.rvx >= REV_DAY ? T('дневной запас двойного опыта выбран') : T('двойной опыт за каждый удар') + (p.rvx > 0 && p.rvd === today() ? T(' · уже +') + p.rvx : ''), at: p.rev - season.start, i: -1 }];
+  }
   function renderRaid() {
     const el = $('#raid'); if (!el) return;
     raidHello(); raidPay();
-    const s = rdFront(), t = LIVE && season ? timeNow() : 0, rows = crBusy() ? [] : (s ? rdRows(s, t).map(r => Object.assign(r, { id: r.k === 'ev' ? 'e' + s.key + '.' + s.ev.id : 'r' + s.key + '.' + s.id, ph: r.k, own: r.k === 'warn' || r.k === 'raid' })) : []).concat(godRows(t, s));
+    const s = rdFront(), t = LIVE && season ? timeNow() : 0, rows = crBusy() ? [] : (s ? rdRows(s, t).map(r => Object.assign(r, { id: r.k === 'ev' ? 'e' + s.key + '.' + s.ev.id : 'r' + s.key + '.' + s.id, ph: r.k, own: r.k === 'warn' || r.k === 'raid' })) : []).concat(revRow(t), godRows(t, s));
     const now = performance.now(), ids = new Set(rows.map(r => r.id)), onb = !$('#onb').hidden;
     if (rdHov && !ids.has(rdHov)) rdHov = ''; if (rdTap && (now > rdTapT || !ids.has(rdTap))) rdTap = '';
     // набег на свою страну раскрыт, пока игрок сам его не свернёт; прочее — первые пять секунд
-    const pin = rows.find(r => r.own && !rdFold.has(r.id));
-    for (const r of rows) { const k = r.id + r.ph; if (rdMet.has(k)) continue; rdMet.add(k); if (!r.own && rdWarm && !document.hidden) { rdNew = r.id; rdNewT = now + 5000; } }
+    const pin = rows.find(r => (r.own || r.pin) && !rdFold.has(r.id));
+    for (const r of rows) { const k = r.id + r.ph; if (rdMet.has(k)) continue; rdMet.add(k); if (!r.own && !r.pin && rdWarm && !document.hidden) { rdNew = r.id; rdNewT = now + 5000; } }
     rdWarm = LIVE && !!season && !liveLoading;
     if (rdNew && (now > rdNewT || !ids.has(rdNew))) rdNew = '';
     if (pin || onb) rdNew = '';
@@ -5102,7 +5120,8 @@
     if (k !== rdSnd) {
       const was = rdSnd; rdSnd = k;
       if (s && was && !document.hidden) {
-        if (s.ph === 'warn' && !was.startsWith('warn')) { jingle('war-0'); hintOnce('raid', T('Боты-соседи иногда нападают. Отбитый набег даёт опыт и жетоны, города и столицу они не трогают.'), 7000); }
+        if (s.ev && s.ev.k === 'cap' && !was.includes('e' + s.ev.id)) { stamp(T('Операция: ') + capOf[s.ev.foe].n, T('столица ослабла на 5 минут')); jingle('storm'); hintOnce('capop', T('Синим отмечены дорога и столица: клетки берутся с одного удара, сам город — с нескольких. Возьмёшь город и больше половины зоны — получишь ящик, +40 опыта и быстрый заряд.'), 9000); }
+        else if (s.ph === 'warn' && !was.startsWith('warn')) { jingle('war-0'); hintOnce('raid', T('Боты-соседи иногда нападают. Отбитый набег даёт опыт и жетоны, города и столицу они не трогают.'), 7000); }
         else if (s.ph === 'raid' && !was.startsWith('raid')) { if (navigator.vibrate) try { navigator.vibrate(60); } catch (e) { /* */ } }
       }
     }
@@ -5143,6 +5162,9 @@
         if (!mine) { if (fresh && here) toast(T('Набег отбит'), false, 3000); continue; }
         const c = coin(), x = a.win % 3 === 0 && box(), w = a.who.length > 1 ? T(' · вместе вас было ') + a.who.length : '';
         if (fresh) { stamp(a.k === 'foil' ? T('Набег сорван') : T('Набег отбит'), T('+15 опыта') + c + w); jingle('city-won'); if (x) setTimeout(() => toast(T('Три набега подряд отбиты: ящик в обозе'), false, 4500), 2700); }
+      } else if (a.k === 'cap') {
+        if (a.ok && mine) { const x = box(), c = coin(); if (fresh) { stamp(T('Операция удалась'), T('+40 опыта') + c + (x ? T(' · ящик в обозе') : '')); jingle('city-won'); } }
+        else if (fresh && here) toast(a.ok ? T('Операция удалась') : T('Столица ') + capOf[a.foe].n + T(' устояла. Скоро будет новая цель'), false, 4000);
       } else if (a.k === 'lost') { if (fresh && (here || mine)) { stamp(T('Набег удался'), '−' + a.rem + ' ' + plural(a.rem, T('клетка'), T('клетки'), T('клеток')) + (a.help ? T(' · подмога в пути') : ''), true); jingle('city-lost'); } }
       else if (a.k === 'merc') { if (fresh && here && a.got) toast(T('Наёмники ушли. Взяли клеток: ') + a.got, false, 4000); }
       else if (a.ok && mine) {
@@ -5212,6 +5234,10 @@
     const weak = [], rebel = []; for (const [i, w] of dirHP) if (w[0] > t && own[i] === w[2]) { if (w[1] === 1) { if (s.z.some(z => z.foe === w[2])) weak.push(i); } else if (s.ev && s.ev.k === 'mut' && s.ev.foe === w[2] && s.ev.cells.includes(i)) rebel.push(i); }
     if (weak.length && cp >= 3 && s.ph !== 'warn' && vis(weak)) { rdFill(g, kk, weak, '36,87,166', 0.1 + 0.1 * pulse); line(weak, '#2457A6', 1.6); any = true; }
     if (rebel.length && vis(rebel)) { rdFill(g, kk, rebel, '214,150,20', 0.22 + 0.24 * pulse, cp >= 7); line(rebel, '#8A5A00'); const m = rdMid(rebel); rdChip(g, m[0], m[1], T('бунт · 1 удар'), '#8A5A00', Math.max(18, S * k() * 1.4)); any = true; }
+    if (s.ev && s.ev.k === 'cap') {
+      const e = s.ev, z = capOf[e.foe], L = e.cells.filter(i => own[i] !== me);
+      if (L.length && vis(L)) { any = true; rdFill(g, kk, L, '36,87,166', 0.16 + 0.2 * pulse, cp >= 7); line(L, '#2457A6', 2.4); const m = rdMid([z.core]); rdChip(g, m[0], m[1], '★ ' + z.n + ' · ' + rdTime(e.until - t), '#2457A6', Math.max(24, S * k() * 2)); }
+    }
     if (s.ph === 'warn' && s.need) {
       const L = s.st.filter(i => own[i] !== me);
       if (L.length && vis(L)) { any = true; rdFill(g, kk, L, '36,87,166', 0.16 + 0.2 * pulse, cp >= 7); line(L, '#2457A6', 2.4); const m = rdMid(L); if (cp >= 3) rdChip(g, m[0], m[1], T('место сбора ') + Math.min(dGot(s), s.need) + '/' + s.need, '#2457A6', Math.max(20, S * k() * 1.6) * (m[1] < rdMid(s.z[0].cells)[1] ? 1 : -1)); }
@@ -5231,8 +5257,8 @@
     if (any && !calmMotion) req();
   }
   // ---------- события создателя: что видят игроки ----------
-  const GODN = { inf: T('Бесконечный заряд'), gift: T('Подарок'), raid: T('Набег ботов'), mut: T('Бунт'), car: T('Караван'), merc: T('Наёмники'), met: T('Метеорит'), hunt: T('Охота на лидера'), gold: T('Золотая лихорадка'), say: T('Сообщение всем') };
-  const GOD_IC = { inf: '<svg viewBox="0 0 24 24"><path d="M12 12c-2-3-3.500-4-5.500-4a4 4 0 0 0 0 8c2 0 3.500-1 5.500-4zm0 0c2 3 3.500 4 5.500 4a4 4 0 0 0 0-8c-2 0-3.500 1-5.500 4z"/></svg>', gift: GIFT_SVG, raid: RD_IC.raid, mut: RD_IC.mut, car: RD_IC.car, merc: RD_IC.merc,
+  const GODN = { war: T('Война ботов'), auto: T('События без тебя'), inf: T('Бесконечный заряд'), gift: T('Подарок'), raid: T('Набег ботов'), mut: T('Бунт'), car: T('Караван'), merc: T('Наёмники'), met: T('Метеорит'), hunt: T('Охота на лидера'), gold: T('Золотая лихорадка'), say: T('Сообщение всем') };
+  const GOD_IC = { war: RD_IC.raid, inf: '<svg viewBox="0 0 24 24"><path d="M12 12c-2-3-3.500-4-5.500-4a4 4 0 0 0 0 8c2 0 3.500-1 5.500-4zm0 0c2 3 3.500 4 5.500 4a4 4 0 0 0 0-8c-2 0-3.500 1-5.500 4z"/></svg>', gift: GIFT_SVG, raid: RD_IC.raid, mut: RD_IC.mut, car: RD_IC.car, merc: RD_IC.merc,
     met: '<svg viewBox="0 0 24 24"><circle cx="9" cy="15" r="5"/><path d="M13 11l7-7M15 14l5-4M10 9l4-5"/></svg>', hunt: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><path d="M12 2v5M12 17v5M2 12h5M17 12h5"/></svg>',
     gold: '<svg viewBox="0 0 24 24"><path d="M4 9h16l-2 10H6zM8 9l2-4h4l2 4M9 14h6"/></svg>', say: '<svg viewBox="0 0 24 24"><path d="M4 5h16v11h-8l-5 4v-4H4z"/><path d="M8 9h8M8 12h5"/></svg>' };
   const godLive = () => LIVE && season && seasonActive() && !liveLoading && !lapse && dirOn() ? gods.filter(g => g.st === 'wait' || g.st === 'on') : [];
@@ -5240,14 +5266,15 @@
   function godNear(g) { const p = players.get(myPid), j = p && p.lj >= 0 ? p.lj : me && capOf[me] ? capOf[me].core : 0; let b = -1, bd = Infinity; for (const i of g.box || []) { const d = dDist(i, j); if (d < bd) { bd = d; b = i; } } return b; }
   function godRows(t, s) {
     const mp = players.get(myPid), rush = mp && mp.rush > season.start + t;
-    return godLive().filter(g => !(g.k === 'inf' && g.st === 'on' && rush) && !(g.k === 'met' && g.st === 'on') && !(g.k === 'raid' && g.st === 'on' && s && g.fr && g.fr.includes(s.key) && dHot(s))).sort((a, b) => a.id - b.id).map(g => {
+    return godLive().filter(g => !(g.k === 'inf' && g.st === 'on' && rush) && !(g.k === 'met' && g.st === 'on' && !g.box) && !(g.k === 'raid' && g.st === 'on' && s && g.fr && g.fr.includes(s.key) && dHot(s))).sort((a, b) => a.id - b.id).map(g => {
       const w = g.st === 'wait', at = w ? g.from : g.until, F = C[g.c] ? flagImg(g.c, 18) : ''; let p = godWho(g), i = g.i;
       if (g.k === 'inf') { p = (g.c ? godWho(g) : T('всем игрокам')) + ' · ' + g.m + ' ' + T('мин'); i = -1; }
-      else if (g.k === 'met') p += w ? T(' · уходи из круга') : T(' · упал');
+      else if (g.k === 'met') { p += w ? g.au ? T(' · в воронке будут осколки с добычей') : T(' · уходи из круга') : g.box ? T(' · клетки воронки берутся с одного удара · осколков: ') + g.box.length : T(' · упал'); if (!w && g.box) i = godNear(g); }
+      else if (g.k === 'war') { p = T('страны без игроков бьются между собой') + (w ? '' : T(' · их клетки дают двойной опыт')); i = -1; }
       else if (g.k === 'mut') p += w ? '' : T(' · клетки берутся с одного удара · ') + (g.cells || []).filter(x => own[x] === g.c).length;
       else if (g.k === 'car' || g.k === 'gold') { p = (g.k === 'car' ? godWho(g) + ' · ' : '') + (w ? T('готовься искать ящики') : T('осталось ящиков: ') + (g.box || []).length); if (!w) i = godNear(g); }
       else if (g.k === 'merc') p += w ? '' : ' · +' + g.n;
-      else if (g.k === 'hunt') { p += T(' · её клетки дают тройной опыт'); i = capOf[g.c] ? capOf[g.c].core : cellsOf[g.c][0] ?? -1; }
+      else if (g.k === 'hunt') { p += g.au ? T(' · её клетки дают двойной опыт') : T(' · её клетки дают тройной опыт'); i = capOf[g.c] ? capOf[g.c].core : cellsOf[g.c][0] ?? -1; }
       else if (g.k === 'raid') { p += w ? T(' · готовьте оборону') : g.fr && g.fr.length ? T(' · бой на фронте') : ' · −' + g.n; if (i < 0) i = g.cells ? g.cells[0] : capOf[g.c] ? capOf[g.c].core : -1; }
       return { k: g.k === 'raid' && g.c === me ? 'raid' : 'god', gd: 1, id: 'g' + g.id, ph: g.st, ic: 'g:' + g.k, fl: F, b: (w ? T('Скоро: ') : '') + GODN[g.k], p, at, i: i ?? -1 };
     });
@@ -5261,9 +5288,9 @@
       const was = godSeen.get(g.id); if (was === g.st) continue; godSeen.set(g.id, g.st); if (document.hidden && g.k !== 'say') continue;
       if (g.k === 'say') { const s = LANG === 'en' ? g.y || g.x : g.x || g.y; godSays.push([g.id, s]); continue; }
       if (g.k === 'gift') continue;
-      const mine = !g.c || g.c === me || ['met', 'hunt', 'mut', 'car', 'gold'].includes(g.k);
-      if (g.st === 'wait') { stamp(GODN[g.k], T('событие от создателя · через минуту · ') + (g.k === 'inf' && !g.c ? T('всем') : godWho(g))); jingle('war-0'); }
-      else if (g.st === 'on' && was === 'wait') { if (g.k !== 'inf') { stamp(GODN[g.k], T('началось · ') + godWho(g), g.k === 'raid' && g.c === me); jingle(mine ? 'storm' : 'war-0'); } if (g.k === 'met') metAt = { g, t: performance.now() }; }
+      const mine = !g.c || g.c === me || g.au || ['met', 'hunt', 'mut', 'car', 'gold'].includes(g.k);
+      if (g.st === 'wait') { stamp(GODN[g.k], (g.au ? T('через минуту · ') : T('событие от создателя · через минуту · ')) + (g.k === 'inf' && !g.c ? T('всем') : godWho(g))); jingle('war-0'); }
+      else if (g.st === 'on' && was === 'wait') { if (g.k !== 'inf' && g.k !== 'war') { stamp(GODN[g.k], T('началось · ') + godWho(g), g.k === 'raid' && g.c === me); jingle(mine ? 'storm' : 'war-0'); } if (g.k === 'met') metAt = { g, t: performance.now() }; }
       else if (g.st === 'stop') toast(GODN[g.k] + T(': создатель остановил событие'), false, 4000);
       else if (g.st === 'end' && was === 'on' && g.k === 'met' && !metAt) metAt = { g, t: performance.now() };
     }
@@ -5286,7 +5313,7 @@
     for (const k of ['c', 'r', 'g']) { const n = d(k); if (n) { B.ch[k] += n; L.push(['box', '+' + n, N1[k], T('лежит в обозе')]); } x[k] = Math.max(x[k] || 0, p.gg[k] || 0); }
     x.coin = Math.max(x.coin || 0, p.gg.coin || 0); let gid = 0; for (const g of gods) if (g.k === 'gift' && g.a > 0 && (!g.c || g.c === p.ci)) gid = g.id; const gift = gid > (x.id || 0); if (gift) x.id = gid; bagTouch();
     // ящик, взятый в бою, — штампом, чтобы не прерывать ход; подарок — окном
-    if (!gift) { const box = L.some(q => q[0] === 'box'); stamp(box ? T('Ящик твой!') : T('Бунт удался'), L.map(q => q[1] + ' ' + q[2]).join(' · ')); if (box) crateFall('c'); jingle('city-won'); }
+    if (!gift) { const box = L.some(q => q[0] === 'box'); stamp(box ? T('Ящик твой!') : T('Трофей'), L.map(q => q[1] + ' ' + q[2]).join(' · ')); if (box) crateFall('c'); jingle('city-won'); }
     else dcReward(L, T('Подарок от создателя'), GIFT_SVG);
   }
   // ---- на карте ----
@@ -5307,6 +5334,7 @@
       if (w && e.k === 'raid' && e.i >= 0) any = godRing(g, e.i, 3, '#B8322A', now, GODN.raid + ' ' + tm) || any;
       g.save();
       if (!w && e.k === 'mut') { const q = e.cells.filter(i => own[i] === e.c); if (q.length && q.some(inView)) { any = true; rdFill(g, kk, q, '214,150,20', 0.3 + (calmMotion ? 0 : 0.14 * Math.sin(now / 260)), cp >= 7); const m = rdMid(q); rdEdge(g, q); g.lineWidth = 2 / kk; g.strokeStyle = '#8A5A00'; g.stroke(); rdChip(g, m[0], m[1], T('бунт · 1 удар'), '#8A5A00', Math.max(18, S * k() * 1.4)); } }
+      if (!w && e.k === 'met' && e.box) { const q = e.cells.filter(i => { const z = dirHP.get(i); return z && z[1] === 2 && z[2] === own[i]; }); if (q.length && q.some(inView)) { any = true; rdFill(g, kk, q, '194,59,18', 0.26 + (calmMotion ? 0 : 0.12 * Math.sin(now / 260)), cp >= 7); rdEdge(g, q); g.lineWidth = 2 / kk; g.strokeStyle = '#C23B12'; g.stroke(); } }
       if (!w && e.box) for (const i of e.box) if (inView(i)) { any = true; const [x, y] = xyOf(i); if (cp >= 3) { g.lineWidth = 2 / kk; g.strokeStyle = '#8A5A00'; g.strokeRect(x, y, S, S); } rdIcon(g, x + S / 2, y + S / 2, 'box'); }
       if (!w && e.k === 'raid' && e.cells) { const q = e.cells.filter(i => own[i] === e.c); if (q.some(inView)) { any = true; rdFill(g, kk, q, '184,50,42', 0.22, cp >= 7); rdArrows(g, e.cells, e.foe, '#B8322A', true, now); } }
       if (!w && e.k === 'merc') any = godRing(g, e.i, 2, '#2F7D4F', now, GODN.merc + ' +' + e.n) || any;
@@ -5370,15 +5398,21 @@
       (GOD_PT[k] === 1 ? '' : '<button type="button" class="btn gold" data-god="go"' + (P && P.n ? '' : ' disabled') + '>' + esc(GF.sure ? T('Точно? Нажми ещё раз') : k === 'gift' ? T('Подарить') : k === 'say' ? T('Отправить') : T('Запустить')) + '</button>') + '</div>';
     return h;
   }
-  const godLine = g => GODN[g.k] + ' · ' + (g.k === 'say' ? '«' + (g.x || g.y).slice(0, 40) + '»' : g.k === 'gift' ? g.m + ' ' + [T('ходов'), T('жетонов'), T('обычный ящик'), T('редкий ящик'), T('генеральский ящик')][g.a] + ' · ' + (g.c ? C[g.c].n : T('всем')) + ' · ' + T('игроков: ') + g.n : godWho(g) + (g.k === 'met' || g.k === 'raid' && !(g.fr && g.fr.length) || g.k === 'merc' || g.k === 'hunt' ? g.st === 'end' || g.st === 'on' ? ' · ' + cellsN(g.n) : '' : g.k === 'inf' ? ' · ' + g.m + ' ' + T('мин') : ''));
+  const godLine = g => (g.au ? T('само') + ' · ' : '') + GODN[g.k] + ' · ' + (g.k === 'say' ? '«' + (g.x || g.y).slice(0, 40) + '»' : g.k === 'gift' ? g.m + ' ' + [T('ходов'), T('жетонов'), T('обычный ящик'), T('редкий ящик'), T('генеральский ящик')][g.a] + ' · ' + (g.c ? C[g.c].n : T('всем')) + ' · ' + T('игроков: ') + g.n : godWho(g) + (g.k === 'met' || g.k === 'raid' && !(g.fr && g.fr.length) || g.k === 'merc' || g.k === 'hunt' ? g.st === 'end' || g.st === 'on' ? ' · ' + cellsN(g.n) : '' : g.k === 'inf' ? ' · ' + g.m + ' ' + T('мин') : ''));
   function godActive() { const L = godLive(), t = timeNow(); return L.length ? L.map(g => '<div class="ga"><span class="ric">' + GOD_IC[g.k] + '</span><span><b>' + esc(godLine(g)) + '</b><i>' + esc((g.st === 'wait' ? T('начнётся через ') : T('ещё ')) + rdTime((g.st === 'wait' ? g.from : g.until) - t)) + '</i></span><button type="button" class="btn" data-god="stop" data-v="' + g.id + '">' + esc(g.st === 'wait' ? T('Отменить') : T('Остановить')) + '</button></div>').join('') : '<p class="mute" style="margin:0">' + esc(T('Сейчас ничего не идёт.')) + '</p>'; }
+  // большие события, которые идут сами, пока кто-то играет
+  function autoBox() {
+    if (!dir2()) return ''; const t = timeNow(), m = Math.ceil((big.at - t) / 6e4), act = [...dir.values()].some(s => s.ph !== 'off' && s.hit >= 0 && t - s.hit <= D_IDLE);
+    return '<div class="box god" id="autob"><h3>' + esc(T('События без тебя')) + '</h3><p class="mute" style="margin:0 0 8px;font-size:13px">' + esc(T('Раз в 20–30 минут, если кто-то играет: война ботов, метеорит, золотая лихорадка или охота. Твои события идут первыми, эти подождут.')) + '</p><p style="margin:0 0 8px"><b>' +
+      esc(big.off ? T('Выключены') : !act ? T('Ждут игроков: первое придёт через 4 минуты после их удара') : m > 0 ? T('Следующее примерно через ') + m + T(' мин') : T('Следующее вот-вот начнётся')) + '</b></p><button type="button" class="btn' + (big.off ? ' gold' : '') + '" data-god="auto" data-v="' + (big.off ? 0 : 1) + '">' + esc(big.off ? T('Включить') : T('Выключить')) + '</button></div>';
+  }
   function godView() {
     if (!amOwner || !LIVE) return '<p class="mute">' + esc(T('Только для владельца карты.')) + '</p>';
     if (!season || !seasonActive() || liveLoading) return '<p class="mute">' + esc(T('События можно запускать, когда идёт сезон.')) + '</p>';
     const hm = t => new Date(season.start + t).toLocaleTimeString(LOC, { hour: '2-digit', minute: '2-digit' }), S1 = { end: T('прошло'), stop: T('остановлено'), wait: T('ждёт'), on: T('идёт') };
     const log = gods.slice().reverse().slice(0, 25);
     return bossBox() + '<div class="box god"><h3>' + esc(T('Запустить событие')) + '</h3><div class="gk">' + GOD_T.map(k => '<button type="button" data-god="k" data-v="' + k + '" aria-pressed="' + (GF.k === k) + '"><span class="ric">' + GOD_IC[k] + '</span>' + esc(GODN[k]) + '</button>').join('') + '</div><div id="godf">' + godForm() + '</div></div>' +
-      '<div class="box god"><h3>' + esc(T('Сейчас идёт')) + '</h3><div id="goda">' + godActive() + '</div></div>' + atkBox() + revBox() + warBox() +
+      '<div class="box god"><h3>' + esc(T('Сейчас идёт')) + '</h3><div id="goda">' + godActive() + '</div></div>' + autoBox() + atkBox() + revBox() + warBox() +
       '<div class="box god"><h3>' + esc(T('Журнал')) + '</h3>' + (log.length ? '<ul class="glog">' + log.map(g => '<li><time>' + hm(g.t) + '</time><span>' + esc(godLine(g)) + '</span><i>' + esc(S1[g.st]) + '</i></li>').join('') + '</ul>' : '<p class="mute" style="margin:0">' + esc(T('Пока ничего не запускал.')) + '</p>') + '</div>';
   }
   const godRedraw = () => { const f = $('#godf'); if (f) f.innerHTML = godForm(); };
@@ -5404,11 +5438,12 @@
     else if (k === 'map') { GF.arm = true; GF.sure = 0; $('#toast').hidden = true; if (GF.k !== 'raid') GF.i = -1; panel = null; renderPanel(); clearTarget(); godBar(); req(); }
     else if (k === 'x' || k === 'back') { GF.arm = false; GF.i = -1; GF.sure = 0; godBar(); req(); if (k === 'back') openPanel('god'); }
     else if (k === 'go') { godFire(); godRedraw(); godBar(); }
+    else if (k === 'auto') submit('god', { k: 'auto', c: 0, i: -1, a: +v, m: 0 }).then(ok => { if (ok === true) { flushTurns(); toast(+v ? T('События без тебя выключены') : T('События без тебя включены'), false, 4000); renderPanel(); } });
     else if (k === 'stop') submit('god', { k: 'stop', c: 0, i: +v, a: 0, m: 0 }).then(ok => { if (ok === true) { flushTurns(); renderPanel(); } });
   });
   document.addEventListener('input', e => { if (e.target.id === 'godx') GF.x = e.target.value; else if (e.target.id === 'gody') GF.y = e.target.value; else return; GF.sure = 0; const b = document.querySelector('#godf [data-god=go]'); if (b) { b.disabled = !(GF.x.trim() || GF.y.trim()); b.textContent = T('Отправить'); } });
   document.addEventListener('change', e => { if (e.target.id === 'godc') { GF.c = +e.target.value || 0; GF.i = -1; GF.sure = 0; godRedraw(); } });
-  setInterval(() => { const a = $('#goda'); if (a && panel === 'god') { const h = godActive(); if (h !== a.dataset.h) { a.dataset.h = h; a.innerHTML = h; } } }, 1000);
+  setInterval(() => { const a = $('#goda'); if (a && panel === 'god') { const h = godActive(); if (h !== a.dataset.h) { a.dataset.h = h; a.innerHTML = h; } const q = $('#autob'), n = q && autoBox(); if (q && n !== q._h) { const first = !q._h; q._h = n; if (!first && !q.contains(document.activeElement)) { q.outerHTML = n; const z = $('#autob'); if (z) z._h = n; } } } }, 1000);
   const MARK_TTL = 3600000, MARK_MIN = 200;
   const marks = new Map(); let markArmed = '';
   function allTimeOf(u) { let s2 = 0; for (const h of hall.values()) for (const r of h.boss ? h.pl.concat([h.boss]) : h.pl) if (Array.isArray(r) && r[0] === u) s2 += Number(r[2]) || 0; return s2; }
@@ -5879,8 +5914,8 @@
     const list = all.filter(m => m >= 0);
     // участки под отсчётом у затронутых стран: если связь вернулась — снимаем отсчёт
     const hit = new Set(); for (const m of all) { const v = own[m < 0 ? ~m : m]; if (land(v)) hit.add(v); }
-    for (const [k, z] of [...cuts]) if (hit.has(z.c) && cutPiece(z.c, z.cells).safe) cuts.delete(k);
-    const prev = [...cuts], done = new Set(), drop = new Set(), add = [];
+    if (cuts.size) for (const [k, z] of cuts) if (hit.has(z.c) && cutPiece(z.c, z.cells).safe) cuts.delete(k);
+    let prev = null; const done = new Set(), drop = new Set(), add = [];
     for (const m of list) {
       const c = own[m];
       if (done.has(m) || !land(c) || (!ringRule && orig[m] === c)) continue;
@@ -5889,6 +5924,7 @@
       if (p.safe) continue;
       // участок уже был под отсчётом (целиком или частью) — срок не сбрасываем
       const set = new Set(p.cells); let dl = t + CUT_MS, fresh = true;
+      if (!prev) prev = [...cuts];
       for (const [k, z] of prev) if (z.c === c && z.cells.some(i => set.has(i))) { dl = Math.min(dl, z.dl); fresh = false; drop.add(k); }
       add.push([Math.min(...p.cells), { c, dl, cells: p.cells.slice().sort((a, b) => a - b) }]);
       if (fresh && !quietRun && c === me) eventNote(T('Участок отрезан: ') + p.cells.length + ' ' + plural(p.cells.length, T('клетка'), T('клетки'), T('клеток')) + T(' пропадут через 60 с — пробейся к ним'), p.cells[0], true);
@@ -5898,6 +5934,7 @@
   }
   function cutSettle(t) {
     if (!cuts.size) return;
+    let any = false; for (const z of cuts.values()) if (z.dl <= t) { any = true; break; } if (!any) return;
     const due = [...cuts].filter(([, z]) => z.dl <= t).sort((a, b) => a[1].dl - b[1].dl || a[0] - b[0]);
     for (const [k, z] of due) {
       cuts.delete(k);
@@ -6158,7 +6195,7 @@
       bombs:1,bombDay:s?.bombDay||'',supBombDay:s?.supDay||'',invites:0,caps:0,scored:new Map(),useful:new Set(),
       activity:{},byCountry:{},vs:{},invited:false};
     if(welNew(s,t))p.wel={n:WEL_N,until:0};
-    if(dirOn()){p.vet=!!s;p.lj=-1;p.fr=0;dHello(p,t-season.start);for(const g of gods)if(g.st==='on'&&g.k==='inf'&&godFor(g,p))godInf(p,season.start+g.until)}
+    if(dirOn()){p.vet=!!s;p.lj=-1;p.fr=0;if(dir2())teamT[c]=Math.max(teamT[c],t-season.start+1);dHello(p,t-season.start);for(const g of gods)if(g.st==='on'&&g.k==='inf'&&godFor(g,p))godInf(p,season.start+g.until)}
     p.caps=capFall.reduce((n,v)=>n+(v===c),0);players.set(e.pid,p);login(p,t);credit(p,0,'bonus',t);return p;
   }
   function controlUpdate(){
@@ -6204,7 +6241,7 @@
     const hour=Math.floor(t/36e5),push=a=>{let h=(Math.imul(a,0x85EBCA6B)^Math.imul(hour+7,0xC2B2AE35))>>>0;h=Math.imul(h^(h>>>15),0x2C1B3C6D)>>>0;h=(h^(h>>>13))>>>0;return 26+Math.floor((h&1023)*(h&1023)*230/1046529)};
     const skip=warSkip(),[limit,tries]=WAR_LV[o.lv],nar=narrowOn(t);let budget=limit;
     const fight=(a,i)=>{
-      const v=own[i];if(!land(a)||!land(v)||a===v||skip.has(a)||skip.has(v)||capFall[a]||(rnd32()&255)>=push(a)||canPaint(a,i))return;
+      const v=own[i];if(!land(a)||!land(v)||a===v||skip.has(a)||skip.has(v)||capFall[a]||(rnd32()&255)>=push(a)||canPaint(a,i)||dirHP.size&&dir2()&&dirHP.has(i))return;
       const pl=o.p&&dirOn()&&teamT[v]>0,pa=o.p&&dirOn()&&teamT[a]>0;if(pl&&(capCoreSet.has(i)||!warRoom(v,t,2))||pa&&!warRoom(a,t,3))return;
       for(let k=Math.min(8,Math.max(1,hpOf(i)-dmgOf(i)));k>0&&budget>0&&own[i]!==a;k--){budget--;strike(a,i,false,'','bot')}
       if(own[i]!==v){if(pl)warCap.get(v)[2]++;if(pa)warCap.get(a)[3]++}
@@ -6214,8 +6251,11 @@
       const i=portIdx[rnd32()%portIdx.length],l=portOf.get(i),to=l[rnd32()%l.length].to.cells;fight(own[to[rnd32()%to.length]],i);
     }
     for(let k=0;k<tries&&budget>0;k++){
-      const i=landIdx[rnd32()%landIdx.length],v=own[i];let a=0;
-      for(const n of nbs(i))if(own[n]!==v&&land(own[n])){a=own[n];break}
+      const i=landIdx[rnd32()%landIdx.length],v=own[i],x=i%COLS;let a=0,w=own[x>0?i-1:i+COLS-1];
+      if(w!==v&&w!==WATER&&w!==GRAY)a=w;
+      else if((w=own[x<COLS-1?i+1:i-COLS+1])!==v&&w!==WATER&&w!==GRAY)a=w;
+      else if(i>=COLS&&(w=own[i-COLS])!==v&&w!==WATER&&w!==GRAY)a=w;
+      else if(i+COLS<own.length&&(w=own[i+COLS])!==v&&w!==WATER&&w!==GRAY)a=w;
       if(!a&&nar)for(const n of narrow(i))if(own[n]!==v&&land(own[n])){a=own[n];break}
       if(a)fight(a,i);
     }
@@ -6228,7 +6268,7 @@
   function attackOne(t,to,from,targets){
     if(!cellsOf[to]||!cellsOf[to].length)return;
     const cand=[],nar=narrowOn(t),foe=n=>{const v=own[n];return land(v)&&v!==to&&(!from||v===from)&&!(targets&&targets.has(v))?v:0};
-    for(const j of cellsOf[to]){let v=0;for(const n of nbs(j))if(v=foe(n))break;if(!v&&nar)for(const n of narrow(j))if(v=foe(n))break;if(v)cand.push(j*256+v)}
+    for(const j of cellsOf[to]){const x=j%COLS;let v=foe(x>0?j-1:j+COLS-1)||foe(x<COLS-1?j+1:j-COLS+1)||(j>=COLS?foe(j-COLS):0)||(j+COLS<own.length?foe(j+COLS):0);if(!v&&nar)for(const n of narrow(j))if(v=foe(n))break;if(v)cand.push(j*256+v)}
     // нападающий назван, но рядом его нет — бьёт морским путём
     if(!cand.length&&from&&nar)for(const j of cellsOf[to]){const L=portOf.get(j);if(L&&L.some(l=>l.to.cells.some(n=>foe(n))))cand.push(j*256+from)}
     if(!cand.length)return;
@@ -6263,6 +6303,11 @@
   // В первом сезоне — с DIR_T0 по часам модели: всё сыгранное раньше считается по-старому
   const LH=/^localhost$/.test(location.hostname),DIR_T0=LH&&window.__dirT0||Date.UTC(2026,11,24,20,30);
   const dirOn=()=>LIVE&&!!season&&(season.shopRules===1||worldNow()>=DIR_T0||LH&&window.__dirOn===true);
+  // со второго сезона: умные боты стран без игроков (операция «столица», месть, удары по тонкой границе) и большие события без создателя
+  const dir2=()=>LIVE&&!!season&&(season.shopRules===1||LH&&window.__dir2===true);
+  const REV_GAP=3*36e5,REV_MS=6e5,REV_DAY=150; // вернулся после 3 часов — 10 минут двойного опыта, не больше 150 сверху в день
+  const VEN_N=25,CAP_MS=3e5,CAP_GAP=15e5;
+  const bigNew=()=>({at:-1,seen:-1e12,n:0,last:'',off:false});let big=bigNew();
   const dRnd=(...a)=>{let h=2166136261;for(const x of a){h=Math.imul(h^(x|0),16777619);h^=h>>>13}h=Math.imul(h^(h>>>16),0x45d9f3b);return (h^(h>>>16))>>>0};
   const playerLand=(v,t)=>teamT[v]>0&&t+1-teamT[v]<D_LAND;
   const dDist=(i,j)=>{let x=Math.abs(i%COLS-j%COLS);x=Math.min(x,COLS-x);const y=((i/COLS)|0)-((j/COLS)|0);return x*x+y*y};
@@ -6322,7 +6367,7 @@
     let busy=0;for(const f of dFronts(c))if(f!==s&&dHot(f))busy+=f.lim;
     return Math.max(3,Math.round(Math.max(o.db,cellsOf[c].length)*.15))-o.dl-busy;
   }
-  function dSession(s,t,j){Object.assign(s,{a0:t,w:0,ph:'calm',at:t+D_FIRST,evAt:0,pace:[],who:{},ev:null,help:0,z:[],tk:[],st:[],hum:-1,j});if(!s.sk.length)s.skAt=t}
+  function dSession(s,t,j){Object.assign(s,{a0:t,w:0,ph:'calm',at:t+D_FIRST,evAt:0,pace:[],who:{},ev:null,help:0,z:[],tk:[],st:[],hum:-1,j});if(!s.sk.length)s.skAt=t;if(dir2()){s.evAt=t+45000;s.fst=1}}
   function dSlot(c,p){
     let k=0;while(k<D_FRONTS){const q=dir.get(c*16+k);if(!q||q.ph==='off')break;k++}
     if(k===D_FRONTS)return null;
@@ -6334,6 +6379,7 @@
     const L=dFronts(c);let best=null,bd=Infinity;
     for(const s of L)if(dHot(s))for(const z of s.z){const d=Math.min(dDist(j,z.cells[0]),s.st.length?dDist(j,s.st[0]):Infinity);if(d<=196&&d<bd){bd=d;best=s}}
     if(best)return best;
+    for(const s of L)if(s.ev&&s.ev.k==='cap'&&s.ev.cells.includes(j))return s; // бьёт по дороге к столице — значит, он в операции
     for(const s of L)if(s.hit<0||dDist(j,s.j)<=D_NEAR*D_NEAR)return s;
     for(const s of L){const d=dDist(j,s.j);if(d<bd){bd=d;best=s}}
     return best&&bd<=D_FAR*D_FAR?best:dSlot(c,p)||best;
@@ -6349,6 +6395,8 @@
     if(s.hit<0||t-s.hit>D_GONE)dSession(s,t,j);
     s.hit=s.last=t;s.j=j;s.who[p.u]=t;teamT[c]=t+1;
     if(p.vet||season.start+t-p.t>600000)s.vet=t;
+    // обида соседа-бота: отнял 25 клеток — через 10–20 минут он готов мстить
+    if(dir2())for(const k in res.from){const v=+k;if(!dBot(v,c,t))continue;const o=dCo(c),q=o.rev||(o.rev={}),x=q[v]||(q[v]={n:0,due:0,i:j});x.n+=res.from[k];x.i=j;if(!x.due&&x.n>=VEN_N)x.due=t+600000+(dRnd(c,v,x.n,Math.floor(t/1000))%61)*10000}
     const n=res.taken.length;if(n){const b=Math.floor(t/1e4),q=s.pace[s.pace.length-1];if(q&&q[0]===b)q[1]+=Math.min(n,8);else s.pace.push([b,Math.min(n,8)]);while(s.pace[0][0]<=b-18)s.pace.shift()}
     if(dHot(s)&&(s.z.some(q=>res.from[q.foe])||res.list.some(i=>s.z.some(q=>q.cells.includes(i)))))s.part[p.u]=(s.part[p.u]||0)+1;
     // место сбора взято раньше удара — набега не будет
@@ -6376,12 +6424,33 @@
     if(start0[c]>=50&&cellsOf[c].length<start0[c]*.5){if(!s.ev&&!s.evAt){s.help=1;s.evAt=t}return true}
     return false;
   }
+  // останется ли страна цельной, если забрать этот кусок: набег не должен отрезать людям полстраны
+  function dWhole(c,cells){
+    const cut=new Set(cells),want=new Set();for(const i of cells)for(const n of nbs(i))if(own[n]===c&&!cut.has(n))want.add(n);
+    if(want.size<2)return want.size>0;
+    const q=[[...want][0]],seen=new Set(q);let left=want.size-1;
+    for(let k=0;k<q.length&&left;k++)for(const n of nbs(q[k]))if(own[n]===c&&!cut.has(n)&&!seen.has(n)){seen.add(n);q.push(n);if(want.has(n))left--}
+    return !left;
+  }
+  // самое тонкое место границы рядом с боем: меньше всего своих клеток вокруг
+  function dThin(c,L,bn,id){
+    const K=[],G=[];for(const x of L.slice(0,60)){let n=0;dWin(x[1],3,i=>{if(own[i]===c)n++});if(n>=6)K.push([n,x[0],x[1],x])}
+    K.sort((a,b)=>a[0]-b[0]||a[1]-b[1]||a[2]-b[2]);
+    for(const q of K.slice(0,14)){if(G.length>=4)break;if(dWhole(c,dBlob(q[2],c,bn)))G.push(q[3])}
+    return G.length?G[dRnd(c,id,12)%G.length]:L[dRnd(c,id,11)%Math.min(L.length,14)];
+  }
   function dWarn(s,t){
     const c=s.c,o=dCo(c),L=dFront(c,s,t),size=cellsOf[c].length,gs=s.gs||1,room=s.gs?1e9:dRoom(s,t),n=dN(s,t);if(!L.length||room<1){s.at=t+180000;if(!s.ev&&!s.evAt)s.evAt=t+30000;return}
-    const id=++o.seq,a=L[dRnd(c,id,11)%Math.min(L.length,14)],nb=!(s.vet>=0&&t-s.vet<180000),big=!nb&&s.w%3===2;
-    s.lim=Math.max(1,Math.round(Math.min(room,(nb?5:25)*n*gs,Math.max(1,Math.round(size*.05*gs)))));s.nb=nb;
-    s.z=[{foe:a[2],cells:dBlob(a[1],c,Math.ceil(s.lim*(big?.9:1.6))+3)}];
-    if(big){const b=L.find(x=>x[2]!==a[2]&&dDist(x[1],a[1])>16)||L.find(x=>dDist(x[1],a[1])>100);if(b)s.z.push({foe:b[2],cells:dBlob(b[1],c,Math.ceil(s.lim*.9)+3)})}
+    const id=++o.seq,nb=!(s.vet>=0&&t-s.vet<180000),two=!nb&&s.w%3===2,D2=dir2();
+    // месть: сосед, у которого отняли землю, бьёт туда, где её взяли, и в полтора раза сильнее
+    let ven=0;if(D2&&!nb&&o.rev){const q=Object.keys(o.rev).map(Number).filter(v=>o.rev[v].due&&o.rev[v].due<=t&&L.some(x=>x[2]===v)).sort((x,y)=>o.rev[x].due-o.rev[y].due||x-y);if(q.length)ven=q[0]}
+    const vk=ven?1.5:1;s.lim=Math.max(1,Math.round(Math.min(room,(nb?5:25)*n*gs*vk,Math.max(1,Math.round(size*.05*gs*vk)))));s.nb=nb;
+    const bn=Math.ceil(s.lim*(two?.9:1.6))+3;let a;
+    if(ven){const j=o.rev[ven].i;a=L.filter(x=>x[2]===ven).sort((x,y)=>dDist(x[1],j)-dDist(y[1],j)||x[1]-y[1])[0];delete o.rev[ven]}
+    else a=D2?dThin(c,L,bn,id):L[dRnd(c,id,11)%Math.min(L.length,14)];
+    if(D2)s.rv=ven;
+    s.z=[{foe:a[2],cells:dBlob(a[1],c,bn)}];
+    if(two){const b=L.find(x=>x[2]!==a[2]&&dDist(x[1],a[1])>16)||L.find(x=>dDist(x[1],a[1])>100);if(b)s.z.push({foe:b[2],cells:dBlob(b[1],c,Math.ceil(s.lim*.9)+3)})}
     // место сбора: клетки врага у границы, по восемь на каждого игрока фронта; их броня вдвое слабее
     s.st=[];for(const z of s.z){let i0=-1;for(const i of nbs(z.cells[0]))if(own[i]===z.foe&&!dCity(i)){i0=i;break}if(i0>=0)for(const i of dBlob(i0,z.foe,Math.ceil(8*n/s.z.length)))if(!s.st.includes(i)){s.st.push(i);dirHP.set(i,[t+D_WARN,1,z.foe])}}
     s.need=s.st.length>=4?Math.ceil(s.st.length*.65):0;
@@ -6407,10 +6476,42 @@
     dCo(c).dl+=rem;dOut(s,{k:foil?'foil':ok?'held':'lost',t,foe:foes[0],n:s.tk.length,rem,win:s.win,who});
     s.gs=0;s.w++;s.ph='calm';s.at=s.re+240000+(s.help?120000:0);if(!s.ev)s.evAt=s.help?t+10000:s.re+(foil?60000:150000);
   }
+  // ---- операция «столица»: столица соседа без игроков и дорога к ней слабеют на 5 минут ----
+  // путь от нашей границы до города по земле соседа
+  function dPath(c,v,core){
+    const from=new Map([[core,-1]]),q=[core];
+    for(let k=0;k<q.length&&q.length<1200;k++){
+      const i=q[k];if(nbs(i).some(n=>own[n]===c)){const L=[];for(let x=i;x>=0;x=from.get(x))L.push(x);return L}
+      for(const n of nbs(i))if(own[n]===v&&!from.has(n)){from.set(n,i);q.push(n)}
+    }
+    return null;
+  }
+  function dCapEv(s,t,id){
+    const c=s.c,o=dCo(c),n=Math.min(4,dN(s,t)),max=dClamp(Math.round(dPace(s,t)*4),36,60+30*n),L=[],seen=new Set();
+    for(const x of dEdge(c,s,t)){
+      const v=x[2];if(seen.has(v))continue;seen.add(v);const z=capOf[v];
+      if(!z||capFall[v]||own[z.core]!==v||o.truce[v]>t||o.capV&&o.capV[v]>t||dFronts(c).some(f=>f.ev&&f.ev.k==='cap'&&f.ev.foe===v))continue;
+      const path=dPath(c,v,z.core);if(!path||path.length>20)continue;
+      const Z=new Set(z.zone),need=Math.floor(z.zone.length/2)+1,have=z.zone.filter(i=>own[i]===c).length,inZ=path.filter(i=>Z.has(i)).length,cost=path.length-inZ+Math.max(need-have,inZ)+Math.ceil(hpRaw(z.core)/2)-1;
+      if(cost<=max)L.push([cost,v,path,need]);
+    }
+    if(!L.length)return null;
+    const [cost,v,path,need]=L.sort(dBy)[dRnd(c,id,21)%Math.min(2,L.length)],z=capOf[v],W=new Set(path);
+    for(const i of path)for(const m of nbs(i))if(own[m]===v&&!dCity(m))W.add(m);
+    for(const i of z.zone)if(dBot(own[i],c,t))W.add(i);
+    const cells=[...W].sort((a,b)=>a-b);for(const i of cells)dirHP.set(i,[t+CAP_MS,i===z.core?1:2,own[i]]);
+    (o.capV||(o.capV={}))[v]=t+36e5;s.capAt=t+CAP_GAP;
+    return {k:'cap',foe:v,cells,path,need,cost,until:t+CAP_MS};
+  }
   // ---- случайные события ----
   // размер задания растёт с числом игроков на фронте, награду получает каждый, кто бил по этому соседу
   function dEvent(s,t){
     const c=s.c,o=dCo(c),n=dN(s,t),n4=Math.min(n,4),id=++o.seq,E=dEdge(c,s,t),near=E.slice(0,14),pick=n=>near[dRnd(c,id,n)%near.length];if(!near.length)return null;
+    if(dir2()&&!s.help){
+      const e=t>=(s.capAt||0)?dCapEv(s,t,id):null,one=s.fst;s.fst=0;
+      if(e){s.evL='cap';return Object.assign(e,{id,from:t,got:0,who:{}})}
+      if(one)return null; // первым заданием сеанса бывает только столица
+    }
     const mk={
       mut(){const a=pick(1),cells=dBlob(a[1],a[2],Math.min(100,20*n));if(cells.length<10)return null;for(const i of cells)dirHP.set(i,[t+180000,2,a[2]]);return {k:'mut',foe:a[2],cells,need:Math.ceil(cells.length*.6),until:t+180000}},
       car(){const a=pick(2),m=Math.min(25,3+2*n),q=dBlob(a[1],a[2],6*m+6),cells=[];for(let k=0;k<m;k++)if(q[5+6*k]!=null)cells.push(q[5+6*k]);if(cells.length<5)return null;return {k:'car',foe:a[2],cells,need:Math.ceil(cells.length*.8),until:t+240000}},
@@ -6431,23 +6532,28 @@
   function dEvStep(s,t,act){
     const e=s.ev,c=s.c;
     if(!e){if(act&&s.evAt&&t>=s.evAt){s.evAt=0;s.ev=dEvent(s,t)}return}
+    if(e.k==='cap')e.got=capOf[e.foe].zone.filter(i=>own[i]===c).length;
     if(e.k==='mut'||e.k==='car')e.got=e.cells.filter(i=>own[i]===c).length;
     if(e.k==='merc'&&act&&t<e.until){
       e.cr+=dClamp(dPace(s,t),8,25*Math.min(4,dN(s,t)))*.6/6;
       for(let g=0;e.cr>=1&&g<16;g++){const L=dEdge(c,s,t),x=L[0];if(!x)break;e.cr--;if(dTake(c,x[1]))e.got++}
     }
     if(e.k==='ally'&&t<e.until&&e.tk<e.max){e.cr+=e.v;while(e.cr>=1&&e.tk<e.max){e.cr--;const i=dNext(e.cells,e.a,e.foe);if(i<0)break;if(dTake(e.foe,i))e.tk++}}
-    const done=e.need&&e.got>=e.need&&(e.k==='ally'||e.got>=e.cells.length);
+    const cap=e.k==='cap',done=cap?capFall[e.foe]>0:e.need&&e.got>=e.need&&(e.k==='ally'||e.got>=e.cells.length);
     if(!done&&t<e.until&&act)return;
-    const ok=e.k==='merc'||e.got>=e.need,who=Object.keys(e.who).sort();
-    if(ok&&e.k!=='merc')for(const u of who){const p=players.get(safeId(u));if(p)credit(p,15,'bonus',season.start+t)}
+    const ok=cap?capFall[e.foe]===c:e.k==='merc'||e.got>=e.need,who=Object.keys(e.who).sort();
+    if(ok&&e.k!=='merc')for(const u of who){const p=players.get(safeId(u));if(p)credit(p,cap?40:15,'bonus',season.start+t)}
     if(ok&&e.k==='ally')dCo(c).truce[e.a]=t+36e5;
     if(e.k==='mut')for(const i of e.cells){const w=dirHP.get(i);if(w&&w[1]===2)dirHP.delete(i)}
+    if(cap){for(const i of e.cells){const w=dirHP.get(i);if(w&&w[0]===e.until)dirHP.delete(i)}s.at=Math.max(s.at,t+45000)}
     dOut(s,{k:e.k,ok,t,foe:e.foe||0,a:e.a||0,got:e.got,who});s.ev=null;
   }
   // ---- стычки ботов между собой рядом с игроком ----
+  const dOp=()=>{const S=new Set();if(dir2())for(const f of dir.values())if(f.ev&&f.ev.k==='cap')S.add(f.ev.foe);return S};
   function dSkirmish(c,s,t){
+    const op=dOp();
     for(const q of s.sk){
+      if(op.has(q.a)||op.has(q.b)){q.end=1;continue}
       const [a,b]=q.back?[q.b,q.a]:[q.a,q.b],list=q.back?q.tk:q.cells;
       if(t<q.until){q.cr+=1.5;while(q.cr>=1){q.cr--;const i=dNext(list,b,a);if(i<0)break;if(dTake(a,i)&&!q.back)q.tk.push(i)}}
       else if(!q.back){q.back=1;q.until=t+120000;q.cr=0}
@@ -6455,7 +6561,7 @@
     }
     if(s.sk.some(q=>q.end)){s.sk=s.sk.filter(q=>!q.end);s.skAt=t+40000}
     if(s.sk.length>=2||t<s.skAt||s.j<0)return;
-    const P=new Map(),busy=new Set();for(const q of s.sk){busy.add(q.a);busy.add(q.b)}
+    const P=new Map(),busy=new Set(op);for(const q of s.sk){busy.add(q.a);busy.add(q.b)}
     dWin(s.j,32,i=>{const v=own[i];if(!dBot(v,c,t)||dCity(i)||capFall[v]||busy.has(v))return;for(const n of nbs(i)){const w=own[n];if(w!==v&&dBot(w,c,t)&&!capFall[w]&&!busy.has(w)){const k=v*256+w,d=dDist(i,s.j),o=P.get(k);if(!o||o[0]>d||o[0]===d&&o[1]>i)P.set(k,[d,i,v,w])}}});
     const L=[...P.values()].filter(x=>cellsOf[x[2]].length>=12&&cellsOf[x[2]].length>=start0[x[2]]*.6&&cellsOf[x[3]].length>=6).sort(dBy);
     if(!L.length){s.skAt=t+60000;return}
@@ -6501,14 +6607,21 @@
     else if(g.k==='car'){g.c=own[g.i];g.box=godCrates(g.i,[5,10,20][g.a-1]);g.n=g.box.length;g.who={};g.until=t+240000}
     else if(g.k==='merc'){g.c=own[g.i];g.n=0;g.until=t+120000}
     else if(g.k==='met'){
-      const L=metCells(g.i,g.a);g.c=own[g.i];g.n=L.length;
+      const L=metCells(g.i,g.a).filter(x=>!g.au||!playerLand(own[x],t));g.c=own[g.i];g.n=L.length;
       // страна, которой уже нет на карте, возвращается из воронки и не сдаётся сразу из-за малого размера
       for(const c of new Set(L.map(i=>orig[i])))if(!cellsOf[c].length){fallAt[c]=null;backBy[c]=0;capitSince.delete(c);spared.add(c);wEvent('back',c,0,g.i)}
       for(const i of L){dirHP.delete(i);setCell(i,orig[i],'rev')}controlUpdate();g.until=t+5000;
+      // воронка: 3 минуты её клетки берутся с одного удара, в шести лежат осколки
+      if(g.au){
+        g.cells=godDisc(g.i,MET_R[g.a-1]).filter(x=>!playerLand(own[x],t)&&!dCity(x));for(const x of g.cells)dirHP.set(x,[t+g.m*60000,2,own[x]]);
+        g.box=[];const k=Math.max(1,Math.floor(g.cells.length/6));for(let q=dRnd(g.id,51)%k;q<g.cells.length&&g.box.length<6;q+=k)g.box.push(g.cells[q]);
+        g.who={};g.until=t+g.m*60000;if(!g.box.length)g.until=t+5000;
+      }
     }
+    else if(g.k==='war'){if(warOrder){g.st='end';return}g.until=t+g.m*60000;warOrder={lv:1,p:false,until:g.until,au:g.id}}
     else if(g.k==='hunt'){if(!g.c||!cellsOf[g.c].length)g.c=godLead();g.n=0;g.until=t+g.m*60000}
     else if(g.k==='gold'){
-      const B=new Set(),near=[...new Set([...players.values()].filter(p=>!p.obs).map(p=>p.ci))].filter(c=>cellsOf[c]&&cellsOf[c].length).sort((a,b)=>a-b);
+      const B=new Set(),near=[...new Set(g.au?[...dir.values()].filter(s=>s.ph!=='off'&&s.hit>=0&&t-s.hit<=D_IDLE).map(s=>s.c):[...players.values()].filter(p=>!p.obs).map(p=>p.ci))].filter(c=>cellsOf[c]&&cellsOf[c].length).sort((a,b)=>a-b);
       // по три ящика у границы каждой страны с игроками и ещё тридцать по всему миру
       for(const c of near){const j=capOf[c]?capOf[c].core:-1,e=dEdge(c,{j:j>=0?j:0},t).slice(0,80);for(let k=0,m=0;k<20&&m<3&&e.length;k++){const x=e[dRnd(c,g.id,k)%e.length][1];if(!B.has(x)){B.add(x);m++}}}
       if(!landIdx)warIdx();for(let k=0,m=0;k<4000&&m<30;k++){const i=landIdx[dRnd(g.id,k,99)%landIdx.length];if(!B.has(i)&&!dCity(i)&&nbs(i).some(n=>land(own[n])&&own[n]!==own[i])){B.add(i);m++}}
@@ -6521,12 +6634,15 @@
       if(g.fr.length){if(!g.fr.some(k=>{const s=dir.get(k);return s&&(s.ph==='warn'||s.ph==='raid')}))g.until=t;return}
       const step=Math.ceil(g.lim/6);for(let k=0;k<step&&g.n<g.lim;k++){const i=dNext(g.cells,g.c,g.foe);if(i<0)break;if(dTake(g.foe,i))g.n++;else break}
     }
+    // войну остановил создатель
+    if(g.k==='war'&&!(warOrder&&warOrder.au===g.id)){g.until=t;return}
     // всё взято — событие кончается сразу, награды не ждут отсчёта
     if(g.k==='mut'&&!g.cells.some(i=>own[i]===g.c)||g.box&&!g.box.length){g.until=t;return}
     if(g.k==='merc'&&land(own[g.i])&&cellsOf[g.c].length){for(let k=0;k<[4,8,15][g.a-1];k++){const x=dEdge(g.c,{j:g.i},t)[0];if(!x||!dTake(g.c,x[1]))break;g.n++}}
   }
   function godEnd(g,t,stop){
     g.st=stop?'stop':'end';g.at=t;
+    if(g.k==='war'&&warOrder&&warOrder.au===g.id)warOrder=null;
     if(g.k==='inf'&&stop)for(const p of players.values())if(godFor(g,p)&&p.rushG&&p.rush>season.start+t)p.rush=season.start+t;
     if(g.k==='raid')for(const k of g.fr||[]){const s=dir.get(k);if(!s)continue;if(stop&&(s.ph==='warn'||s.ph==='raid'))Object.assign(s,{ph:'calm',at:t+240000,re:t});if(s.ph!=='warn'&&s.ph!=='raid')s.gs=0}
     if(g.k==='mut'){for(const i of g.cells){const w=dirHP.get(i);if(w&&w[1]===2)dirHP.delete(i)}if(!stop)for(const u of Object.keys(g.who).sort())if(g.who[u]>=3){const p=players.get(safeId(u));if(p){credit(p,15,'bonus',season.start+t);godGive(p,'coin',10)}}}
@@ -6544,8 +6660,13 @@
   function godTouch(p,t,res){
     for(const g of gods){
       if(g.st!=='on')continue;
-      if(g.box&&g.box.length)for(const i of res.taken){const k=g.box.indexOf(i);if(k<0)continue;g.box.splice(k,1);if((g.who[p.u]||0)<3){g.who[p.u]=(g.who[p.u]||0)+1;godGive(p,'c',1)}}
+      if(g.box&&g.box.length)for(const i of res.taken){const k=g.box.indexOf(i);if(k<0)continue;g.box.splice(k,1);if(g.au)bigBox(g,p,t);else if((g.who[p.u]||0)<3){g.who[p.u]=(g.who[p.u]||0)+1;godGive(p,'c',1)}}
       if(g.k==='mut'){const n=res.taken.filter(i=>g.cells.includes(i)).length;if(n)g.who[p.u]=(g.who[p.u]||0)+n}
+      if(g.au){
+        if(g.k==='hunt'&&p.ci!==g.c&&res.from[g.c]){g.n+=res.from[g.c];bigXp(g,p,res.from[g.c],t)}
+        if(g.k==='war'){let n=0;for(const v in res.from)if(!playerLand(+v,t))n+=res.from[v];if(n){g.n+=n;bigXp(g,p,n,t)}}
+        continue;
+      }
       if(g.k==='hunt'&&p.ci!==g.c&&res.from[g.c]){g.n+=res.from[g.c];credit(p,4*res.from[g.c],'bonus',season.start+t)}
     }
   }
@@ -6553,6 +6674,7 @@
   function godAccept(e){
     const t=e.t;if(!dirOn())return T('Ход сейчас недоступен');
     if(e.k==='stop'){const g=gods.find(x=>x.id===e.i);if(!g||g.st!=='wait'&&g.st!=='on')return T('Это событие уже закончилось');if(g.st==='wait'){g.st='stop';g.at=t}else godEnd(g,t,true);return true}
+    if(e.k==='auto'){big.off=e.a===1;if(!big.off)big.at=Math.max(big.at,t+60000);return true} // события без создателя: выключить и включить
     if(!GOD_T.includes(e.k))return T('Неизвестное событие');
     if(gods.filter(g=>g.st==='wait'||g.st==='on').length>=GOD_BUSY)return T('Сразу идёт слишком много событий. Останови одно из них.');
     if((e.k==='met'||e.k==='raid')&&t>=closedAt-GOD_LATE)return T('В последние 6 часов сезона метеорит и набег выключены');
@@ -6570,6 +6692,50 @@
     gods.push(g);while(gods.length>60){const k=gods.findIndex(x=>x.st==='end'||x.st==='stop');gods.splice(k<0?0:k,1)}
     return true;
   }
+  // ---------- большие события без создателя: раз в 20–30 минут, пока кто-то играет ----------
+  // Пришёл игрок после тишины — первое через 4 минуты. Не вместе со штурмом, войной и событиями создателя. Два одинаковых подряд не бывает.
+  const BIG_K=['war','met','gold','hunt'],BIG_XP=60;
+  function bigMake(k,A,t,id){
+    const g={k,c:0,i:-1,a:1,m:10};
+    if(k==='war')return g;
+    if(k==='gold')return Object.assign(g,{m:8});
+    if(k==='hunt'){
+      // самый большой сосед без игроков, до которого можно дотянуться; если это первая страна мира — тем лучше
+      const S=new Set();for(const s of A)for(const x of dEdge(s.c,s,t))if(!capFall[x[2]])S.add(x[2]);
+      const L=[...S].filter(v=>cellsOf[v].length>=30).sort((a,b)=>cellsOf[b].length-cellsOf[a].length||a-b);return L.length?Object.assign(g,{c:L[0],m:6}):null;
+    }
+    // метеорит падает в глубину земли ботов рядом с боем и не задевает землю стран с игроками
+    if(t>=closedAt-GOD_LATE)return null;
+    for(let q=0;q<24;q++){
+      const s=A[dRnd(id,q,31)%A.length],E=dEdge(s.c,s,t).slice(0,60);if(!E.length)continue;
+      const x=E[dRnd(id,q,32)%E.length],B=dBlob(x[1],x[2],90),i=B[B.length-1];if(B.length<60||dCity(i))continue;
+      const D=godDisc(i,MET_R[0]);if(D.length>=24&&D.every(y=>!playerLand(own[y],t)))return Object.assign(g,{i,c:own[i],m:3});
+    }
+    return null;
+  }
+  function bigStep(t){
+    if(!dir2()||big.off)return;
+    const A=[...dir.values()].filter(s=>s.ph!=='off'&&s.hit>=0&&t-s.hit<=D_IDLE).sort((a,b)=>a.key-b.key);if(!A.length)return;
+    if(t-big.seen>600000)big.at=Math.max(big.at,t+(LH&&window.__bigFirst||240000));
+    big.seen=t;if(t<big.at)return;
+    if(warOrder||atkOrder||godBusy()||stormOn(season.start+t)||stormOn(season.start+t+600000)){big.at=t+120000;return}
+    const id=++big.n,r=dRnd(id,Math.floor(season.start/1000),41),K=BIG_K.filter(k=>k!==big.last&&!(LH&&window.__bigK&&k!==window.__bigK)),n=r%Math.max(1,K.length);
+    for(const k of K.slice(n).concat(K.slice(0,n))){
+      const g=bigMake(k,A,t,id);if(!g)continue;
+      // номера своих событий отдельно от событий создателя: их порядок не зависит друг от друга
+      gods.push(Object.assign(g,{id:1e6+id,au:1,t,from:t+(LH&&window.__godW||GOD_WAIT),until:0,st:'wait',n:0}));
+      while(gods.length>60){const q=gods.findIndex(x=>x.st==='end'||x.st==='stop');gods.splice(q<0?0:q,1)}
+      big.last=k;big.at=t+12e5+(dRnd(id,42)%61)*10000;return;
+    }
+    big.at=t+300000;
+  }
+  // добавка опыта в больших событиях: +2 за клетку, до 60 за событие
+  function bigXp(g,p,n,t){const x=g.xp||(g.xp={}),k=Math.min(2*n,BIG_XP-(x[p.u]||0));if(k>0){x[p.u]=(x[p.u]||0)+k;credit(p,k,'bonus',season.start+t)}}
+  // находка в большом событии: первая — обычный ящик (до трёх в день), дальше по 5 жетонов (до 60 в день)
+  function bigBox(g,p,t){
+    const d=dayUTC(season.start+t),q=p.bb&&p.bb.d===d?p.bb:{d,b:0,m:0};g.who[p.u]=(g.who[p.u]||0)+1;
+    if(g.who[p.u]===1&&q.b<3){p.bb={...q,b:q.b+1};godGive(p,'c',1)}else if(q.m<60){p.bb={...q,m:q.m+5};godGive(p,'coin',5)}
+  }
   function dirStep(t){
     if(!dir.size)return;
     for(const key of [...dir.keys()].sort((a,b)=>a-b)){
@@ -6579,7 +6745,7 @@
       const act=s.hit>=0&&t-s.hit<=D_IDLE;
       if(s.j>=0)dSkirmish(c,s,t);
       dEvStep(s,t,act);
-      if(s.ph==='calm'){if(act&&t>=s.at){if(dBlocked(s,t))s.at=t+60000;else dWarn(s,t)}}
+      if(s.ph==='calm'){if(act&&t>=s.at){if(s.ev&&s.ev.k==='cap')s.at=t+30000;else if(dBlocked(s,t))s.at=t+60000;else dWarn(s,t)}}
       else if(s.ph==='warn'){
         if(!act){s.ph='calm';s.at=t+60000}
         else if(t>=s.at){
@@ -6599,6 +6765,7 @@
       }
     }
     for(const [i,w] of dirHP)if(w[0]<=t||own[i]!==w[2])dirHP.delete(i);
+    bigStep(t);
   }
   // мировая война владельца: страна игрока за день теряет от ботов и получает от своих ботов не больше 10% земли без него
   // и 15% при нём; столицу не трогают. n: 2 — потери, 3 — приобретения
@@ -6606,9 +6773,9 @@
     const d=Math.floor((season.start+t)/864e5);let w=warCap.get(v);if(!w||w[0]!==d)warCap.set(v,w=[d,cellsOf[v].length,0,0]);
     return w[n]<Math.ceil(w[1]*(t+1-teamT[v]>D_GONE?.10:.15));
   }
-  const dirSave=()=>({d:structuredClone(dir),c:structuredClone(dirC),g:structuredClone(gods),gq:godSeq,h:[...dirHP].map(([a,b])=>[a,b.slice()]),t:teamT.slice(),w:[...warCap].map(([a,b])=>[a,b.slice()])});
-  function dirLoad(k){dir=structuredClone(k.d);dirC=structuredClone(k.c);gods=structuredClone(k.g);godSeq=k.gq;dirHP=new Map(k.h.map(([a,b])=>[a,b.slice()]));teamT=k.t.slice();warCap=new Map(k.w.map(([a,b])=>[a,b.slice()]))}
-  function dirReset(){dir=new Map();dirC=new Map();gods=[];godSeq=0;dirHP=new Map();teamT=new Float64Array(N+1);warCap=new Map()}
+  const dirSave=()=>({d:structuredClone(dir),c:structuredClone(dirC),g:structuredClone(gods),gq:godSeq,h:[...dirHP].map(([a,b])=>[a,b.slice()]),t:teamT.slice(),w:[...warCap].map(([a,b])=>[a,b.slice()]),b:{...big}});
+  function dirLoad(k){dir=structuredClone(k.d);dirC=structuredClone(k.c);gods=structuredClone(k.g);godSeq=k.gq;dirHP=new Map(k.h.map(([a,b])=>[a,b.slice()]));teamT=k.t.slice();warCap=new Map(k.w.map(([a,b])=>[a,b.slice()]));big={...k.b}}
+  function dirReset(){dir=new Map();dirC=new Map();gods=[];godSeq=0;dirHP=new Map();teamT=new Float64Array(N+1);warCap=new Map();big=bigNew()}
   function defenseStep(t){
     const war=warOrder&&t<warOrder.until?warSkip():null;
     // пока игроков страны нет, боты у неё ничего не отбирают: завоёванное ждёт возвращения (исключение — мировая война)
@@ -6699,7 +6866,7 @@
       if(boss&&p.obs&&c===was&&!outOf(c)?.out){p.obs=false;if(dirOn())dHello(p,e.t);return true}
       if(!C[c]||c===p.ci||outOf(c)?.out||!boss&&!(c===p.first||outOf(p.ci)?.out))return T('Смена команды сейчас недоступна');
       if(boss){if(!p.obs)bossLeft(p,was);p.obs=false}
-      p.ci=c;p.c=C[c].id;p.home=boss||c===p.first?null:C[p.first].id;if(dirOn()){p.lj=-1;p.fr=0;dHello(p,e.t)}
+      p.ci=c;p.c=C[c].id;p.home=boss||c===p.first?null:C[p.first].id;if(dirOn()){p.lj=-1;p.fr=0;if(dir2())teamT[c]=Math.max(teamT[c],e.t+1);dHello(p,e.t)}
       p.caps=capFall.reduce((n,v)=>n+(v===c),0);return true;
     }
     const j=e.i,area=e.op==='area';
@@ -6723,6 +6890,8 @@
       else if(reserve(p,t,store.book(p.u),season).energy>0)p.usedPaidEnergy=(p.usedPaidEnergy||0)+1;
       else return T('Нет энергии');
     }
+    // вернулся после долгого отсутствия — десять минут реванша с первого удара
+    if(dir2()){if(p.lh&&t-p.lh>=REV_GAP)p.rev=t+REV_MS;p.lh=t}
     const res=strike(c,j,area,p.u,'live');
     teamT[c]=e.t+1;if(dirOn()){p.lj=j;dTouch(p,c,e.t,j,res);godTouch(p,e.t,res)}
     trackStats(p.stats,res,c);
@@ -6750,6 +6919,7 @@
     credit(p,xp,'play',t);
     // штурм: столько же опыта сверху, мимо дневного лимита
     if(xp&&stormOn(t))credit(p,xp,'bonus',t);
+    else if(xp&&p.rev>t){const d=dayUTC(t);if(p.rvd!==d){p.rvd=d;p.rvx=0}const n=Math.min(xp,REV_DAY-p.rvx);if(n>0){p.rvx+=n;credit(p,n,'bonus',t)}}
     if(p.by&&!p.invited&&p.useful.size>=5){
       p.invited=true;const inviter=players.get(p.by);
       if(inviter&&inviter.invites<5){
@@ -6792,8 +6962,98 @@
       }
     }else if(me){me=0;hideHUD()}
   }
-  function applyStream(target=timeNow()){
-    if(!season||liveLoading)return;
+  // ---------- готовый снимок сезона: вход без пересчёта с первого хода ----------
+  // Снимок лежит файлом на сайте (journal/sN-state.bin) или в браузере игрока (IndexedDB, раз в несколько минут).
+  // Берём его, только если сошлись версия игры, список сыгранных до него ходов и донатные звания с покупками. Иначе честно считаем с начала.
+  // История закрасок (для таймлапса) большая: из файла она догружается потом, когда карта уже на экране.
+  const SNAP_V=window.PIXWAR_BUILD||'dev';
+  let boot=null,bootWait=null,booting=false,preFin=null,recMiss=0,recWait=[],recBusy=false,bootSaved=0,bootHow='';
+  const fnv=(x,s)=>{for(let q=0;q<s.length;q++){x^=s.charCodeAt(q);x=Math.imul(x,16777619)}return x};
+  function seqSig(n){let x=2166136261;for(let q=0;q<n;q++){const e=seq[q];x=fnv(x,e.id+JSON.stringify(packEv(e)))}return (x>>>0).toString(36)+'.'+n}
+  function extSig(t){
+    const L=[];for(const [u,p] of supsByU)for(const q of p)if(q.s<t)L.push(u+'|'+q.t+'|'+q.s+'|'+Math.min(q.e,t));
+    return (fnv(fnv(2166136261,L.concat(store.sig(t)).sort().join(';')),JSON.stringify(seasonSeed))>>>0).toString(36);
+  }
+  const bootFits=(b,target)=>!!b&&b.v===SNAP_V&&b.start===season.start&&b.t<=target&&b.cursor<=seq.length&&(b.cursor===seq.length||seq[b.cursor].t>b.t)&&(!b.cursor||seq[b.cursor-1].t<=b.t)&&b.sig===seqSig(b.cursor)&&b.ext===extSig(season.start+b.t);
+  function bootOf(k,rec){return {v:SNAP_V,start:season.start,n:season.n,t:k.t,cursor:k.cursor,sig:seqSig(k.cursor),ext:extSig(season.start+k.t),k,rec:rec?[recT.slice(0,k.recN),recE.slice(0,k.recN)]:null}}
+  function bootUse(b){
+    rewind();restoreCkpt(b.k);if(recT.length<recN+8192){recT=new Uint32Array(recN+65536);recE=new Uint32Array(recN+65536)}
+    if(b.rec){recT.set(b.rec[0]);recE.set(b.rec[1]);recMiss=0}else recMiss=recN;
+    bootHow=b.src||'память';
+  }
+  // упаковка: JSON, а массивы чисел — отдельным куском; Map, Set и бесконечности помечены
+  function snapPack(o){
+    const B=[];let n=0;
+    const enc=x=>{
+      if(typeof x==='number')return Number.isFinite(x)?x:{$n:String(x)};
+      if(!x||typeof x!=='object')return x;
+      if(x instanceof Float64Array&&x.every(q=>q>=0&&q<4294967296&&q===Math.floor(q)))return {$f:enc(Uint32Array.from(x))};
+      if(ArrayBuffer.isView(x)){const u=new Uint8Array(x.buffer,x.byteOffset,x.byteLength),w=x.BYTES_PER_ELEMENT,m=x.length,p=new Uint8Array(u.length);for(let b=0;b<w;b++)for(let i=0;i<m;i++)p[b*m+i]=u[i*w+b];B.push(p);const at=n;n+=p.length;return {$t:x.constructor.name,o:at,n:m}}
+      if(x instanceof Map)return {$m:[...x].map(([a,b])=>[enc(a),enc(b)])};
+      if(x instanceof Set)return {$s:[...x].map(enc)};
+      if(Array.isArray(x))return Array.from(x,q=>q===undefined?null:enc(q));
+      const y={};for(const k in x)if(x[k]!==undefined)y[k]=enc(x[k]);return y;
+    };
+    const j=new TextEncoder().encode(JSON.stringify(enc(o))),out=new Uint8Array(4+j.length+n);new DataView(out.buffer).setUint32(0,j.length);out.set(j,4);let at=4+j.length;for(const p of B){out.set(p,at);at+=p.length}return out;
+  }
+  function snapOpen(u){
+    const jl=new DataView(u.buffer,u.byteOffset).getUint32(0),base=4+jl,TY={Uint8Array,Uint16Array,Int32Array,Uint32Array,Float64Array};
+    const dec=x=>{
+      if(!x||typeof x!=='object')return x;
+      if(Array.isArray(x))return x.map(dec);
+      if(x.$f)return Float64Array.from(dec(x.$f));
+      if(x.$n)return Number(x.$n);if(x.$m)return new Map(x.$m.map(([a,b])=>[dec(a),dec(b)]));if(x.$s)return new Set(x.$s.map(dec));
+      if(x.$t){const T=TY[x.$t],m=x.n,w=T.BYTES_PER_ELEMENT,r=new Uint8Array(m*w);for(let b=0;b<w;b++)for(let i=0;i<m;i++)r[i*w+b]=u[base+x.o+b*m+i];return new T(r.buffer)}
+      const y={};for(const k in x)y[k]=dec(x[k]);return y;
+    };
+    return dec(JSON.parse(new TextDecoder().decode(u.subarray(4,base))));
+  }
+  const gz=async(u,back)=>new Uint8Array(await new Response(new Blob([u]).stream().pipeThrough(back?new DecompressionStream('gzip'):new CompressionStream('gzip'))).arrayBuffer());
+  async function snapFile(url){const r=await fetch(url);if(!r.ok)throw 0;return snapOpen(await gz(new Uint8Array(await r.arrayBuffer()),true))}
+  // хранилище браузера: один снимок на сезон
+  const snapDb=()=>new Promise((ok,no)=>{const q=indexedDB.open('pixwar-snap',1);q.onupgradeneeded=()=>q.result.createObjectStore('s');q.onsuccess=()=>ok(q.result);q.onerror=()=>no(q.error);q.onblocked=()=>no(0)});
+  async function snapGet(id){const d=await snapDb();try{return await new Promise((ok,no)=>{const q=d.transaction('s').objectStore('s').get(id);q.onsuccess=()=>ok(q.result||null);q.onerror=()=>no(q.error)})}finally{d.close()}}
+  async function snapPut(id,o){const d=await snapDb();try{await new Promise((ok,no)=>{const x=d.transaction('s','readwrite'),s=x.objectStore('s');s.clear();s.put(o,id);x.oncomplete=ok;x.onerror=x.onabort=()=>no(x.error)})}finally{d.close()}}
+  const later=(p,ms)=>Promise.race([p,new Promise(ok=>setTimeout(()=>ok(null),ms))]);
+  // что есть готового: своё в браузере и файл на сайте; берём более позднее
+  async function bootLoad(d){
+    if(boot&&boot.start===d.start)return;boot=null;const f=(window.PIXWAR_STATE||{})['s'+d.n];
+    const [a,b]=await Promise.all([later(snapGet('s'+d.n).catch(()=>null),2500),f?later(snapFile(f.s).catch(()=>null),9000):null]);
+    const L=[a&&Object.assign(a,{src:'браузер'}),b&&Object.assign(b,{src:'файл'})].filter(x=>x&&x.v===SNAP_V&&x.start===d.start).sort((x,y)=>y.t-x.t);
+    if(season&&season.start===d.start)boot=L[0]||null;
+  }
+  // история закрасок для таймлапса: догружаем, а если не вышло — пересчитываем сезон
+  async function recNeed(){
+    if(!recMiss||recBusy)return;recBusy=true;const n=recMiss,ep=sessionKey,f=(window.PIXWAR_STATE||{})['s'+season.n];let x=null;
+    try{if(f&&f.r)x=await snapFile(f.r)}catch(e){x=null}
+    recBusy=false;if(ep!==sessionKey||recMiss!==n)return;
+    if(x&&x.start===season.start&&x.T.length>=n){let t=0;for(let q=0;q<n;q++){t+=x.T[q];recT[q]=t;recE[q]=x.E[q]}recMiss=0}
+    else{boot=null;recMiss=0;ckpts=[];dirtyHistory=true;applyStream(sealed?closedAt-1:timeNow())}
+    while(recWait.length)try{recWait.shift()()}catch(e){/* */}
+  }
+  function withRec(fn){if(!recMiss){fn();return}toast(T('Готовлю таймлапс…'),false,6000);recWait.push(()=>{$('#toast').hidden=true;fn()});recNeed()}
+  // раз в несколько минут кладём снимок полутораминутной давности в браузер: следующий вход досчитает только новое
+  async function bootKeep(min){
+    if(!LIVE||!season||liveLoading||lapse||!sealed&&(!seasonActive()||!ckpts.length)||performance.now()-bootSaved<min||typeof indexedDB==='undefined')return;
+    if(sealed&&boot&&boot.t===closedAt-1)return;
+    if(recMiss){recNeed();return}
+    bootSaved=performance.now();try{const b=bootOf(sealed?takeCkpt(closedAt-1):ckpts[0],true);boot=b;await snapPut('s'+season.n,b)}catch(e){/* места нет или хранилище закрыто */}
+  }
+  setInterval(()=>bootKeep(240000),20000);document.addEventListener('visibilitychange',()=>{if(document.hidden)bootKeep(60000)});
+  // первый расчёт — кусочками по четверти секунды, чтобы страница не замирала; на экране проценты
+  const breathe=()=>new Promise(ok=>{const c=new MessageChannel();c.port1.onmessage=ok;c.port2.postMessage(0)});
+  async function bootRun(end,ep){
+    booting=true;dirtyHistory=true;let cur=boot&&bootFits(boot,end())?boot.t:0,step=36e5,first=true;const from=cur;
+    try{
+      while(end()-cur>step*1.3){
+        cur+=step;const a=performance.now();applyStream(cur,true);const ms=performance.now()-a;if(!first)step=Math.max(6e5,Math.min(2592e5,step*Math.max(.3,Math.min(3,220/Math.max(1,ms)))));first=false;
+        showLoad(T('Собираю карту сезона… ')+Math.min(99,Math.round((cur-from)/Math.max(1,end()-from)*100))+'%');await breathe();if(ep!==sessionKey)return false;
+      }
+      applyStream(end());return true;
+    }finally{if(ep===sessionKey)booting=false}
+  }
+  function applyStream(target=timeNow(),mid=false){
+    if(!season||liveLoading&&!booting)return;
     let from=dirtyHistory?-Infinity:dirtyFrom;
     if(cursor<seq.length&&seq[cursor].t<=modelEdge)from=Math.min(from,seq[cursor].t);
     const restart=from<Infinity;
@@ -6802,12 +7062,13 @@
       // поздний ход: откатываемся к последнему снимку раньше него, а не пересчитываем весь сезон
       ckpts=from>-Infinity?ckpts.filter(c=>c.t<from):[];
       const k=ckpts.length?ckpts[ckpts.length-1]:null;
-      if(k){restoreCkpt(k);rollbacks++}else{rewind();rewinds++}
+      if(k){restoreCkpt(k);rollbacks++}else if(boot&&bootFits(boot,target)&&!(from>-Infinity&&from<=boot.t)){bootUse(boot);bootHits++}else{rewind();recMiss=0;rewinds++}
       dirtyHistory=false;dirtyFrom=Infinity;
     }
     try{
       // снимки на сетке каждые 20 с за последние полторы минуты: состояние ровно после всех ходов до этого момента
       const ckUpTo=lim=>{
+        if(mid)return;
         let Tv=Math.max(target-CK_SPAN,ckpts.length?ckpts[ckpts.length-1].t+1:0);Tv=Math.ceil(Tv/CK_GAP)*CK_GAP;
         for(;Tv<=lim;Tv+=CK_GAP){advanceTo(Tv);pushCkpt(Tv)}
       };
@@ -6820,6 +7081,7 @@
       advanceTo(target);
       for(const i of dmgSet)if(!dmgOf(i)){clearDmg(i);modelEdge=Math.max(modelEdge,target)}
     }finally{simClock=null;quietRun=false;playingBack=false}
+    if(mid){cellsDirty=true;req();return}
     reflect();capTick(restart);myDirty=true;vecDirty=true;req();
     if(mine&&typeof results.get(mine.id)==='string'){
       historyItems=historyItems.filter(item=>item.at!==season.start+mine.t);
@@ -6828,7 +7090,7 @@
   }
   // Снимки состояния модели раз в 20 с (последние три). Ход, пришедший с опозданием, откатывает модель
   // к снимку до него — это доли секунды вместо пересчёта всего сезона с первого хода.
-  const CK_GAP=20000,CK_SPAN=90000,CK_KEEP=3;let rollbacks=0,rewinds=0;
+  const CK_GAP=20000,CK_SPAN=90000,CK_KEEP=3;let rollbacks=0,rewinds=0,bootHits=0;
   function pushCkpt(t){ckpts.push(takeCkpt(t));if(ckpts.length>CK_KEEP)ckpts.shift()}
   function takeCkpt(t){
     const sp=[];for(let i=0;i<since.length;i++)if(since[i])sp.push(i);
@@ -7134,21 +7396,30 @@
     resetUI();me=0;historyItems=[];marks.clear();flashes=[];snaps.length=0;lostRecent=[];lossLog=[];awayChecked=false;
     clearTarget();closeStart();hideHUD();panel=null;renderPanel();$('#over').hidden=true;loadLocal();showLoad(T('Загружаю журнал сезона…'));
     clearTimeout(loadTimer);loadTimer=setTimeout(()=>{if(epoch===sessionKey&&liveLoading)onDbErr()},20000);
+    preFin=null;booting=false;recWait=[];bootWait=bootLoad(d).catch(()=>{}).then(()=>{bootWait=null});
     const turns=db.collection(sPath()+'/turns');
-    const receive=qs=>{
+    const receive=async qs=>{
       if(epoch!==sessionKey||sealed||qs.metadata?.fromCache||qs.metadata?.hasPendingWrites)return;
       // первый пересчёт ждёт донатные звания: от них зависят запас и заряд
       if(liveLoading&&!supReady){supWait.push(()=>receive(qs));return}
       if(liveLoading&&!store.ready()){store.whenReady(()=>receive(qs));return}
       // состав, выбранный до старта, должен быть на месте раньше первого пересчёта: без него чужие ходы сыплются
       if(liveLoading&&!rosterSeen&&Date.now()-enterAt<8000){setTimeout(()=>receive(qs),120);return}
+      // готовый снимок и итоги закончившегося сезона нужны раньше расчёта, иначе карта посчитается дважды
+      if(liveLoading&&!booting&&(bootWait||Date.now()>=season.start+SEASON&&!hall.has('s'+season.n))&&Date.now()-enterAt<9000){setTimeout(()=>receive(qs),100);return}
+      if(booting){for(const doc of qs.docs||[])loadTurn(doc);return} // ход пришёл во время первого расчёта: он сам до него дойдёт
       if(liveLoading&&Array.isArray(qs.docs)){for(const doc of qs.docs)loadTurn(doc)}
       else for(const ch of qs.docChanges())if(ch.type!=='removed'&&!ch.doc.metadata?.hasPendingWrites)loadTurn(ch.doc);
-      const first=liveLoading;liveLoading=false;netState=T('В сети');clearTimeout(loadTimer);
-      const n=players.size;applyStream();
+      const first=liveLoading;clearTimeout(loadTimer);const n=players.size;
+      if(first){
+        const f=hall.get('s'+season.n);
+        if(f&&finFits(f)){closedAt=f.end-season.start;const en=JSON.parse(f.entries||'{}');seq=seq.filter(e=>e.t<closedAt&&inPages(e.id,en));preFin=f}
+        if(!await bootRun(()=>preFin?closedAt-1:timeNow(),epoch)||epoch!==sessionKey)return;
+      }
+      liveLoading=false;netState=T('В сети');if(!first)applyStream();
       if(first){
         $('#load').hidden=true;computeLabels();snap();capTick(true);focusTick(true);renderAll();
-        setTimeout(()=>{cerCheck();chainCheck()},2600);
+        setTimeout(()=>{cerCheck();chainCheck()},2600);setTimeout(()=>{if(epoch===sessionKey&&(!boot||timeNow()-boot.t>6e5))bootKeep(-1)},6000);
         if(!me&&seedPending()){showLoad(T('Ставлю тебя в команду…'));setTimeout(()=>{if(!me&&season){$('#load').hidden=true;hideHUD();openStart()}},6000)}
         else if(!me&&isObs()){obsOn();setTimeout(newsAuto,1300)}
         else if(!me){hideHUD();openStart();setTimeout(newsAuto,1300)}else{
@@ -7246,13 +7517,14 @@
     data.hidden=[...players.values()].filter(p=>p.anon).map(p=>p.u);
     return data;
   }
+  // итоги подходят к загруженному журналу: ни одной страницы не потерялось
+  function finFits(d){if(!d||d.n!==season.n||d.start!==season.start)return false;const E=JSON.parse(d.entries||'{}');return !Object.entries(E).some(([k,n])=>!ledger.has(k+'_'+String(n-1).padStart(3,'0')))}
   function useFinish(d){
-    if(!season||liveLoading||!d||d.n!==season.n||d.start!==season.start||sealed)return;
+    if(!season||liveLoading||sealed||!finFits(d))return;
     const entries=JSON.parse(d.entries||'{}');
-    if(Object.entries(entries).some(([k,n])=>!ledger.has(k+'_'+String(n-1).padStart(3,'0'))))return;
     sealed=true;closedAt=d.end-season.start;
-    seq=seq.filter(e=>e.t<closedAt&&inPages(e.id,entries));
-    dirtyHistory=true;applyStream(closedAt-1);
+    // первый расчёт уже дошёл до конца сезона — второй раз не считаем
+    if(preFin!==d||dirtyHistory||dirtyFrom<Infinity){seq=seq.filter(e=>e.t<closedAt&&inPages(e.id,entries));dirtyHistory=true;applyStream(closedAt-1)}
     if(lapse)closeLapse();overFor=season.n;
     if(Date.now()>=nextAt(d.n,d.end)){setTimeout(()=>{if(!cerCheck(d))chainCheck()},300);return}
     // игроку сначала приглашение на церемонию; обоз с отметкой «уже смотрел» может загрузиться чуть позже
@@ -7618,7 +7890,7 @@
       [T('Звания'),[T('Звания за игру — Ефрейтор, Сержант, Лейтенант, Полковник и Генерал — даются за опыт за последние 30 дней: 300, 1 000, 2 200, 3 800 и 5 500. Они дают запас энергии, быстрый заряд, бомбы, метки союзникам и кнопку «Сбор!». Подробно — в «Бустах».'),T('Донатные звания — Сторонник, Знаменосец, Покровитель, Меценат и Основатель — действуют 30 дней. Бонусы к энергии и бомбам не складываются со званием за игру: действует больший. Оформление (цвет вспышки, девиз, салют, титры) складывается.'),T('Генералы сезона попадают в титры таймлапса отдельной строкой.')]],
       [T('Штурм и помощь отстающим'),[T('Каждый день с 20:00 до 20:30 по Москве (17:00–17:30 UTC) идёт штурм: опыт за закраски удваивается сверх дневного лимита, а все клетки вдвое слабее — карта двигается быстрее всего. За час до начала появляется отсчёт.'),T('Страна, у которой осталась половина родной земли или меньше, держится крепче: её родные клетки ×1,5, а если осталась четверть — ×2. Вместе с бонусом маленьких стран — не больше ×3.')]],
       [T('Столицы и защита'),[T('Возьми город и строго больше половины домашних клеток его зоны 7×7 одной командой. Пока столица под твоим контролем, её боты остановлены. Каждая из первых трёх столиц ускоряет зарядку на 10% от базовой скорости.'),T('Если захватчик потеряет контроль, защитники возобновят работу. Выход к океану даёт защитникам 10%. Каспий не считается.'),LIVE?T('В общей игре боты только отбивают свою землю. Они активнее вечером по местному времени.'):T('В локальной игре боты могут расширяться. После долгого отсутствия моделируется до 20 минут пропущенных ходов.')]],
-      [T('Набеги и события'),[T('Когда ты играешь, соседи-боты иногда нападают. За 30 секунд до удара появляется предупреждение, участок отмечен на карте. Каждый игрок может укрепить несколько клеток. А если вместе взять место сбора врага до удара, набега не будет.'),T('Набег идёт около минуты и берёт не больше 5% земли страны, а городов и столицу не трогает. Потом боты выдыхаются, и две минуты их граница вдвое слабее: верни своё и бей в ответ. Отбитый набег даёт опыт и жетоны каждому участнику, а каждый третий подряд — ещё и ящик.'),T('Чем больше игроков бьётся рядом, тем сильнее набег. У большой страны может быть до восьми фронтов сразу. Если у союзников набег, а у тебя тихо, плашка внизу покажет, где нужна помощь.'),T('Между набегами случаются события: бунт у соседа, караван с грузом, просьба о помощи, наёмники. Без тебя соседи-боты на твою страну не нападают.'),T('Иногда события запускает создатель игры: метеорит, охота на лидера, золотая лихорадка, бесконечный заряд для всех. За минуту до начала появится предупреждение с отсчётом.'),T('Каждые 15 минут игры подряд дают минуту бесконечного заряда: энергия не тратится, экран в золотой рамке.')].concat(dirOn()?[]:T('Это включится 24 декабря в 23:30 по Москве (20:30 UTC).'))],
+      [T('Набеги и события'),[T('Столица соседа рядом с тобой иногда слабеет на 5 минут: это «Операция». Дорога и сама столица отмечены синим и берутся с одного удара, у города останется половина прочности. Возьми город и больше половины зоны — получишь ящик, жетоны и +40 опыта.'),T('Соседи помнят обиды. Отнял у бота 25 клеток — через 10–20 минут он придёт мстить, в полтора раза сильнее обычного. А набеги целятся туда, где твоя граница тоньше всего. Всё это делают только страны, за которые последние двое суток никто не играл.'),T('Раз в 20–30 минут, пока кто-то играет, на карте случается большое событие: война ботов, метеорит, золотая лихорадка или охота. О начале предупреждаем за минуту.'),T('Не заходил три часа — первые 10 минут после первого удара идёт «Реванш»: опыт вдвойне, до 150 сверху в день.'),T('Когда ты играешь, соседи-боты иногда нападают. За 30 секунд до удара появляется предупреждение, участок отмечен на карте. Каждый игрок может укрепить несколько клеток. А если вместе взять место сбора врага до удара, набега не будет.'),T('Набег идёт около минуты и берёт не больше 5% земли страны, а городов и столицу не трогает. Потом боты выдыхаются, и две минуты их граница вдвое слабее: верни своё и бей в ответ. Отбитый набег даёт опыт и жетоны каждому участнику, а каждый третий подряд — ещё и ящик.'),T('Чем больше игроков бьётся рядом, тем сильнее набег. У большой страны может быть до восьми фронтов сразу. Если у союзников набег, а у тебя тихо, плашка внизу покажет, где нужна помощь.'),T('Между набегами случаются события: бунт у соседа, караван с грузом, просьба о помощи, наёмники. Без тебя соседи-боты на твою страну не нападают.'),T('Иногда события запускает создатель игры: метеорит, охота на лидера, золотая лихорадка, бесконечный заряд для всех. За минуту до начала появится предупреждение с отсчётом.'),T('Каждые 15 минут игры подряд дают минуту бесконечного заряда: энергия не тратится, экран в золотой рамке.')].concat(dirOn()?[]:T('Это включится 24 декабря в 23:30 по Москве (20:30 UTC).'))],
       [T('Падение и возвращение'),[T('Если дома не осталось земли, на стартовой территории можно высадиться без соседства. Страна капитулирует, когда у неё остаётся меньше 7% от стартового размера: например, меньше 40 клеток из 569 у Ирака. На спасение есть 32 секунды: отбей землю, чтобы снова стало не меньше. Если своей земли дома нет совсем, а за рубежом 1–20 клеток, отсчёт тоже идёт: верни домашнюю клетку или набери 21.'),T('После потери всей земли или капитуляции команда выбывает на 12 часов. Затем у неё есть 2 часа на возвращение. Нужно удержать 20 клеток или исходный размер, если он меньше. При 20 и менее сохрани хотя бы одну дома. После возвращения правило 7% не действует, пока страна снова не вырастет выше этого порога.'),T('Повторная потеря всех клеток в этом окне не сбрасывает таймер. При неудаче пауза повторится. В паузу можно сменить команду и затем вернуться кнопкой под названием страны.')]],
       [T('Итоги и ресурсы'),[T('Побеждает страна с наибольшей территорией. «Экспансия» учитывает чужую землю, «Прорыв» — относительный прирост от базы не меньше 200 клеток.'),T('Базовый заряд восстанавливается за ')+(LIVE?15:8)+T(' с. Лимиты — 30 зарядов, двойная скорость и 10 бомб. Новый день начинается в 00:00 UTC.')+(LIVE?T(' Новичок получает +100 энергии: они тратятся первыми. Потом 4 часа базовый запас копится на 300% быстрее.'):''),LIVE?T('В личном зачёте каждый переход земли даёт очко, повторно за ту же клетку — через 5 минут. Бонус за команду требует очков. Метки «Атака» и «Защита» ставят только Генералы, метка видна союзникам час.'):T('Локальная тренировка включает бесконечные ресурсы до отключения. Её результаты не попадают в общий рейтинг.')]],
       [T('Обоз: жетоны, ящики, задания'),[T('Жетоны дают за вход раз в день (+10), задания дня (+20…40), каждые 5 взятых клеток (+1, до 60 в день), последний удар по столице (+50), ордена и места в тройке сезона.'),T('Ящики: обычный — каждый день за вход, редкий — за все три задания дня, генеральский — за каждые 7 дней подряд и место в тройке игроков сезона. В ящиках жетоны и предметы.'),T('Предметы: бомба, сухпаёк (+10 энергии до полного запаса), марш-бросок (час заряды в 1,5 раза быстрее, вместе с бонусами не больше ×2) и щит (клетки 3×3 своей страны 10 минут крепче на 1 удар). Каждый можно применить не больше 2–3 раз в день.'),T('В лавке предметы продаются за жетоны — не больше 3 штук каждого в день. Ордена дают за достижения в три степени: бронза, серебро, золото.'),T('Каждый день при входе приходит «Донесение»: итоги вчерашнего дня, звание, серия и новые задания. «Послужной список» в обозе показывает, сколько ты брал клеток по дням.')]],
@@ -7799,6 +8071,8 @@
     welList: () => [...players.values()].map(p => [names.get(p.u) || p.u.slice(0, 5), C[p.ci].n, p.wel ? p.wel.n : null]),
     welP: () => { const p = players.get(myPid); return p && { gift: p.gift || null, fr2: p.fr2 || null, painted: p.stats.painted, wel: p.wel || null, e: { ...p.energy }, cap: capacity(p), ms: interval(p), pid: myPid }; },
     bombN: async n => { const o = []; for (let k = 0; k < n; k++) { const j = myFront.find(i => !canPaint(me, i) && splash(i, me).length); if (j === undefined) { o.push('нет цели'); break; } const r = await submit('area', { c: me, i: j, owner: own[j], sig: areaSignature(splash(j, me)) }); o.push(r === true || typeof r === 'string' ? r : r && r.list ? 'взрыв' : String(r)); await new Promise(z => setTimeout(z, 250)); } const p = players.get(myPid); return { o, счёт: p.storeCount, день: p.storeDay, бомбы: p.bombs, куплено: storeRemaining().bombs }; },
+    awayShow: () => { const o = dirC.get(me); if (o) o.rev = { 1: { n: 30, due: 5, i: 0 }, 2: { n: 30, due: 9, i: 0 } }; showAway(orig, 4 * 36e5); return true; },
+    hitIx: L => L.filter(i => own[i] !== me && !canPaint(me, i)).slice(0, 12).map(i => { submit('hit', { c: me, i, owner: own[i], sig: '' }); return i; }).length, bigS: () => ({ ...big }), revSet: h => { const p = players.get(myPid); p.lh -= h * 36e5; return p.lh; },
     hitN: (n, lim = 1e9) => { let k = 0; for (let g = 0; g < 40 && k < n; g++) { buildMine(); for (const i of myFront.slice(0, lim)) { if (k >= n) break; if (canPaint(me, i)) continue; const o = own[i]; submit('hit', { c: me, i, owner: o, sig: '' }); k++; } } return k; },
     front: n => { if (myDirty) buildMine(); const r = cv.fx.getBoundingClientRect(), out = []; for (const i of myFront) { if (!inView(i)) continue; const [x, y] = xyOf(i); out.push([r.left + sx(x + S / 2), r.top + sy(y + S / 2), i]); if (out.length >= n) break; } return out; },
     owner: i => C[own[i]] ? C[own[i]].id : own[i],
@@ -7909,7 +8183,9 @@
     },
     rb: () => ({ rollbacks, rewinds, ckpts: ckpts.map(c => c.t), unsaved: unsaved(), writers: writers.length }),
     late: (u, cid, dt) => { const c = C.findIndex(x => x && x.id === cid), p = players.get(safeId(u)); if (!p) return 'no player'; let j = -1; for (const i of cellsOf[c]) { for (const m of nbs(i)) if (land(own[m]) && own[m] !== c && !canPaint(c, m)) { j = m; break; } if (j >= 0) break; } const t = timeNow() - dt; const e = { op: 'hit', c, i: j, owner: own[j], sig: '', t, pid: safeId(u), u, id: 'late' + rnd(8) }; addEvent(e); const t0 = performance.now(); applyStream(); return { ms: Math.round(performance.now() - t0), res: typeof results.get(e.id) === 'string' ? results.get(e.id) : 'ok' }; },
-    fullReplay: () => { const t0 = performance.now(); dirtyHistory = true; applyStream(); return Math.round(performance.now() - t0); },
+    snapOut: async () => { const k = sealed ? takeCkpt(closedAt - 1) : ckpts[0], b = bootOf(k, false), T0 = new Uint32Array(k.recN); let p = 0; for (let q = 0; q < k.recN; q++) { T0[q] = recT[q] - p; p = recT[q]; } delete b.rec; const s = await gz(snapPack(b)), r = await gz(snapPack({ start: season.start, T: T0, E: recE.slice(0, k.recN) })); return { t: k.t, n: season.n, recMiss, s: b64(s), r: b64(r) }; },
+    bootI: () => ({ how: bootHow, hits: bootHits, rewinds, recMiss, has: !!boot, t: boot && boot.t, v: SNAP_V }), bootKeep: () => bootKeep(-1), withRec, recSum: () => { let x = 0; for (let i = 0; i < recN; i++) x = (x * 31 + recT[i] * 7 + recE[i]) >>> 0; return [recN, x, recMiss]; },
+    fullReplay: () => { const t0 = performance.now(), b = boot; boot = null; ckpts = []; dirtyHistory = true; applyStream(sealed ? closedAt - 1 : timeNow()); boot = b; return Math.round(performance.now() - t0); },
     seqN: () => seq.length,
     cellsOfC: c => cellsOf[c].slice(), jingLog, mus: () => mus && { n: musCur, paused: mus.paused, t: mus.currentTime, g: musG.gain.value }, musNext, cityCells: () => cityAt.map((i, k) => [i, cities[k].n, cities[k].ci, cities[k].cap]), setEn: n => { const p = players.get(myPid); if (LIVE && p) { p.energy.n = n; p.energy.f = 0; } st.energy.n = n; renderEnergy(); }, setBombs: n => { const p = players.get(myPid); if (LIVE && p) p.bombs = n; st.bombs = n; renderEnergy(); }, pen: penSound, quiz: quiz._t, bagRaw: () => B,
     shopWallet: w => store._wallet(w), shopInject: (u, b) => store.inject(u, b), shopReady: () => store.ready(), season0: () => season && season.start,
