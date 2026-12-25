@@ -2492,6 +2492,8 @@
     else if (x === 'lapse') openLapse();
     else if (x === 'news') { panel = null; renderPanel(); showNews(NEWS.slice(0, 5)); }
     else if (x === 'newseason') { if (LIVE) startNextSeason(false); else newSeason(); }
+    else if (x === 'cergo') { const h = hall.get('s' + b.dataset.n); if (h && !cerCheck(h, true)) { $('#over').hidden = true; startCeremony(h, { replay: true }); } }
+    else if (x === 'cerskip') { const h = hall.get('s' + b.dataset.n); if (h) cerPass(h); }
     else if (x === 'cer') { const h = hall.get('s' + b.dataset.n); if (h) { $('#over').hidden = true; startCeremony(h, { replay: true }); } }
     else if (x === 'firstseason') startNextSeason(false);
     else if (x === 'grant') grantSup(false);
@@ -2752,7 +2754,21 @@
   const cerWanted = h => !!h && h.end > Date.now() - 14 * KDAY && !(B && Array.isArray(B.cer) && B.cer.includes(h.n));
   const playedIn = h => !!(uid && h && Array.isArray(h.pl) && (h.boss && h.boss[0] === uid || h.pl.some(r => Array.isArray(r) && r[0] === uid)));
   // кому и когда показать: один раз каждому, кто играл; старше двух недель — молча отмечаем
-  function cerCheck(h0) {
+  // церемония начинается только по нажатию: сначала приглашение без имён и мест, чтобы не раскрыть итоги раньше времени
+  let cerInv = 0;
+  function cerInvite(h) {
+    if (cerInv === h.n) return true; cerInv = h.n; overFor = season ? season.n : overFor; closeStart(); clearTarget();
+    const nx = nextSeasonAt();
+    $('#overc').innerHTML = '<h2 id="oh" class="stamp"><b>' + esc(T('Сезон ') + h.n + T(' окончен')) + '</b></h2><p class="inv1">' + esc(T('Итоги готовы')) + '</p><p class="mute inv2">' + esc(T('Таймлапс сезона, номинации, лучшие игроки и твоя награда.')) + '</p>' +
+      '<div class="invb"><button type="button" class="btn gold" data-x="cergo" data-n="' + h.n + '">' + esc(T('Смотреть церемонию')) + '</button><button type="button" class="btn" data-x="cerskip" data-n="' + h.n + '">' + esc(T('Сразу к итогам')) + '</button></div>' +
+      (nx ? '<p class="cnn row"><span>' + esc(T('Сезон ') + (season.n + 1) + T(' начнётся через')) + '</span><strong data-cd>' + cdTxt(nx - Date.now()) + '</strong></p>' : '');
+    $('#over').hidden = false; $('#overc').querySelector('[data-x=cergo]').focus({ preventScroll: true }); return true;
+  }
+  function cerPass(h) {
+    seasonRewards(h); if (B && Array.isArray(B.cer) && !B.cer.includes(h.n)) { B.cer.push(h.n); bagTouch(); }
+    if (LIVE && sealed && season.n === h.n) seasonOverLive(); else { $('#over').hidden = true; toast(T('Итоги — в «Рейтинг» → «Зал славы»'), false, 5000); setTimeout(chainCheck, 400); }
+  }
+  function cerCheck(h0, go) {
     if (!LIVE || !B || !bagReady || !uid || CER || liveLoading) return false;
     if (!Array.isArray(B.cer)) B.cer = [];
     const list = (h0 ? [h0] : [...hall.values()]).filter(h => h && h.n >= 1 && !(h.v1 && h.early) && playedIn(h) && !B.cer.includes(h.n)).sort((a, b) => b.n - a.n);
@@ -2761,6 +2777,7 @@
     for (const h of list.slice(1)) if (!B.cer.includes(h.n)) { B.cer.push(h.n); ch = true; }
     const h = list[0];
     if (h.end < Date.now() - 14 * KDAY) { B.cer.push(h.n); bagTouch(); return false; }
+    if (!go) return cerInvite(h);
     seasonRewards(h);
     B.cer.push(h.n); bagTouch();
     startCeremony(h, { fresh: true });
@@ -7165,8 +7182,9 @@
     dirtyHistory=true;applyStream(closedAt-1);
     if(lapse)closeLapse();overFor=season.n;
     if(Date.now()>=d.end+BREAK){setTimeout(()=>{if(!cerCheck(d))chainCheck()},300);return}
-    if(playedIn(d)&&cerWanted(d)&&B&&bagReady)setTimeout(()=>{if(!cerCheck(d))seasonOverLive()},700);
-    else seasonOverLive();
+    // игроку сначала приглашение на церемонию; обоз с отметкой «уже смотрел» может загрузиться чуть позже
+    const ep=sessionKey,show=n=>{if(ep!==sessionKey||!sealed)return;if(uid&&playedIn(d)&&!(B&&bagReady)&&n<40)return setTimeout(()=>show(n+1),200);if(!cerCheck(d))seasonOverLive()};
+    if(uid&&playedIn(d))setTimeout(()=>show(0),300);else seasonOverLive();
   }
   async function tryFinish(){
     if(!season||sealed||finalizing||liveLoading)return;
