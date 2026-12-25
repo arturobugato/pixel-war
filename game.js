@@ -3524,7 +3524,13 @@
         const a = Array.isArray(d.p) ? d.p : [{ t: d.tier, s: d.since, e: d.until }];
         return a.map(q => ({ t: Math.floor(Number(q && q.t)), s: Number(q && q.s) || 0, e: Number(q && q.e) || 0 })).filter(q => q.t >= 1 && q.t <= 5 && q.e > q.s);
       };
-      const touch = (a, b) => { const key = q => q.t + ':' + q.s + ':' + q.e, A = new Set((a || []).map(key)), B = new Set((b || []).map(key)); for (const q of a || []) if (!B.has(key(q))) from = Math.min(from, q.s); for (const q of b || []) if (!A.has(key(q))) from = Math.min(from, q.s); };
+      // с какого момента у игрока что-то изменилось. Если у периода сдвинулся только конец (сняли или сменили
+      // звание), до раннего из двух концов всё было так же — старое начало пересчитывать не нужно
+      const touch = (a, b) => {
+        const map = l => new Map((l || []).map(q => [q.t + ':' + q.s, q])), A = map(a), B = map(b);
+        for (const [k, q] of A) { const w = B.get(k); if (!w) from = Math.min(from, q.s); else if (w.e !== q.e) from = Math.min(from, q.e, w.e); }
+        for (const [k, q] of B) if (!A.has(k)) from = Math.min(from, q.s);
+      };
       for (const ch of qs.docChanges()) {
         const old = sups.get(ch.doc.id);
         if (ch.type === 'removed') { if (old) touch(old.p, []); sups.delete(ch.doc.id); continue; }
