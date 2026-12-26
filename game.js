@@ -3794,12 +3794,13 @@
   function playersTab() {
     const inv = invMap(), key = { p: T('Очки'), cap: T('Захватов'), ret: T('Отбито'), inv: T('Позвал') };
     const val = (pid, p) => plSort === 'inv' ? (inv.get(pid) || 0) : statOf(pid, p)[plSort];
-    const list = [...players.entries()].map(([pid, p]) => [pid, p, val(pid, p)]).sort((a, b) => b[2] - a[2]); let num = 0;
+    // создателя в списке игроков нет (Артур, 27.12): он вне рейтинга и наград
+    const list = [...players.entries()].filter(([, p]) => !isBoss(p.u)).map(([pid, p]) => [pid, p, val(pid, p)]).sort((a, b) => b[2] - a[2]); let num = 0;
     let h = T('<div class="sorts" role="group" aria-label="Сортировка"><span>Сортировать:</span>') + Object.keys(key).map(k => '<button type="button" data-psort="' + k + '" aria-pressed="' + (plSort === k) + '">' + { p: T('Очки'), cap: T('Захватили'), ret: T('Отбили'), inv: T('Позвали') }[k] + '</button>').join('') + '</div>';
     if (!list.length) return h + T('<p class="mute">В этом сезоне пока никто не выбрал страну.</p>');
     h += T('<table><thead><tr><th class="n">#</th><th>Игрок</th><th>Страна</th><th class="n">') + key[plSort] + '</th></tr></thead><tbody>' + list.map(([pid, p, v], n) => {
       const on = onlineU.has(p.u) || pid === myPid;
-      return '<tr' + (pid === myPid ? ' class="mine"' : '') + '><td class="n">' + (isBoss(p.u) ? '—' : ++num) + '</td><td>' + (on ? T('<i class="dot" style="background:var(--good)" title="на карте сейчас"></i> ') : '<i class="dot" style="border:1.5px solid var(--dim)"></i> ') + avatarHtml(p.u) + nameHtml(p.u) + (isBoss(p.u) ? ' <span class="bosst">' + esc(T('создатель')) + '</span>' : '') + (pid === myPid ? T(' <span class="mute">(ты)</span>') : '') + (lookOf(p.u).m ? '<span class="motto sm">«' + esc(lookOf(p.u).m) + '»</span>' : '') + '</td><td' + (supOfU(p.u) >= 2 ? ' class="ff"' : '') + '>' + (p.obs ? esc(T('наблюдает')) : cChip(p.c)) + '</td><td class="n">' + fmt(v) + '</td></tr>';
+      return '<tr' + (pid === myPid ? ' class="mine"' : '') + '><td class="n">' + (++num) + '</td><td>' + (on ? T('<i class="dot" style="background:var(--good)" title="на карте сейчас"></i> ') : '<i class="dot" style="border:1.5px solid var(--dim)"></i> ') + avatarHtml(p.u) + nameHtml(p.u) + (pid === myPid ? T(' <span class="mute">(ты)</span>') : '') + (lookOf(p.u).m ? '<span class="motto sm">«' + esc(lookOf(p.u).m) + '»</span>' : '') + '</td><td' + (supOfU(p.u) >= 2 ? ' class="ff"' : '') + '>' + (p.obs ? esc(T('наблюдает')) : cChip(p.c)) + '</td><td class="n">' + fmt(v) + '</td></tr>';
     }).join('') + '</tbody></table>';
     return h + T('<p class="mute" style="font-size:12.5px">«Захватили» — чужие клетки, «Отбили» — клетки своей страны, которые вернули. В столбце «Позвали» — друзья, за которых начислена награда. Очки даются за взятие клетки, повторно раз в пять минут.</p>');
   }
@@ -3807,11 +3808,11 @@
     const list = [...hall.values()].sort((a, b) => b.n - a.n);
     if (!list.length) return T('<p class="mute">Зал славы пополнится, когда закончится первый сезон: сюда попадут страна-победитель и лучшие игроки.</p>');
     const tot = new Map();
-    for (const s of list) for (const r of s.pl) { if (!Array.isArray(r) || typeof r[0] !== 'string') continue; const o = tot.get(r[0]) || { p: 0, cap: 0, inv: 0, n: 0 }; o.p += Number(r[2]) || 0; o.cap += Number(r[3]) || 0; o.inv += Number(r[5]) || 0; o.n++; tot.set(r[0], o); }
+    for (const s of list) for (const r of s.pl) { if (!Array.isArray(r) || typeof r[0] !== 'string' || isBoss(r[0])) continue; const o = tot.get(r[0]) || { p: 0, cap: 0, inv: 0, n: 0 }; o.p += Number(r[2]) || 0; o.cap += Number(r[3]) || 0; o.inv += Number(r[5]) || 0; o.n++; tot.set(r[0], o); }
     const champs = [...tot.entries()].sort((a, b) => b[1].p - a[1].p).slice(0, 10);
     let h = T('<div class="box"><h3>Лучшие игроки за всё время</h3>') + (champs.length ? T('<table><thead><tr><th class="n">#</th><th>Игрок</th><th class="n">Очков</th><th class="n">Сезонов</th></tr></thead><tbody>') + champs.map(([u, o], n) => '<tr' + (u === uid ? ' class="mine"' : '') + '><td class="n">' + (n + 1) + '</td><td>' + avatarHtml(u) + nameHtml(u) + '</td><td class="n">' + fmt(o.p) + '</td><td class="n">' + o.n + '</td></tr>').join('') + '</tbody></table>' : T('<p class="mute" style="margin:0">Пока пусто.</p>')) + '</div>';
     for (const s of list) {
-      const best = s.pl[0], inv = s.pl.filter(r => Number(r[5]) > 0).sort((a, b) => b[5] - a[5])[0];
+      const best = s.pl.find(r => Array.isArray(r) && !isBoss(r[0])), inv = s.pl.filter(r => Number(r[5]) > 0 && !isBoss(r[0])).sort((a, b) => b[5] - a[5])[0];
       h += T('<div class="box hallS"><h3>Сезон ') + s.n + '</h3><p class="mute" style="margin:0 0 8px;font-size:13px">' + dmy(s.start) + ' — ' + dmy(s.end) + (s.early ? T(' · закончен досрочно') : '') + '</p>';
       if (s.aw) {
         for (const [k2, t2, d2, f] of [['imp', T('Империя'), T('больше всех клеток'), x => fmt(x) + ' ' + plural(x, T('клетка'), T('клетки'), T('клеток'))], ['exp', T('Экспансия'), T('больше всех чужой земли'), x => fmt(x) + ' ' + plural(x, T('клетка'), T('клетки'), T('клеток'))], ['pro', T('Прорыв'), T('рост от старта'), x => pct(x)]]) {
