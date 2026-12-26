@@ -6,7 +6,7 @@
   const EASY = 'ITA BRA AUS USA IND JPN CHN MEX ARG CHL GBR EGY ZAF SAU TUR NOR SWE CAN RUS FRA ESP IDN MDG NZL VNM GRC FIN'.split(' ');
   const MID = 'DEU POL UKR KAZ IRN PAK THA PHL MYS COL PER VEN CUB DZA LBY NGA ETH KEN COD AGO MOZ NAM ISL IRL PRT ROU MMR MNG AFG IRQ SDN BOL HRV KOR TZA'.split(' ');
   const SKIP = new Set('ESH SOL CYN UNK TWN PSE'.split(' '));
-  const MS = 6000, LEAD = 1500, COIN = 3, KEY = 'pixwar-quiz', COLS3 = ['#6F4397', '#1D7F52', '#B8322A'];
+  const MS = 6000, LEAD = 1500, COIN = 1, KEY = 'pixwar-quiz', COLS3 = ['#6F4397', '#1D7F52', '#B8322A'];
   const LET = '1234';
 
   window.createPWQuiz = host => {
@@ -68,7 +68,7 @@
       if (pts) host.earn(pts * COIN); if (pts === 9) b.ch.c++;
       host.save(); return true;
     }
-    const reward = pts => (pts ? '+' + pts * COIN + ' ' + t('жетонов', 'tokens') : t('без жетонов', 'no tokens')) + (pts === 9 ? t(' и обычный ящик', ' and a common crate') : '');
+    const reward = pts => (pts ? '+' + pts * COIN + ' ' + t(pts === 1 ? 'жетон' : pts < 5 ? 'жетона' : 'жетонов', pts === 1 ? 'token' : 'tokens') : t('без жетонов', 'no tokens')) + (pts === 9 ? t(' и обычный ящик', ' and a common crate') : '');
 
     // ---- окно ----
     const head = (r, col) => '<div class="qzh" style="--qc:' + col + '"><div class="qzt"><b>' + t('Пиксельная война', 'Pixel War') + '</b><span>' + r + '</span><button type="button" class="qzx" data-qz="close" aria-label="' + t('Закрыть', 'Close') + '">×</button></div><h2>' + t('Угадай страну', 'Guess the country') + '</h2></div>';
@@ -84,7 +84,7 @@
     function intro() {
       el.innerHTML = '<div class="qzc">' + head(t('3 раунда', '3 rounds'), COLS3[0]) + '<div class="qzend"><p>' +
         t('Страна проступает по клеткам за 6 секунд. Угадай её раньше: 3 очка сразу, потом 2, потом 1.', 'A country appears tile by tile in 6 seconds. Name it early: 3 points at first sight, then 2, then 1.') + '</p>' +
-        (G.mode === 'daily' ? '<p class="mute">' + t('За каждое очко 3 жетона. Одна попытка в день, страны у всех одинаковые.', '3 tokens per point. One try a day, same countries for everyone.') + '</p>' : '<p class="mute">' + t('Тренировка — без награды.', 'Practice — no reward.') + '</p>') +
+        (G.mode === 'daily' ? '<p class="mute">' + t('За каждое очко 1 жетон. Одна попытка в день, страны у всех одинаковые.', '1 token per point. One try a day, same countries for everyone.') + '</p>' : '<p class="mute">' + t('Тренировка — без награды.', 'Practice — no reward.') + '</p>') +
         '<button type="button" class="btn gold" data-qz="go">' + t('Начать', 'Start') + '</button></div></div>';
       focus('[data-qz=go]');
     }
@@ -198,7 +198,7 @@
       card() {
         const s = state(), n = s.a.length;
         return '<div class="box qzcard"><h3>' + t('Разведка дня', 'Daily recon') + '</h3><p>' + (n >= 3 ? t('Сегодня: ', 'Today: ') + '<b>' + sum(s.a) + t(' из 9', ' out of 9') + '</b>' + (s.paid ? ' · ' + reward(sum(s.a)) : '')
-          : t('Угадай три страны по проступающим клеткам. До 27 жетонов, за 9 из 9 — ещё и ящик.', 'Name three countries as their tiles appear. Up to 27 tokens, plus a crate for a perfect 9.')) + '</p>' +
+          : t('Угадай три страны по проступающим клеткам. До 9 жетонов, за 9 из 9 — ещё и ящик.', 'Name three countries as their tiles appear. Up to 9 tokens, plus a crate for a perfect 9.')) + '</p>' +
           '<button type="button" class="btn' + (n >= 3 ? '' : ' gold') + '" data-qz="open">' + (n >= 3 ? t('Итог и тренировка', 'Result and practice') : n ? t('Продолжить', 'Continue') : t('Угадать страны', 'Guess the countries')) + '</button></div>';
       },
       _t: { png, daily, tiers, shapes, state, get G() { return G; } }

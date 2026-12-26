@@ -97,7 +97,7 @@ window.createPWStore=function(host){
       ${badge}<small>PIXEL WAR &nbsp; / &nbsp; ${t('28 ДНЕЙ','28 DAYS')}</small>
       <h3>${product(a.tier===2?'command':'pass')}</h3>
       <p>${a.tier===2?info.command:info.pass}</p>
-      <p>${t('30 уровней, золотая рамка и дополнительные награды.','30 levels, gold frame and extra rewards.')}</p>
+      <p>${t('30 уровней, золотая рамка и дополнительные награды. Чтобы открыть все уровни, нужно около 12 дней игры.','30 levels, gold frame and extra rewards. Unlocking every level takes about 12 days of play.')}</p>
       ${a.tier?`<button type="button" class="pw-btn gold" data-open="prog">${t('Прогресс и награды · до ','Progress and rewards · until ')+date(a.until)}</button>`:buy('pass','gold')}
     </section>
     ${a.tier===2?'':`<section class="pw-command"><div><b>${product(pack)}</b> ${buy(pack,'ink')}</div><p>${info[pack]} ${a.tier===1?date(a.until):t('Срок 28 дней.','Valid for 28 days.')}</p></section>`}
@@ -127,12 +127,13 @@ window.createPWStore=function(host){
     const v=levelState();if(!v)return t('Загрузка…','Loading…');
     const p=g.bag.pass,{level,count}=v;
     const cell=(i,k)=>{
-      const [kind,n]=S.reward(i+1,k==='paid'),got=i<p[k],open=i<level&&!got&&(k==='free'||a.tier),lock=k==='paid'&&!a.tier;
+      const [kind,n]=S.reward(i+1,k==='paid',i+1<=(p.lg||0)),got=i<p[k],open=i<level&&!got&&(k==='free'||a.tier),lock=k==='paid'&&!a.tier;
       return `<span class="${got?'done':open?'ready':lock?'lock':''}">${got?'<b class="pw-ok">✓</b>':rewardIcon(kind)}<em>${rewardText([kind,n])}</em></span>`;
     };
     return `<section class="pw-command pw-lvl"><div><b>${t('Уровень ','Level ')}${level} / 30</b><span>${t('до ','until ')}${date(p.end)}</span></div>
       <div class="pw-bar"><i style="width:${v.xp}%"></i></div>
       <p>${v.max?t('Все уровни открыты','All levels unlocked'):v.xp+' / 100 · '+t('до уровня ','to level ')+(level+1)}</p>
+      ${v.max||g.unlim?'':`<p class="pw-note">${t('За удары сегодня: ','From hits today: ')}<b>${Math.min(p.hx||0,p.hm||S.HIT_DAY)} / ${p.hm||S.HIT_DAY}</b>${(p.hx||0)>=(p.hm||S.HIT_DAY)?t(' · на сегодня всё, дальше задания дня',' · done for today, daily missions still count'):''}</p>`}
       ${button('claim',count?t('Забрать награды','Collect rewards')+' · '+count:t('Все награды забраны','All rewards collected'),'wide '+(count?'gold blink':''),!count)}</section>
       ${a.tier?'':`<section class="pw-command"><div><b>${product('pass')}</b> ${button('tab-offers',t('Подробнее','Details'),'ink')}</div><p>${t('Открывает второй ряд наград, в том числе за уже пройденные уровни.','Unlocks the second row of rewards, including for the levels you already passed.')}</p></section>`}
       <h4>${t('Задания дня','Daily missions')} · +35</h4>
@@ -143,7 +144,7 @@ window.createPWStore=function(host){
         return `<div class="pw-line${ok?' ok':''}"><span>${id==='quiz'&&!ok?`<button type="button" class="linkbtn" data-qz="open">${goals[id]}</button>`:goals[id]}</span><b>${ok?'✓':(d[id]||0)+' / '+n}</b></div>`;
       }).join('')}
       ${g.lost||g.capital?'':`<p class="pw-note">${t('Твоя земля цела, поэтому заданий на её защиту сегодня нет.','Your home land is whole, so there are no missions to defend it.')}</p>`}
-      <p class="pw-note">${g.unlim?`<b>${t('Включён безлимит:','Unlimited mode is on:')}</b> ${t('задания дня засчитываются, а очков за отдельные удары и захваты нет.','daily missions count, but single hits and captures give no progress.')}`:t('За удар по клетке +2 к прогрессу, за захват +3, до 10 за ход.','Each tile hit gives +2 progress and each capture +3, up to 10 per move.')} ${t('Задания обновляются в 00:00 UTC. Энергия выдаётся сухпайками по 10, остаток сохраняется.','Missions reset at 00:00 UTC. Energy becomes 10-unit rations. Remaining units carry over.')}</p>
+      <p class="pw-note">${g.unlim?`<b>${t('Включён безлимит:','Unlimited mode is on:')}</b> ${t('задания дня засчитываются, а очков за отдельные удары и захваты нет.','daily missions count, but single hits and captures give no progress.')}`:t('За удар по клетке +2 к прогрессу, за захват +3, до 75 в день. Задание дня даёт +35. Все 30 уровней — примерно 12 дней игры.','Each tile hit gives +2 progress and each capture +3, up to 75 a day. A daily mission gives +35. All 30 levels take about 12 days of play.')} ${t('Задания обновляются в 00:00 UTC. Энергия выдаётся сухпайками по 10, остаток сохраняется.','Missions reset at 00:00 UTC. Energy becomes 10-unit rations. Remaining units carry over.')}</p>
       <h4>${t('Награды за уровни','Level rewards')}</h4>
       <div class="pw-track"><b>№</b><b>${labels.free}</b><b>${labels.paid}</b>
       ${Array.from({length:30},(_,i)=>`<b class="${i<level?'done':''}${i===level-1?' now':''}">${i+1}</b>`+cell(i,'free')+cell(i,'paid')).join('')}</div>`;

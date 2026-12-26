@@ -109,14 +109,17 @@
     for(const p of book?.periods||[]) for(const t of [p.from,p.to]) if(t>from&&t<=to)times.add(t);
     return [...times].sort((a,b)=>a-b);
   }
-  function reward(level,paid){
+  // old — уровень пройден до 26.12.2026, когда жетонов на бесплатном ряду стало втрое меньше
+  function reward(level,paid,old){
     const special={
       1:[['bomb',1],['bomb',3]],3:[['energy',5],['energy',15]],5:[['bomb',1],['frame',1]],
       7:[['energy',5],['bomb',3]],10:[['bomb',2],['blast',1]],15:[['energy',10],['bomb',5]],
       20:[['bomb',2],['name',1]],25:[['energy',10],['bomb',5]],30:[['medal',1],['veteran',1]]
     };
-    return special[level]?.[Number(paid)]||['coins',paid?25:10];
+    return special[level]?.[Number(paid)]||['coins',paid?25:old?10:3];
   }
+  // очки за удары в день: 30 уровней занимают около 12 дней игры, в самый первый день — втрое больше
+  const HIT_DAY=75, HIT_FIRST=225;
   const goals={take:15,back:5,defend:1,hits:30,assist:1};
   // Три задания — про защиту своей земли. Если защищать нечего, их заменяют другие: засчитывается то из двух, что выполнено первым.
   const swaps={back:['more',30],defend:['quiz',1],assist:['crate',1]};
@@ -128,14 +131,15 @@
       progress.end=access.until; progress.passStart=access.start;
     }
     if (!progress.end||t>=progress.end) resetTrack(progress,t);
-    if (progress.day!==iso(t)) {progress.day=iso(t);progress.daily={};}
+    if (progress.day!==iso(t)) {progress.day=iso(t);progress.daily={};progress.hx=0;progress.hm=progress.xp?HIT_DAY:HIT_FIRST;}
     // день, начатый до появления замен: уже взятые клетки засчитываются
     if (progress.daily.take&&progress.daily.more==null) progress.daily.more=progress.daily.take;
     const level=Math.min(30,1+Math.floor(progress.xp/100)+(access.tier===2?5:0));
+    if (progress.eco!==3) {progress.eco=3;progress.lg=progress.xp?level:0;}
     return {level,progress};
   }
   function resetTrack(p,t){
-    Object.assign(p,{end:t+28*DAY,passStart:0,xp:0,free:0,paid:0,day:'',daily:{}});
+    Object.assign(p,{end:t+28*DAY,passStart:0,xp:0,free:0,paid:0,day:'',daily:{},hx:0,hm:HIT_FIRST,lg:0,eco:3});
   }
   // free — ход при безлимите: задания дня засчитываются, а очки за каждый удар нет, иначе уровни можно накрутить
   function advance(p,stats,t,access,free){
@@ -151,15 +155,18 @@
       if(!was&&goalDone(d,k)) p.xp+=35;
     }
     if(free)p.xp=Math.min(2900,p.xp);
-    else p.xp=Math.min(2900,p.xp+Math.min(10,stats.hits*2+stats.take*3));
+    else {
+      const add=Math.max(0,Math.min(10,stats.hits*2+stats.take*3,(p.hm||HIT_DAY)-(p.hx||0)));
+      p.hx=(p.hx||0)+add;p.xp=Math.min(2900,p.xp+add);
+    }
   }
   function claim(p,t,access){
     const {level}=track(p,t,access),list=[];
     for(const key of access.tier?['free','paid']:['free']){
-      while(p[key]<level)list.push(reward(++p[key],key==='paid'));
+      while(p[key]<level){const n=++p[key];list.push(reward(n,key==='paid',n<=(p.lg||0)));}
     }
     return list;
   }
-  const api=Object.freeze({DAY,LIMIT,FOREVER,catalog,amount,initial,empty,perks,quote,grant,redeem,accept,drops,boundaries,reward,goals,swaps,goalDone,track,advance,claim,iso});
+  const api=Object.freeze({DAY,LIMIT,FOREVER,catalog,amount,initial,empty,perks,quote,grant,redeem,accept,drops,boundaries,reward,goals,swaps,HIT_DAY,goalDone,track,advance,claim,iso});
   if(typeof module==='object'&&module.exports)module.exports=api;else root.PWStore=api;
 })(globalThis);

@@ -1024,6 +1024,8 @@
     COL: [['h', 'YBR', [2, 1, 1]]],
     CUB: [['h', 'BWBWB'], ['p', 'R', [0, 0, 1.3, 1, 0, 2]], ['s', 'W', 0.43, 1, 0.22]],
     AUS: [['r', 'N', 0, 0, 3, 2], ['uj', 0, 0, 1.5, 1], ['s', 'W', 0.75, 1.5, 0.25, 7], ['s', 'W', 2.25, 0.45, 0.11, 7], ['s', 'W', 2.6, 0.92, 0.11, 7], ['s', 'W', 2.25, 1.65, 0.12, 7], ['s', 'W', 1.92, 0.85, 0.11, 7]],
+    SOM: [['r', 'L', 0, 0, 3, 2], ['s', 'W', 1.5, 1, 0.55]],
+    GTM: [['v', 'LWL'], ['c', 'G', 1.5, 1.03, 0.4], ['c', 'W', 1.5, 1.01, 0.3], ['p', 'W', [1.28, 0.5, 1.72, 0.5, 1.5, 1]], ['l', 'T', 1.3, 0.8, 1.7, 1.28, 0.05], ['l', 'T', 1.7, 0.8, 1.3, 1.28, 0.05], ['r', 'Y', 1.32, 0.98, 0.36, 0.2], ['p', 'G', [1.36, 0.72, 1.44, 0.66, 1.52, 0.68, 1.6, 0.82, 1.6, 0.98, 1.68, 1.3, 1.6, 1.3, 1.5, 1, 1.42, 0.92, 1.43, 0.76]], ['p', 'R', [1.45, 0.8, 1.53, 0.84, 1.52, 0.97, 1.44, 0.91]]],
     NZL: [['r', 'N', 0, 0, 3, 2], ['uj', 0, 0, 1.5, 1], ...[[2.25, 0.45], [2.58, 0.92], [2.25, 1.62], [1.94, 0.86]].flatMap(([x, y]) => [['s', 'W', x, y, 0.15], ['s', 'R', x, y, 0.1]])]
   };
   // Флаги остальных стран: только для аватарок в профиле (на карте и в списках остаются прежние)
@@ -1037,7 +1039,6 @@
     LBN: [['h', 'RWR', [1, 2, 1]], ['p', 'G', [1.5, 0.56, 2.05, 1.32, 0.95, 1.32]], ['r', 'T', 1.42, 1.3, 0.16, 0.16]],
     ETH: [['h', 'GYR'], ['c', 'B', 1.5, 1, 0.46], ['s', 'Y', 1.5, 1, 0.36]],
     SSD: [['h', 'KWRWG', [6, 1, 6, 1, 6]], ['p', 'B', [0, 0, 1.2, 1, 0, 2]], ['s', 'Y', 0.4, 1, 0.28]],
-    SOM: [FULL('L'), ['s', 'W', 1.5, 1, 0.55]],
     KEN: [['h', 'KWRWG', [6, 1, 6, 1, 6]], ['p', 'K', [1.5, 0.3, 1.9, 1, 1.5, 1.7, 1.1, 1]], ['p', 'R', [1.5, 0.5, 1.76, 1, 1.5, 1.5, 1.24, 1]], ['c', 'W', 1.5, 1, 0.11]],
     MWI: [['h', 'KRG'], ['a', 'R', 1.5, 0.67, 0.42, Math.PI, 2 * Math.PI]],
     TZA: [['p', 'G', [0, 0, 3, 0, 0, 2]], ['p', 'S', [3, 0, 3, 2, 0, 2]], ['p', 'Y', [0, 2, 0, 1.4, 2.1, 0, 3, 0, 3, 0.6, 0.9, 2]], ['p', 'K', [0, 2, 0, 1.6, 2.4, 0, 3, 0, 3, 0.4, 0.6, 2]]],
@@ -1072,7 +1073,7 @@
     QAT: [['v', 'WM', [1, 2]], ...[0, 1, 2, 3, 4, 5, 6, 7, 8].map(q => ['p', 'W', [0.98, q * 0.2222, 1.36, (q + 0.5) * 0.2222, 0.98, (q + 1) * 0.2222]])],
     BWA: [['h', 'LWKWL', [9, 1, 4, 1, 9]]], ZWE: [['h', 'GYRKRYG'], ['p', 'W', [0, 0, 1.3, 1, 0, 2]], ['s', 'R', 0.46, 1, 0.34], ['c', 'Y', 0.46, 1, 0.13]],
     HTI: [['h', 'BR'], ['r', 'W', 1, 0.62, 1, 0.76], ['p', 'G', [1.5, 0.7, 1.8, 1.2, 1.2, 1.2]]], DOM: [FULL('B'), ['r', 'R', 1.5, 0, 1.5, 1], ['r', 'R', 0, 1, 1.5, 1], ['x', 'W', 1.5, 0.36], ['c', 'G', 1.5, 1, 0.13]],
-    TCD: [['v', 'NYR']], KWT: [['h', 'GWR'], ['p', 'K', [0, 0, 0.8, 0.667, 0.8, 1.333, 0, 2]]], SLV: [['h', 'BWB'], ['c', 'Y', 1.5, 1, 0.24], ['c', 'B', 1.5, 1, 0.12]], GTM: [['v', 'LWL'], ['c', 'G', 1.5, 1, 0.26], ['c', 'W', 1.5, 1, 0.16]],
+    TCD: [['v', 'NYR']], KWT: [['h', 'GWR'], ['p', 'K', [0, 0, 0.8, 0.667, 0.8, 1.333, 0, 2]]], SLV: [['h', 'BWB'], ['c', 'Y', 1.5, 1, 0.24], ['c', 'B', 1.5, 1, 0.12]],
     TLS: [FULL('R'), ['p', 'Y', [0, 0, 1.6, 1, 0, 2]], ['p', 'K', [0, 0, 1.1, 1, 0, 2]], ['s', 'W', 0.38, 1, 0.26]],
     BRN: [FULL('Y'), ['p', 'W', [0, 0.1, 3, 1, 3, 1.45, 0, 0.55]], ['p', 'K', [0, 0.55, 3, 1.45, 3, 1.9, 0, 1]], ['l', 'R', 1.5, 0.55, 1.5, 1.4, 0.12], ['a', 'R', 1.5, 1, 0.42, 0.2, 2.94]],
     DZA: [['v', 'GW'], ['cr', 'R', 1.5, 1, 0.46, 0.11, 'W'], ['r', 'G', 1.34, 0.76, 0.16, 0.48], ['s', 'R', 1.74, 1, 0.22]],
@@ -1721,7 +1722,7 @@
     if (segs.children.length !== m) segs.innerHTML = '<i></i>'.repeat(m);
     [...segs.children].forEach((el, n) => { el.className = n < e.n ? 'on' : n === e.n && part > 0 ? 'part' : ''; if (n === e.n) el.style.setProperty('--p', Math.round(part * 100) + '%'); });
     const spare=storeRemaining().energy;
-    const wp = LIVE ? players.get(myPid) : null, gn = unl() ? 0 : giftLeft(wp) + frLeft(wp), wl = unl() ? 0 : welLeft(wp), wn = gn + wl, wf = !unl() && !wl && welFast(wp, Date.now()), rl = rushLeft(), inf = unl() || rl > 0, box = $('#energy');
+    const wp = LIVE ? players.get(myPid) : null, gn = unl() ? 0 : giftLeft(wp) + frLeft(wp) + qxLeft(wp), wl = unl() ? 0 : welLeft(wp), wn = gn + wl, wf = !unl() && !wl && welFast(wp, Date.now()), rl = rushLeft(), inf = unl() || rl > 0, box = $('#energy');
     if (rl) for (const el of segs.children) el.className = 'on';
     box.classList.toggle('rush', rl > 0);
     $('#ecount').textContent = inf ? '∞' : e.n + '/' + m + (spare?' +'+spare:'');
@@ -2726,7 +2727,8 @@
     } catch (e) { /* следующий вход повторит */ }
   }
   // данные церемонии из записи зала славы
-  const POD_COINS = [200, 120, 80];
+  // тройка игроков и тройка стран: за первый сезон — как было объявлено, со второго втрое меньше
+  const podCoin = (n, k) => (n >= 2 ? [70, 40, 25] : [200, 120, 80])[k] || 0, landCoin = (n, k) => (n >= 2 ? [35, 20, 10] : [100, 60, 30])[k] || 0;
   function cerFor(h) {
     const aw = [];
     for (const [k, t, d, col, f] of NOMS) {
@@ -2741,7 +2743,7 @@
     if (ok(M.cells)) hm.push([T('Больше всех закрасил'), M.cells, fmt(Number(M.cells[2]))]);
     if (ok(M.city)) hm.push([T('Решающие удары по городам'), M.city, fmt(Number(M.city[2]))]);
     const pl = Array.isArray(h.pl) ? h.pl.filter(r => Array.isArray(r) && typeof r[0] === 'string') : [];
-    const pod = pl.filter(r => Number(r[2]) > 0 || Number(r[6]) > 0).slice(0, 5).map((r, i) => ({ u: r[0], c: Math.max(0, cidOf(r[1])), n: Number(r[6]) || Number(r[2]) || 0, pt: !(Number(r[6]) > 0), coins: POD_COINS[i] || 0 }));
+    const pod = pl.filter(r => Number(r[2]) > 0 || Number(r[6]) > 0).slice(0, 5).map((r, i) => ({ u: r[0], c: Math.max(0, cidOf(r[1])), n: Number(r[6]) || Number(r[2]) || 0, pt: !(Number(r[6]) > 0), coins: podCoin(h.n, i) }));
     const k = uid ? pl.findIndex(r => r[0] === uid) : -1;
     let mine = null;
     if (k >= 0) {
@@ -3905,8 +3907,8 @@
   const RANK_PERKS = [null,
     [T('Значок ☆ у имени'), T('+2 к запасу энергии')],
     [T('+4 к запасу энергии'), T('Заряд в 1,1 раза быстрее'), T('Синее имя в рейтинге')],
-    [T('+6 к запасу энергии'), T('Заряд в 1,2 раза быстрее'), T('Метки союзникам: «Атака сюда» и «Защита сюда»'), T('+5 жетонов в день')],
-    [T('+8 к запасу энергии'), T('Заряд в 1,35 раза быстрее'), T('+1 бомба раз в 2 дня'), T('Кнопка «Сбор!»: раз в день зовёт твою страну в бой через Discord'), T('+5 жетонов в день')],
+    [T('+6 к запасу энергии'), T('Заряд в 1,2 раза быстрее'), T('Метки союзникам: «Атака сюда» и «Защита сюда»'), T('+2 жетона в день')],
+    [T('+8 к запасу энергии'), T('Заряд в 1,35 раза быстрее'), T('+1 бомба раз в 2 дня'), T('Кнопка «Сбор!»: раз в день зовёт твою страну в бой через Discord'), T('+2 жетона в день')],
     [T('+10 к запасу энергии'), T('Заряд в 1,5 раза быстрее'), T('+1 бомба каждый день'), T('Золотое имя и место в титрах «Генералы сезона»'), T('Всё остальное, что у Полковника')]];
   function rankBox() {
     const x = myXp(), r = rankOf(x), next = r < 5 ? RANK[r + 1] : 0, pct = next ? Math.min(100, Math.round((x - RANK[r]) / (next - RANK[r]) * 100)) : 100, g = st.xpDay === today() ? st.xpG || 0 : 0;
@@ -3953,9 +3955,9 @@
     shield: { n: T('Щит'), d: T('клетки 3×3 твоей страны на 10 минут крепче на 1 удар'), price: 80, day: 3 }
   };
   const ITEM_KEYS = ['bomb', 'ration', 'march', 'shield'];
-  const SHIELD_MS = 600000, MARCH_MS = 3600000, COIN_LOGIN = 10, CELL_COIN_CAP = 60, BUY_DAY = 3, CAP_COIN = 50;
+  const SHIELD_MS = 600000, MARCH_MS = 3600000, COIN_LOGIN = 3, CELL_COIN_CAP = 20, CELL_COIN = 15, BUY_DAY = 3, CAP_COIN = 17;
   const CHESTS = { s: { n: T('Сезонная посылка'), col: '#A9342B', how: T('за участие в сезоне') }, c: { n: T('Обычный ящик'), col: '#7C6A3E', how: T('каждый день за вход') }, r: { n: T('Редкий ящик'), col: '#2457A6', how: T('за все три задания дня') }, g: { n: T('Генеральский ящик'), col: '#8A5A00', how: T('за каждые 7 дней подряд и места в тройке сезона') } };
-  const QPOOL = [['paint', 40, 25], ['foe', 20, 30], ['retake', 5, 30], ['hits', 10, 25], ['big', 10, 35], ['capz', 3, 40], ['city', 1, 40], ['bomb', 1, 20], ['pocket', 1, 40]];
+  const QPOOL = [['paint', 40, 8], ['foe', 20, 10], ['retake', 5, 10], ['hits', 10, 8], ['big', 10, 12], ['capz', 3, 13], ['city', 1, 13], ['bomb', 1, 7], ['pocket', 1, 13]];
   const cellsW = n => n + ' ' + plural(n, T('клетку'), T('клетки'), T('клеток'));
   const qText = (k, n) => ({ paint: T('Закрась ') + cellsW(n), foe: T('Захвати ') + cellsW(n) + T(' у других стран'), retake: T('Отбей ') + cellsW(n) + T(' своей страны'), hits: T('Нанеси ') + n + ' ' + plural(n, T('удар'), T('удара'), T('ударов')) + T(' по крепким клеткам'), big: T('Захвати ') + cellsW(n) + T(' у страны крупнее твоей'), capz: T('Закрась ') + cellsW(n) + T(' в зоне чужой столицы'), city: T('Возьми город'), bomb: T('Взорви бомбу'), pocket: T('Закрой котёл') }[k] || k);
   const ORDERS = [
@@ -3971,7 +3973,7 @@
     ['bond', T('Боевое братство'), T('ходов подарено другим'), b => b.tot.gv, [100, 500, 2000]],
     ['chest', T('Интендант'), T('ящиков вскрыто'), b => b.tot.ch, [5, 30, 100]]
   ];
-  const ORD_COIN = [20, 50, 150], ORD_LV = [T('бронза'), T('серебро'), T('золото')], ORD_COL = ['#9A6A3A', '#7F8A93', '#B8911C'];
+  const ORD_COIN = [7, 17, 50], ORD_LV = [T('бронза'), T('серебро'), T('золото')], ORD_COL = ['#9A6A3A', '#7F8A93', '#B8911C'];
   const COIN = '<svg class="coin" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.6"/><path d="M8 4.4l1.1 2.3 2.5.3-1.8 1.7.5 2.5L8 10l-2.3 1.2.5-2.5-1.8-1.7 2.5-.3z"/></svg>';
   const ICON = {
     bomb: '<svg viewBox="0 0 24 24"><circle cx="10" cy="14" r="7" fill="currentColor" stroke="none"/><path d="M14.5 9.5l2.5-2.5"/><path d="M18.5 2.5v2M21.5 5.5h-2M20.6 3.4l-1.3 1.3"/></svg>',
@@ -3982,7 +3984,7 @@
   };
   // «Разведка дня»: викторина «угадай страну» (quiz.js); награда — только жетоны и ящик
   const quiz = window.createPWQuiz({
-    lang: LANG, esc, today: () => today(), world: () => ({ C, orig, cols: COLS }), flag: (c, h) => flagImg(c, h),
+    lang: LANG, esc, today: () => today(), world: () => ({ C, orig: origAll, cols: COLS }), flag: (c, h) => flagImg(c, h),
     bag: () => (bagReady ? B : null), save: () => bagTouch(), earn: n => earn(n), track: k => track(k), qr: qrDraw,
     member: () => !LIVE || !!(window.PIXWAR_AUTH && window.PIXWAR_AUTH.member && window.PIXWAR_AUTH.member()),
     pid: () => (LIVE && me ? myPid : ''), closed: () => { if (panel === 'bag') renderPanel(); quizDot(); }
@@ -3992,7 +3994,7 @@
   const shieldHP = i => { const s = shields.get(i); return s && s[0] === own[i] && seasonT() < s[1] ? 1 : 0; };
   function newBag() {
     return { v: 1, t: 0, pass:{}, coins: 0, it: { bomb: 0, ration: 0, march: 0, shield: 0 }, ch: { c: 0, r: 0, g: 0, s: 0 }, dd: '', q: [], qr: 0, qChest: 0, rd: '', h: {},
-      tot: { p: 0, r: 0, f: 0, hits: 0, cap: 0, b: 0, q: 0, best: 0, sm: 0, ch: 0, inv: 0, gv: 0 }, ord: {}, cc: { d: '', n: 0, a: 0 }, invS: '', buy: { d: '', n: {} }, szn: [], szl: [], caps: [], skd: '', inv0: 0, march: 0, snap: null, qz: {}, cer: [], sord: [], rw: {}, gf: { s: 0, n: 0 }, raid: { s: 0, c: 0, r: 0, d: '', n: 0, k: 0 }, dc: { l: 0, s: 0, w: 0, q: 0 }, rb: 0, gv: { s: 0, n: 0 }, mu: [], gd: { s: 0, coin: 0, c: 0, r: 0, g: 0 } };
+      tot: { p: 0, r: 0, f: 0, hits: 0, cap: 0, b: 0, q: 0, best: 0, sm: 0, ch: 0, inv: 0, gv: 0 }, ord: {}, cc: { d: '', n: 0, a: 0 }, invS: '', buy: { d: '', n: {} }, szn: [], szl: [], caps: [], skd: '', inv0: 0, march: 0, snap: null, qz: {}, cer: [], sord: [], rw: {}, gf: { s: 0, n: 0 }, raid: { s: 0, c: 0, r: 0, d: '', n: 0, k: 0 }, dc: { l: 0, s: 0, w: 0, q: 0 }, rb: 0, gv: { s: 0, n: 0 }, mu: [], gd: { s: 0, coin: 0, c: 0, r: 0, g: 0 }, eco: 3, oc: { c: 0, r: 0, g: 0, s: 0 } };
   }
   // старые сохранения дополняем недостающими полями
   function fixBag(o) {
@@ -4001,6 +4003,8 @@
     if(!b.pass||typeof b.pass!=='object'||Array.isArray(b.pass))b.pass={};
     for (const k of ITEM_KEYS) b.it[k] = Math.max(0, Math.floor(Number(b.it[k]) || 0));
     for (const k in CHESTS) b.ch[k] = Math.max(0, Math.floor(Number(b.ch[k]) || 0));
+    // жетонов стало втрое меньше: ящики, полученные до этого, открываются по старым правилам
+    if (o.eco !== 3) { b.eco = 3; b.oc = { ...b.ch }; } b.oc = Object.assign(newBag().oc, b.oc);
     b.tot = Object.assign(newBag().tot, b.tot); b.coins = Math.max(0, Math.floor(Number(b.coins) || 0));
     if (!Array.isArray(b.q)) b.q = [];
     return b;
@@ -4051,7 +4055,7 @@
       const keep = dayUTC(Date.now() - 40 * KDAY); for (const k in B.h) if (k < keep) delete B.h[k];
       bagTouch();
     }
-    if (LIVE && !liveLoading && myTier() >= 3 && B.rkd !== d) { B.rkd = d; earn(5); bagTouch(); }
+    if (LIVE && !liveLoading && myTier() >= 3 && B.rkd !== d) { B.rkd = d; earn(2); bagTouch(); }
     const sd = st && st.streak ? st.streak.days || 0 : 0;
     if (sd > B.tot.sm) { B.tot.sm = sd; bagTouch(); }
     if (sd >= 7 && sd % 7 === 0 && B.skd !== d) { B.skd = d; B.ch.g++; stamp(T('Генеральский ящик'), sd + T(' дней подряд')); bagTouch(); setTimeout(() => crateFall('g'), 2600); }
@@ -4089,10 +4093,10 @@
     if (op === 'area') { B.tot.b++; qAdd('bomb', 1); }
     qAdd('paint', taken.length); qAdd('foe', foe); qAdd('retake', ret); qAdd('hits', hits.length); qAdd('capz', capz); qAdd('city', city); qAdd('big', big);
     if (res.pocket && res.pocket.length) qAdd('pocket', 1);
-    // 1 жетон за каждые 5 взятых клеток, не больше 60 в день
+    // 1 жетон за каждые 15 взятых клеток, не больше 20 в день
     if (B.cc.d !== today()) B.cc = { d: today(), n: 0, a: 0 };
     B.cc.a += taken.length;
-    while (B.cc.a >= 5 && B.cc.n < CELL_COIN_CAP) { B.cc.a -= 5; B.cc.n++; earn(1); }
+    while (B.cc.a >= CELL_COIN && B.cc.n < CELL_COIN_CAP) { B.cc.a -= CELL_COIN; B.cc.n++; earn(1); }
     if (B.cc.n >= CELL_COIN_CAP) B.cc.a = 0;
     const tag = seasonTag(); if (taken.length && !B.szl.includes(tag)) { B.szl.push(tag); if (B.szl.length > 60) B.szl.shift(); }
     ordTick(false); bagTouch();
@@ -4118,8 +4122,8 @@
       if (again && Array.isArray(B.cer)) B.cer = B.cer.filter(n => n !== h.n);
       const row = h.pl[k], cp = Array.isArray(h.top) ? h.top.findIndex(r => Array.isArray(r) && r[0] === row[1]) : -1;
       const won = NOMS.map(x => x[0]).filter(x => h.aw && Array.isArray(h.aw[x]) && h.aw[x][0] === row[1] && Number(h.aw[x][1]) > 0);
-      const coins = (POD_COINS[k] || 0) + ([100, 60, 30][cp] || 0), g = (k < 3 ? 1 : 0) + won.length;
-      const c1 = Math.max(0, coins - (old ? old.coins || 0 : 0)), g1 = Math.max(0, g - (old ? old.g || 0 : 0)); if (!had) B.ch.s = (B.ch.s || 0) + 1; B.ch.g += g1;
+      const coins = podCoin(h.n, k) + landCoin(h.n, cp), g = (k < 3 ? 1 : 0) + won.length;
+      const c1 = Math.max(0, coins - (old ? old.coins || 0 : 0)), g1 = Math.max(0, g - (old ? old.g || 0 : 0)); if (!had) B.ch.s = (B.ch.s || 0) + 1; B.ch.g += g1; if (h.n < 2) { if (!had) B.oc.s++; B.oc.g += g1; }
       for (const w of ['p', ...won]) if (!B.sord.some(q => q[0] === h.n && q[1] === w)) B.sord.push([h.n, w]);
       if (c1) { B.coins += c1; hist(today())[4] += c1; }
       B.rw[key] = { coins, s: 1, g, ord: ['p', ...won], place: k + 1 };
@@ -4141,18 +4145,18 @@
   }
   // ---------- ящики ----------
   const pick = a => a[(Math.random() * a.length) | 0];
-  function rollChest(k) {
+  function rollChest(k, old) {
     const out = { coins: 0, it: {} }, add = (i, n) => { out.it[i] = (out.it[i] || 0) + n; };
-    if (k === 'c') { const r = Math.random(); if (r < 0.5) out.coins = 15 + ((Math.random() * 16) | 0); else if (r < 0.65) add('bomb', 1); else if (r < 0.85) add('ration', 1); else add('march', 1); }
-    else if (k === 'r') { out.coins = 30 + ((Math.random() * 31) | 0); add(pick(ITEM_KEYS), 1); add(pick(ITEM_KEYS), 1); }
-    else if (k === 's') { out.coins = 80 + ((Math.random() * 41) | 0); add('bomb', 2); add('shield', 1); add(pick(ITEM_KEYS), 1); }
-    else { out.coins = 100; add('bomb', 3); add('shield', 2); add('march', 1); }
+    if (k === 'c') { const r = Math.random(); if (r < 0.5) out.coins = old ? 15 + ((Math.random() * 16) | 0) : 5 + ((Math.random() * 6) | 0); else if (r < 0.65) add('bomb', 1); else if (r < 0.85) add('ration', 1); else add('march', 1); }
+    else if (k === 'r') { out.coins = old ? 30 + ((Math.random() * 31) | 0) : 10 + ((Math.random() * 11) | 0); add(pick(ITEM_KEYS), 1); add(pick(ITEM_KEYS), 1); }
+    else if (k === 's') { out.coins = old ? 80 + ((Math.random() * 41) | 0) : 27 + ((Math.random() * 14) | 0); add('bomb', 2); add('shield', 1); add(pick(ITEM_KEYS), 1); }
+    else { out.coins = old ? 100 : 35; add('bomb', 3); add('shield', 2); add('march', 1); }
     return out;
   }
   function openChest(k, hit) {
     if (!B || !CHESTS[k] || B.ch[k] < 1) return;
     B.ch[k]--; B.tot.ch++;
-    const got = rollChest(k);
+    const old = B.oc[k] > 0; if (old) B.oc[k]--; const got = rollChest(k, old);
     B.coins += got.coins; hist(today())[4] += got.coins;
     for (const i in got.it) B.it[i] += got.it[i];
     ordTick(false); bagTouch(); showChest(k, got, hit);
@@ -4800,7 +4804,7 @@
         (!q.done && !B.qr ? '<button type="button" class="linkbtn" data-bag="reroll" data-n="' + n + T('">Заменить</button>') : '') + '</div></div>';
     });
     h += '<p class="mute" style="margin:6px 0 0;font-size:12.5px">' + (B.qr ? T('Замену на сегодня уже использовал.') : T('Одно задание в день можно заменить на другое.')) + (B.qChest ? T(' Редкий ящик за сегодня получен.') : '') + '</p></div>';
-    h += T('<div class="box"><h3>Жетоны</h3><div class="rw"><span>Вход в игру за день</span><span>+') + COIN_LOGIN + T(' и обычный ящик</span></div><div class="rw"><span>Задание дня</span><span>+20…40</span></div><div class="rw"><span>Каждые 5 взятых клеток</span><span>+1, до ') + CELL_COIN_CAP + T(' в день</span></div><div class="rw"><span>Последний удар по столице</span><span>+') + CAP_COIN + T('</span></div><div class="rw"><span>Орден</span><span>+20, +50, +150</span></div><div class="rw"><span>Тройка игроков сезона</span><span>+200, +120, +80 и генеральский ящик</span></div><div class="rw"><span>Твоя страна в тройке сезона</span><span>+100, +60, +30</span></div>') +
+    h += T('<div class="box"><h3>Жетоны</h3><div class="rw"><span>Вход в игру за день</span><span>+') + COIN_LOGIN + T(' и обычный ящик</span></div><div class="rw"><span>Задание дня</span><span>+7…13</span></div><div class="rw"><span>Каждые 15 взятых клеток</span><span>+1, до ') + CELL_COIN_CAP + T(' в день</span></div><div class="rw"><span>Последний удар по столице</span><span>+') + CAP_COIN + T('</span></div><div class="rw"><span>Орден</span><span>+7, +17, +50</span></div><div class="rw"><span>Тройка игроков сезона</span><span>+70, +40, +25 и генеральский ящик</span></div><div class="rw"><span>Твоя страна в тройке сезона</span><span>+35, +20, +10</span></div>') +
       T('<p class="mute" style="margin:6px 0 0;font-size:12.5px">Сегодня за захваты: ') + (B.cc.d === today() ? B.cc.n : 0) + T(' из ') + CELL_COIN_CAP + '.</p></div>';
     return h;
   }
@@ -4844,7 +4848,7 @@
     return '<svg class="medal" viewBox="0 0 40 48" aria-hidden="true"><path d="M12 2h7l4 12h-7zM28 2h-7l-4 12h7z" fill="' + (lv ? '#B8322A' : '#C9CCC4') + '"/><circle cx="20" cy="30" r="14" fill="' + col + '"/><circle cx="20" cy="30" r="10.5" fill="none" stroke="rgba(255,255,255,.55)" stroke-width="1.4"/><path d="M20 22.5l2.2 4.6 5 .6-3.7 3.4 1 5-4.5-2.5-4.5 2.5 1-5-3.7-3.4 5-.6z" fill="rgba(255,255,255,' + (lv ? '.92' : '.6') + ')"/></svg>';
   }
   function ordersView() {
-    let h = T('<div class="box"><h3>Ордена</h3><p class="mute" style="margin:0 0 6px;font-size:13px">У каждого ордена три степени: бронза, серебро, золото. За степень — 20, 50 и 150 жетонов.</p><div class="orders">');
+    let h = T('<div class="box"><h3>Ордена</h3><p class="mute" style="margin:0 0 6px;font-size:13px">У каждого ордена три степени: бронза, серебро, золото. За степень — 7, 17 и 50 жетонов.</p><div class="orders">');
     for (const [k, nm, what, f, th] of ORDERS) {
       const v = f(B) || 0, lv = B.ord[k] || 0, next = th[lv];
       h += '<div class="order">' + medal(lv) + '<div><b>' + esc(nm) + '</b><span>' + (lv ? ORD_LV[lv - 1] : T('ещё нет')) + '</span><span class="mute">' + (next ? fmt(Math.min(v, next)) + T(' из ') + fmt(next) + ' · ' + what : T('высшая степень · ') + fmt(v) + ' ' + what) + '</span></div></div>';
@@ -4868,7 +4872,7 @@
     const nx = [[2, T('+5 к запасу энергии')], [3, T('заряд в 1,5 раза быстрее')], [5, T('+1 бомба каждый день')], [7, T('ещё +5 к запасу и генеральский ящик')]].find(([n]) => n > sd);
     h += T('<p>Серия: ') + sd + ' ' + plural(sd, T('день'), T('дня'), T('дней')) + T(' подряд') + (nx ? T(' · через ') + (nx[0] - sd) + ' ' + plural(nx[0] - sd, T('день'), T('дня'), T('дней')) + ': ' + nx[1] : '') + '.</p>';
     h += T('<p style="margin-top:6px"><b>Задания дня</b></p><ul class="rq">') + B.q.map(q => '<li' + (q.done ? ' class="done"' : '') + '>' + esc(qText(q.k, q.n)) + ' <span class="mute">+' + q.c + '</span></li>').join('') + '</ul>';
-    h += '<p class="mute" style="margin:4px 0 0">+' + COIN_LOGIN + T(' жетонов за вход · всего ') + fmt(B.coins) + '</p>';
+    h += '<p class="mute" style="margin:4px 0 0">+' + COIN_LOGIN + ' ' + plural(COIN_LOGIN, T('жетон'), T('жетона'), T('жетонов')) + T(' за вход · всего ') + fmt(B.coins) + '</p>';
     if (B.ch.c > 0) h += T('<button type="button" class="btn gold" data-bag="open" data-k="c">Вскрыть ящик дня</button>');
     return h;
   }
@@ -5029,7 +5033,7 @@
   }
   $('#rushpop').onclick = () => { clearTimeout(rushPopT); $('#rushpop').hidden = true; };
 
-  const RD_COIN = 10, RD_COIN_DAY = 100, RD_BOX_DAY = 3;
+  const RD_COIN = 3, RD_COIN_DAY = 30, RD_BOX_DAY = 3;
   // значки событий: rdHov — под мышкой, rdTap — раскрыт пальцем, rdNew — только появился, rdFold — свёрнутые набеги
   let rdKeyI = '', rdHov = '', rdHovT = 0, rdTap = '', rdTapT = 0, rdNew = '', rdNewT = 0, rdShown = '', rdWarm = false, rdPtr = '';
   const rdFold = new Set(), rdMet = new Set(), rdSvg = r => r.k === 'god' || r.gd ? GOD_IC[r.ic.slice(2)] : RD_IC[r.ic];
@@ -5091,7 +5095,7 @@
   function renderRaid() {
     const el = $('#raid'); if (!el) return;
     raidHello(); raidPay();
-    const s = rdFront(), t = LIVE && season ? timeNow() : 0, rows = crBusy() ? [] : (s ? rdRows(s, t).map(r => Object.assign(r, { id: r.k === 'ev' ? 'e' + s.key + '.' + s.ev.id : 'r' + s.key + '.' + s.id, ph: r.k, own: r.k === 'warn' || r.k === 'raid' })) : []).concat(revRow(t), godRows(t, s));
+    const s = rdFront(), t = LIVE && season ? timeNow() : 0, rows = crBusy() ? [] : (s ? rdRows(s, t).map(r => Object.assign(r, { id: r.k === 'ev' ? 'e' + s.key + '.' + s.ev.id : 'r' + s.key + '.' + s.id, ph: r.k, own: r.k === 'warn' || r.k === 'raid' })) : []).concat(evRow(t), revRow(t), godRows(t, s));
     const now = performance.now(), ids = new Set(rows.map(r => r.id)), onb = !$('#onb').hidden;
     if (rdHov && !ids.has(rdHov)) rdHov = ''; if (rdTap && (now > rdTapT || !ids.has(rdTap))) rdTap = '';
     // набег на свою страну раскрыт, пока игрок сам его не свернёт; прочее — первые пять секунд
@@ -5146,6 +5150,134 @@
     if (!rdLive() || rdBusy) return; rdBusy = true;
     try { if (await submit('dir', { c: me, k: 1, i }) === true) { gotoCell(i, false); toast(T('Граница укреплена. Чем больше игроков укрепит, тем прочнее участок'), false, 4500); } }
     finally { rdBusy = false; renderRaid(); }
+  }
+  // ---------- события с выбором: карточка над картой ----------
+  // Считает всё движок (qStep и vStep), здесь показ, кнопки и итог. Карту под карточкой видно, красить можно дальше.
+  const EV = { key: '', html: '', from: 0, seen: 0, shown: 0, res: null, resT: 0, off: '', vote: '', busy: false, open: 0 }, EV_LOCK = 700;
+  const EV_IC = {
+    q: '<svg viewBox="0 0 24 24"><path d="M4 9h16v11H4zM8 9l9-6M8 14.500h3M15 13v3M18 13v3"/></svg>',
+    s: '<svg viewBox="0 0 24 24"><path d="M5 3h11l3 3v15H5zM8 9h8M8 13h8M8 17h5"/></svg>',
+    v: '<svg viewBox="0 0 24 24"><path d="M4 11h16v10H4zM8 11l3-8 6 2-2 6M9 15h6"/></svg>',
+    x: '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>'
+  };
+  const evFlag = (c, h) => { if (!C[c]) return ''; let u = ''; try { u = flagBitmap(C[c].id, h).toDataURL('image/png'); } catch (e) { return ''; } return '<img class="flag" src="' + u + '" width="' + Math.round(h * 1.5) + '" height="' + h + '" alt="">'; };
+  const evMove = n => (n > 0 ? '+' : '−') + Math.abs(n) + ' ' + plural(Math.abs(n), T('заряд'), T('заряда'), T('зарядов'));
+  // что будет: коротко, теми же словами и до выбора, и в итоге
+  function evEf(ef) {
+    const L = []; if (ef.b > 0) L.push(T('+1 бомба')); if (ef.b < 0) L.push(T('−1 бомба')); if (ef.s) L.push(T('щит на 10 минут')); if (ef.w) L.push(T('граница слабее 2 минуты'));
+    if (ef.e) L.push(evMove(ef.e)); if (ef.l) L.push(T('энергия вдвое медленнее 2 минуты')); if (ef.f) L.push(T('энергия вдвое быстрее 3 минуты'));
+    return L.join(', ') || T('ничего не изменится');
+  }
+  // «до 21 клетки», «до 73 клеток»
+  const cellsTo = n => n + ' ' + (n % 10 === 1 && n % 100 !== 11 ? T('клетки') : T('клеток'));
+  function evEfV(ef, c, f) {
+    const L = [], sz = Math.max(1, cellsOf[c].length), pc = n => { const p = Math.round(n / sz * 100); return p ? ' (' + p + '%)' : ''; };
+    if (ef.g) { const n = vG(c, f, ef.g); L.push(T('забираем до ') + cellsTo(n)); } if (ef.x) { const n = vN(c, ef.x); L.push(T('теряем до ') + cellsTo(n) + pc(n)); }
+    if (ef.e) L.push(T('всем ') + evMove(ef.e)); if (ef.tr) L.push(T('час мира с соседом')); return L.join(', ') || T('ничего не изменится');
+  }
+  const evBad = ef => (ef.b < 0 && !ef.e) || ef.e < 0 || ef.x > 0 || !!ef.w || (ef.l && !ef.f && !ef.s);
+  const evOdds = (O, fx, tx) => O.map(([p, ef]) => { const q = fx(ef); return '<i class="' + (evBad(q) ? 'm' : 'p') + '">' + (O.length > 1 ? '<u>' + p + '%</u> ' : '') + esc(tx(q)) + '</i>'; }).join('');
+  function evQuiz(c) {
+    const y = c.a[c.y], n = i => C[c.a[i]].n;
+    if (c.k === '?c') return { h: '<b class="evq">' + esc(T('Столица страны ') + C[y].n + '?') + '</b>', o: c.a.map(v => capOf[v].n) };
+    if (c.k === '?o') return { h: '<b class="evq">' + esc(T('Столица какой страны: ') + capOf[y].n + '?') + '</b>', o: [n(0), n(1), n(2)] };
+    return { h: '<b class="evq">' + esc(T('Чей это флаг?')) + '</b><span class="evf">' + evFlag(y, 54) + '</span>', o: [n(0), n(1), n(2)] };
+  }
+  // голоса по вариантам: доля в процентах и место; равные делят место, без голосов места нет
+  const evShare = n => { const all = n.reduce((a, b) => a + b, 0); return n.map((k, o) => ({ o, k, pc: all ? Math.round(k / all * 100) : 0, pl: k ? 1 + n.filter(x => x > k).length : 0 })); };
+  const evPl = x => '<em class="pl' + (x.pl === 1 ? ' top' : '') + '">' + (x.pl || '–') + '</em>';
+  const evBar = x => '<span class="evp"><i style="width:' + x.pc + '%"></i></span>';
+  // таблица мест: лидер сверху; порядок при равенстве — как в карточке
+  const evRank = (O, n, my) => '<ol class="evr">' + evShare(n).sort((a, b) => b.k - a.k || a.o - b.o).map(x => '<li class="' + (x.pl === 1 ? 'top' : '') + (x.o === my ? ' my' : '') + '">' + evPl(x) + '<b>' + esc(O[x.o][0]) + (x.o === my ? ' <small>' + esc(T('твой голос')) + '</small>' : '') + '</b><strong>' + x.pc + '%</strong>' + evBar(x) + '</li>').join('') + '</ol>';
+  const evCount = n => { const k = n.reduce((a, b) => a + b, 0); return k ? T('Проголосовало: ') + k : T('Пока никто не проголосовал'); };
+  const evNow = () => { const p = rdLive() ? players.get(myPid) : null; return p && !p.obs && dir2() ? p : null; };
+  function evHead(ic, small, big, foe) {
+    return '<div class="evh"><span class="evi" aria-hidden="true">' + EV_IC[ic] + '</span><span class="evt"><small>' + esc(small) + '</small><b>' + esc(big) + '</b></span>' + (foe ? '<span class="evn">' + evFlag(foe, 12) + esc(C[foe].n) + '</span>' : '') + '<i class="evs"></i></div>';
+  }
+  function renderEv() {
+    const el = $('#evc'); if (!el) return; const p = evNow(), t = LIVE && season ? timeNow() : 0, now = performance.now(), v = p && dCo(p.ci).v;
+    // итог личной карточки: только что посчитан движком
+    if (p && p.q && p.q.r) { const r = p.q.r; if (EV.seen !== r.id && t - r.t < 15000 && EV.shown === r.id) { EV.res = { q: r }; EV.resT = now + 5500; evDone(r); } EV.seen = r.id; }
+    if (v && v.r) { const r = v.r, k = 'v' + r.id; if (EV.vote !== k && t - r.t < 20000 && EV.off !== '') evVoteDone(r); EV.vote = k; }
+    if (EV.off === '') EV.off = '-'; // первый проход после входа: старые итоги не показываем
+    let c = null, vote = false, html = '', till = 0, len = 1;
+    if (p && !crBusy() && $('#onb').hidden && $('#away').hidden && !document.hidden) {
+      if (v && v.c && t < v.c.till && !(EV.res && now < EV.resT)) { c = v.c; vote = true; till = c.till; len = V_MS; }
+      else if (EV.res && now < EV.resT) { c = EV.res; }
+      else if (p.q && p.q.c && t < p.q.c.till && EV.off !== 'q' + p.q.c.id) { c = p.q.c; till = c.till; len = Q_MS; }
+    }
+    if (!c) { if (!el.hidden) { el.hidden = true; el.innerHTML = ''; EV.key = EV.html = ''; stage.classList.remove('hasev'); } return; }
+    const key = c === EV.res ? 'r' + (c.q ? c.q.id : 'v' + c.v.id) : (vote ? 'v' : 'q') + c.id;
+    if (key !== EV.key) { EV.key = key; EV.from = now; if (c !== EV.res) evBlip(vote); if (!vote && c !== EV.res) EV.shown = c.id; }
+    if (c === EV.res) html = evResult(c);
+    else if (vote) {
+      const Q = VS[c.k], can = p.stats.painted >= V_MIN, my = c.vo[p.u], n = Q.o.map((_, o) => Object.values(c.vo).filter(x => x === o).length), W = evShare(n);
+      // проголосовал или не может голосовать — карточка сжимается, чтобы не закрывать карту
+      if ((my != null || !can) && EV.open !== c.id) html = evHead('v', T('Решает вся страна'), Q.t, c.f) + evRank(Q.o, n, my) + '<p class="evl">' + esc(can ? evCount(n) : T('Голосуют те, кто взял хотя бы 20 клеток за сезон')) + ' <button type="button" class="evmore" data-ev="open" data-o="' + c.id + '">' + esc(can ? T('Изменить') : T('Подробнее')) + '</button></p>';
+      else html = evHead('v', T('Решает вся страна'), Q.t, c.f) + '<p>' + esc(Q.x) + '</p><div class="evo evv">' + Q.o.map(([a, O], o) => '<button type="button" data-ev="v" data-o="' + (c.id * 8 + o) + '"' + (can ? '' : ' disabled') + ' aria-pressed="' + (my === o) + '"><b>' + evPl(W[o]) + '<span class="nm">' + esc(a) + '</span><strong>' + W[o].pc + '% <small>' + esc(T('голосов')) + '</small></strong></b>' + evBar(W[o]) + '<span>' + evOdds(O, x => x, x => evEfV(x, p.ci, c.f)) + '</span></button>').join('') + '</div><p class="evl">' +
+        esc(!can ? T('Голосуют те, кто взял хотя бы 20 клеток за сезон') : my == null ? evCount(n) + T('. Победит вариант, за который больше голосов') : T('Можно передумать, пока идёт отсчёт')) + '</p>';
+    } else if (c.y != null) {
+      const Q = evQuiz(c); html = evHead('q', T('Радиоперехват'), T('Назови пароль'), 0) + Q.h + '<div class="evo evw">' + Q.o.map((a, o) => '<button type="button" data-ev="q" data-o="' + (c.id * 8 + o) + '"><b>' + esc(a) + '</b></button>').join('') + '</div><p class="evl">' + esc(T('Верно: ') + evMove(Q_YES) + T(' · ошибка: ') + evMove(Q_NO)) + '</p>';
+    } else {
+      const Q = QS[c.k]; html = evHead('s', T('Событие для тебя'), Q.t, c.f) + '<p>' + esc(Q.x) + '</p><div class="evo">' + Q.o.map(([a, O], o) => '<button type="button" data-ev="q" data-o="' + (c.id * 8 + o) + '"><b>' + esc(a) + '</b><span>' + evOdds(O, x => qEf(x, c), evEf) + '</span></button>').join('') + '</div><p class="evl">' + esc(T('Не ответишь — ничего не потеряешь')) + '</p>';
+    }
+    if (html !== EV.html) {
+      const f = document.activeElement && el.contains(document.activeElement) ? document.activeElement.dataset.o : ''; EV.html = html;
+      el.innerHTML = html + (vote || c === EV.res && c.v ? '' : '<button type="button" class="evx" data-ev="x" aria-label="' + esc(T('Закрыть')) + '">' + EV_IC.x + '</button>') + '<span class="evb"><i></i></span>';
+      el.className = c === EV.res ? 'res ' + (c.bad ? 'bad' : 'good') : vote ? 'vote' : ''; if (f) { const b = el.querySelector('[data-o="' + f + '"]'); if (b) b.focus({ preventScroll: true }); }
+    }
+    if (el.hidden) { el.hidden = false; stage.classList.add('hasev'); }
+    rdPlace(); // высота строк под карточкой меняется вместе с текстом
+    const left = c === EV.res ? (EV.resT - now) / 5500 : Math.max(0, (till - t) / len), s = el.querySelector('.evs'), tx = c === EV.res ? '' : rdTime(till - t);
+    if (s && s.textContent !== tx) s.textContent = tx; el.querySelector('.evb i').style.width = (Math.min(1, left) * 100).toFixed(1) + '%'; el.classList.toggle('hot', c !== EV.res && till - t < 10000);
+  }
+  function evResult(c) {
+    if (c.q) {
+      const r = c.q, y = r.y != null, Q = y ? null : QS[r.k]; c.bad = y ? r.x === 1 : evBad({ ...r.got, e: r.got.e || 0, w: r.got.w ? 1 : 0, s: r.got.s != null });
+      const g = { ...r.got, s: r.got.s != null, w: r.got.w && r.got.w.length }, big = y ? (r.x ? T('Неверно') : T('Верно!')) : Q.o[r.o][1][r.x][2];
+      const sub = y && r.x ? T('Правильный ответ: ') + (r.k === '?c' ? capOf[r.a[r.y]].n : C[r.a[r.y]].n) + ' · ' : '';
+      return evHead(y ? 'q' : 's', y ? T('Радиоперехват') : Q.t, big, 0) + '<p class="evg">' + esc(sub + evEf(g)) + '</p>';
+    }
+    const r = c.v, Q = VS[r.k]; c.bad = r.d < 0; const gain = r.d ? (r.d > 0 ? '+' : '−') + cellsN(Math.abs(r.d)) : '', ef = Q.o[r.o][1][r.x][1];
+    return evHead('v', T('Страна решила: ') + Q.o[r.o][0], (ef.x || ef.g) && !r.d ? T('Обошлось без боя.') : Q.o[r.o][1][r.x][2], r.f) + '<p class="evg">' + esc([gain, ef.e && r.who.includes(rdMe()) ? evMove(ef.e) : '', ef.tr ? T('час мира с соседом') : ''].filter(Boolean).join(' · ') || T('ничего не изменится')) + '</p>' + (r.d < 0 ? '<p class="evl">' + esc(T('10 минут эти клетки берутся с одного удара. Верните их!')) + '</p>' : '') + '<p class="evl evs3">' + evShare(r.n).sort((x, y) => y.k - x.k || x.o - y.o).map(x => '<span' + (x.o === r.o ? ' class="on"' : '') + '>' + esc(Q.o[x.o][0]) + ' <b>' + x.pc + '%</b></span>').join('') + '</p>';
+  }
+  function evBlip(vote) { if (vote) { jingle('war-0'); return; } if (document.hidden) return; tone(740, 0.07, { g: 0.1 }); tone(988, 0.1, { g: 0.1, at: 0.11 }); }
+  function evDone(r) {
+    const g = r.got, bad = r.y != null ? r.x === 1 : g.b < 0 && !g.e || g.e < 0 || g.w; renderEnergy();
+    if (document.hidden) return; if (bad) { tone(330, 0.12, { g: 0.12 }); tone(220, 0.2, { g: 0.12, at: 0.13 }); } else { tone(784, 0.08, { g: 0.1 }); tone(1175, 0.14, { g: 0.1, at: 0.09 }); }
+  }
+  function evVoteDone(r) {
+    if (r.o < 0) { if (!document.hidden) toast(T('Никто не проголосовал. Всё осталось как было'), false, 4000); return; }
+    EV.res = { v: r }; EV.resT = performance.now() + 7000; renderEnergy(); if (r.d < 0) { jingle('city-lost'); if (navigator.vibrate) try { navigator.vibrate([60, 40, 60]); } catch (e) { /* */ } } else if (r.d > 0) jingle('city-won');
+  }
+  $('#evc').addEventListener('click', async e => {
+    const b = e.target.closest('[data-ev]'); if (!b || b.disabled) return; const k = b.dataset.ev, p = evNow();
+    if (k === 'open') { EV.open = +b.dataset.o; renderEv(); return; }
+    if (k === 'x') { if (EV.res) EV.resT = 0; else if (p && p.q && p.q.c) EV.off = 'q' + p.q.c.id; renderEv(); return; }
+    // карточка только что появилась под пальцем: первое касание было не ей
+    if (EV.busy || !p || performance.now() - EV.from < EV_LOCK) return; EV.busy = true;
+    try { await submit('dir', { c: p.ci, k: k === 'v' ? 3 : 2, i: +b.dataset.o }); EV.open = 0; } finally { EV.busy = false; renderEv(); }
+  });
+  if (window.ResizeObserver) new ResizeObserver(() => stage.style.setProperty('--eh', ($('#evc').hidden ? 0 : $('#evc').offsetHeight + 8) + 'px')).observe($('#evc'));
+  // земля, потерянная решением страны: 10 минут её легко вернуть
+  const evLost = () => { const p = evNow(), r = p && dCo(p.ci).v && dCo(p.ci).v.r; return r && r.cells.length && timeNow() - r.t < V_BACK ? r : null; };
+  function evRow(t) {
+    const r = evLost(); if (!r) return []; const L = r.cells.filter(i => own[i] !== me); if (!L.length) return [];
+    const j = L.find(i => nbs(i).some(n => own[n] === me));
+    return [{ k: 'ev', id: 'vl' + r.id, ph: 'on', ic: 'mut', fl: flagImg(r.f, 18), b: T('Верните землю'), p: C[r.f].n + T(' · клетки берутся с одного удара · вернули ') + (r.cells.length - L.length) + T(' из ') + r.cells.length, at: r.t + V_BACK, i: j ?? L[0] }];
+  }
+  function drawEv(g, kk, cp) {
+    const r = evLost(), p = evNow(), t = LIVE && season ? timeNow() : 0, now = performance.now(), a = calmMotion ? 0.3 : 0.24 + 0.12 * Math.sin(now / 260); let any = false; g.save();
+    if (r) {
+      if (!EV.pt || EV.pt.id !== r.id || now - EV.pt.t > 400) {
+        const L = r.cells.filter(i => own[i] === r.f);
+        if (!EV.pt || EV.pt.id !== r.id || EV.pt.n !== L.length) { const E = new Path2D(), F = new Path2D(); rdEdge({ beginPath() {}, moveTo: (x, y) => E.moveTo(x, y), lineTo: (x, y) => E.lineTo(x, y) }, L); for (const i of L) { const [x, y] = xyOf(i); F.rect(x, y, S, S); } EV.pt = { id: r.id, n: L.length, L, E, F, m: L.length ? rdMid(L) : null }; }
+        EV.pt.t = now; EV.pt.see = L.some(inView);
+      }
+      const q = EV.pt; if (q.n && q.see) { any = true; if (cp >= 2 && q.n < 400) rdFill(g, kk, q.L, '184,50,42', a, cp >= 7); else if (cp >= 1) { g.fillStyle = 'rgba(184,50,42,' + a.toFixed(3) + ')'; g.fill(q.F); } g.lineWidth = 2.4 / kk; g.strokeStyle = '#B8322A'; g.stroke(q.E); rdChip(g, q.m[0], q.m[1], T('вернуть · 1 удар'), '#B8322A', 0); }
+    }
+    const w = p && p.q && p.q.r && p.q.r.got.w; if (w && t - p.q.r.t < Q_WEAK) { const L = w.filter(i => own[i] === me); if (L.length && L.some(inView)) { any = true; rdFill(g, kk, L, '184,50,42', a, cp >= 7); rdEdge(g, L); g.lineWidth = 2 / kk; g.strokeStyle = '#B8322A'; g.stroke(); } }
+    g.restore(); if (any) req();
   }
   // итоги набегов и событий: штамп, жетоны и ящики каждому участнику. Номер последнего оплаченного лежит в обозе, второй раз не платим
   function raidPay() {
@@ -5223,7 +5355,7 @@
     else { g.beginPath(); g.arc(0, 0, 10, 0, 6.29); g.fillStyle = 'rgba(251,248,238,.94)'; g.fill(); g.lineWidth = 1.5; g.strokeStyle = col; g.stroke(); g.lineWidth = 2; g.beginPath(); g.moveTo(-5, -5); g.lineTo(5, 5); g.moveTo(5, -5); g.lineTo(-5, 5); g.moveTo(-6, 2.500); g.lineTo(-2.500, 6); g.moveTo(6, 2.500); g.lineTo(2.500, 6); g.stroke(); }
     g.restore();
   }
-  function drawRaid(g, kk, cp) { if (rdLive()) for (const s of dFronts(me)) drawFront(g, kk, cp, s); }
+  function drawRaid(g, kk, cp) { if (rdLive()) { for (const s of dFronts(me)) drawFront(g, kk, cp, s); if (dir2()) drawEv(g, kk, cp); } }
   function drawFront(g, kk, cp, s) {
     const t = timeNow(), now = performance.now(), pulse = calmMotion ? 0.6 : (Math.sin(now / 260) + 1) / 2; let any = false;
     const vis = L => L.some(inView), line = (cells, col, w) => { rdEdge(g, cells); g.setLineDash([4 / kk, 3 / kk]); g.lineDashOffset = calmMotion ? 0 : -now / 60 / kk; g.lineWidth = (w || 2) / kk; g.strokeStyle = col; g.stroke(); g.setLineDash([]); };
@@ -5544,7 +5676,7 @@
     full = src0.map((c, v) => (v ? landFull(c) : c));
     rgb = src0.map((c, v) => (v ? tint(c) : c));
     C.forEach((c, v) => { if (c) { c.colFull = rgbHex(full[v]); c.col = rgbHex(rgb[v]); } });
-    orig = unrle(W.rle, COLS * ROWS); own = orig.slice(); resetCore();
+    orig = origAll = unrle(W.rle, COLS * ROWS); own = orig.slice(); resetCore();
     for (const v of orig) if (land(v)) LAND++;
     realOn = new Int32Array(N + 1);
     buildRoutes();
@@ -5561,7 +5693,7 @@
     const live = await capP;
     new ResizeObserver(() => resize()).observe(stage);
     setInterval(simTick, 250);
-    setInterval(() => { renderEnergy(); warUI(); renderStorm(); onbTick(); renderRush(); renderRaid(); godTick(); renderObs(); }, 250);
+    setInterval(() => { renderEnergy(); warUI(); renderStorm(); onbTick(); renderRush(); renderRaid(); renderEv(); godTick(); renderObs(); }, 250);
     setInterval(() => { if(!LIVE&&st&&!st.season.over)streakTick();dmgTick(); outTick(); markSeen(); capTick(false); capitTick(); focusTick(false); renderMarkBtn(); computeLabels(); renderMe(); renderSeason(); funnelTick(); if(panel==='rank'&&!$('#sbody').contains(document.activeElement))renderPanel(); if (!$('#start').hidden && !pv && !$('#picks').contains(document.activeElement)) renderPicks(); }, 2000);
     setInterval(() => { snap(); feedTick(); integrateTick(); }, 10000);
     setInterval(feedTick, 3000);
@@ -5607,10 +5739,23 @@
   const worldNow = () => simClock!==null?(LIVE?season.start:st.season.start)+simClock:Date.now();
   const fortified = i => own[i] !== orig[i] && land(own[i]) && seasonT() - since[i] >= HOLD;
   let changed = new Set(), historyItems=[], quietRun=false, simClock=null;
+  // со 2-го сезона арктические острова (Россия, Канада, Шпицберген) вне игры: на карте они серые, как Гренландия (W.off2 — отрезки: пропуск, длина).
+  // Первый сезон сыгран с ними, поэтому его карта и пересчёт прежние
+  let origAll=null, off2On=false, citiesAll=null;
+  function mapFor(on){
+    if(!W||!W.off2||on===off2On)return;
+    off2On=on;orig=on?origAll.slice():origAll;
+    if(on)for(let q=0,i=0;q<W.off2.length;q+=2){i+=W.off2[q];orig.fill(GRAY,i,i+=W.off2[q+1])}
+    LAND=0;start0.fill(0);for(const v of orig)if(land(v)){LAND++;start0[v]++}
+    buildRoutes();buildNbr();comp0=null;landIdx=portIdx=null;origFor=-1;
+    // города на этих островах с карты уходят
+    citiesAll=citiesAll||cities;cities=on?citiesAll.filter(c=>orig[Math.floor(c.y/S)*COLS+Math.floor(c.x/S)]!==GRAY):citiesAll;cityAt=cityWas=null;cityFor=0;cityT.clear();buildCityHP();
+  }
   function buildRoutes(){
     routes=[]; portOf.clear();
     const endpoint=cells=>{const [x,y]=xyOf(cells[0]);return {cells,x:x+S/2,y:y+S/2}};
     for(const [n,left,right,small] of W.pathsV2){
+      if(orig[left[0]]===GRAY||orig[right[0]]===GRAY)continue;
       const a=endpoint(left), b=endpoint(right), r={n:LANG==='en'&&EN.strait&&EN.strait[n]||n,a,b,small}; routes.push(r);
       for(const [from,to] of [[a,b],[b,a]])for(const i of from.cells){
         if(!portOf.has(i))portOf.set(i,[]);
@@ -5642,7 +5787,7 @@
     if (a.length >= BRK_N && !(brkLast.get(key) > t - BRK_GAP)) { brkLast.set(key, t); brk.delete(key); wEvent('brk', v, old, i, BRK_N); }
     if (brk.size > 2000) for (const [kk, arr] of brk) if (!arr.length || arr[arr.length - 1] <= t - BRK_WIN) brk.delete(kk);
   }
-  const WICON = { cap: '🏛', capback: '🛡', fall: '✖', back: '↩', brk: '⚔', pocket: '◎' };
+  const WICON = { vl: '✖', vw: '⚔', cap: '🏛', capback: '🛡', fall: '✖', back: '↩', brk: '⚔', pocket: '◎' };
   function wText(e) {
     const n = c => c && C[c] ? C[c].n : '—', cap = capOf[e.a] ? capOf[e.a].n : '';
     if (e.k === 'cap') return T('Пала столица ') + cap + ' (' + n(e.a) + ') → ' + n(e.b);
@@ -5650,6 +5795,8 @@
     if (e.k === 'fall') return T('Страна исчезла с карты: ') + n(e.a) + (e.b ? ' → ' + n(e.b) : '');
     if (e.k === 'back') return T('Страна вернулась на карту: ') + n(e.a);
     if (e.k === 'brk') return T('Прорыв фронта: ') + n(e.a) + ' → ' + n(e.b) + ' · ' + e.n + T(' клеток за 10 мин');
+    if (e.k === 'vl') return T('Страна потеряла провинцию: ') + n(e.a) + ' → ' + n(e.b) + ' · ' + cellsN(e.n);
+    if (e.k === 'vw') return T('Страна забрала провинцию: ') + n(e.a) + ' ← ' + n(e.b) + ' · ' + cellsN(e.n);
     if (e.k === 'pocket') return T('Котёл закрыт: ') + n(e.a) + (e.b ? ' → ' + n(e.b) : '') + ' · ' + e.n + ' ' + plural(e.n, T('клетка'), T('клетки'), T('клеток'));
     return '';
   }
@@ -6125,7 +6272,7 @@
   const WEL_N=100, WEL_MS=4*36e5, WEL_X=4, WEL_T0=(/^localhost$/.test(location.hostname)&&window.__welT0)||Date.UTC(2026,11,23,16,35);
   const welNew=(s,t)=>!s&&LIVE&&season&&(season.shopRules===1||t>=WEL_T0);
   const welLeft=p=>p&&p.wel?p.wel.n:0;
-  const GIFT_MAX=1000, giftLeft=p=>p&&p.gift?p.gift.n:0, extraLeft=p=>giftLeft(p)+welLeft(p)+frLeft(p);
+  const GIFT_MAX=1000, giftLeft=p=>p&&p.gift?p.gift.n:0, qxLeft=p=>p&&p.qx||0, extraLeft=p=>giftLeft(p)+welLeft(p)+frLeft(p)+qxLeft(p);
   // Подарки ходов между игроками: сначала уходят обычные заряды дарителя, потом купленные. Обычных — до 50 в день на дарителя
   // и столько же на получателя, и только после 30 закрашенных клеток, чтобы запасные аккаунты не кормили основной. Купленные без лимита.
   const SEND_MAX=500, SEND_DAY=50, SEND_MIN=30, frLeft=p=>p&&p.fr2?p.fr2.n:0;
@@ -6153,10 +6300,12 @@
   let welAll=false;
   const welAllAt=()=>LIVE&&season&&season.shopRules!==1?Math.max(0,WEL_ALL-season.start):Infinity;
   const welFast=(p,t)=>!!(p&&p.wel&&p.wel.until>t);
-  const interval=(p,t=Date.now())=>LIVE_REGEN/(welFast(p,t)?WEL_X:1)/Math.min(2,(p.streak.days>=3?1.5:1)*rankR(p,t)*(1+Math.min(3,p.caps)*0.1)*((p.march||0)>t?1.5:1));
+  const interval=(p,t=Date.now())=>LIVE_REGEN/(welFast(p,t)?WEL_X:1)/qMul(p,t)/Math.min(2,(p.streak.days>=3?1.5:1)*rankR(p,t)*(1+Math.min(3,p.caps)*0.1)*((p.march||0)>t?1.5:1));
   function charge(p,t){
     // ускорение новичка кончилось между двумя расчётами: считаем до этого момента быстро, после — обычно
-    const w=p.wel?p.wel.until:0;if(w>p.energy.t&&w<t)chargeTo(p,w-1);
+    const w=p.wel?p.wel.until:0;
+    if(p.qz&&p.qz.length)for(const b of [w,...p.qz.flatMap(z=>[z[0],z[1]])].sort((a,b)=>a-b)){if(b>p.energy.t&&b<t)chargeTo(p,b-1)}
+    else if(w>p.energy.t&&w<t)chargeTo(p,w-1);
     chargeTo(p,t);
   }
   function chargeTo(p,t){
@@ -6296,7 +6445,7 @@
   // Никто не решает за других: сила набега растёт с числом игроков на фронте, укрепляет и срывает его каждый своими клетками.
   // Сеанс: первый удар → 75 с тишины → 30 с предупреждение → набег 45 с → 2 минуты слабой границы у соседа → событие → новый набег.
   // Боты бьют медленнее самого игрока (50, 70, 90% его темпа), не трогают города и столицу и останавливаются, когда игрок ушёл.
-  const D_FIRST=75000,D_WARN=30000,D_RAID=45000,D_BIG=75000,D_OPEN=120000,D_IDLE=90000,D_GONE=300000,D_LAND=48*36e5;
+  const D_FIRST=75000,D_WARN=30000,D_RAID=45000,D_BIG=75000,D_OPEN=120000,D_IDLE=90000,D_GONE=300000,D_LAND=48*36e5,D_LAND2=12*36e5; // страна «без игроков»: в сезоне 1 — 48 ч без ударов, со второго — 12 ч
   const D_FRONTS=8,D_NEAR=25,D_FAR=45,D_CROWD=20,D_FORT=8;
   const RUSH_EVERY=9e5,RUSH_MS=6e4;
   let dir=new Map(),dirC=new Map(),dirHP=new Map(),teamT=new Float64Array(1),warCap=new Map();
@@ -6309,7 +6458,7 @@
   const VEN_N=25,CAP_MS=3e5,CAP_GAP=15e5;
   const bigNew=()=>({at:-1,seen:-1e12,n:0,last:'',off:false});let big=bigNew();
   const dRnd=(...a)=>{let h=2166136261;for(const x of a){h=Math.imul(h^(x|0),16777619);h^=h>>>13}h=Math.imul(h^(h>>>16),0x45d9f3b);return (h^(h>>>16))>>>0};
-  const playerLand=(v,t)=>teamT[v]>0&&t+1-teamT[v]<D_LAND;
+  const playerLand=(v,t)=>teamT[v]>0&&t+1-teamT[v]<(dir2()?D_LAND2:D_LAND);
   const dDist=(i,j)=>{let x=Math.abs(i%COLS-j%COLS);x=Math.min(x,COLS-x);const y=((i/COLS)|0)-((j/COLS)|0);return x*x+y*y};
   const dClamp=(x,a,b)=>Math.max(a,Math.min(b,x));
   const dNew=(c,k)=>({c,key:c*16+k,ph:'off',at:0,a0:0,hit:-1,last:0,j:-1,w:0,pace:[],who:{},lvl:1,win:0,lose:0,help:0,id:0,z:[],st:[],need:0,fort:{},lim:0,len:0,cr:0,tk:[],re:0,from:0,part:{},hum:-1,hc:0,ht:0,vet:-1,nb:false,ev:null,evAt:0,evL:'',sk:[],skAt:0});
@@ -6487,6 +6636,7 @@
     return null;
   }
   function dCapEv(s,t,id){
+    if(LH&&window.__noCap)return null;
     const c=s.c,o=dCo(c),n=Math.min(4,dN(s,t)),max=dClamp(Math.round(dPace(s,t)*4),36,60+30*n),L=[],seen=new Set();
     for(const x of dEdge(c,s,t)){
       const v=x[2];if(seen.has(v))continue;seen.add(v);const z=capOf[v];
@@ -6718,7 +6868,7 @@
     const A=[...dir.values()].filter(s=>s.ph!=='off'&&s.hit>=0&&t-s.hit<=D_IDLE).sort((a,b)=>a.key-b.key);if(!A.length)return;
     if(t-big.seen>600000)big.at=Math.max(big.at,t+(LH&&window.__bigFirst||240000));
     big.seen=t;if(t<big.at)return;
-    if(warOrder||atkOrder||godBusy()||stormOn(season.start+t)||stormOn(season.start+t+600000)){big.at=t+120000;return}
+    if(warOrder||atkOrder||godBusy()||vBusy()||stormOn(season.start+t)||stormOn(season.start+t+600000)){big.at=t+120000;return}
     const id=++big.n,r=dRnd(id,Math.floor(season.start/1000),41),K=BIG_K.filter(k=>k!==big.last&&!(LH&&window.__bigK&&k!==window.__bigK)),n=r%Math.max(1,K.length);
     for(const k of K.slice(n).concat(K.slice(0,n))){
       const g=bigMake(k,A,t,id);if(!g)continue;
@@ -6731,10 +6881,184 @@
   }
   // добавка опыта в больших событиях: +2 за клетку, до 60 за событие
   function bigXp(g,p,n,t){const x=g.xp||(g.xp={}),k=Math.min(2*n,BIG_XP-(x[p.u]||0));if(k>0){x[p.u]=(x[p.u]||0)+k;credit(p,k,'bonus',season.start+t)}}
-  // находка в большом событии: первая — обычный ящик (до трёх в день), дальше по 5 жетонов (до 60 в день)
+  // находка в большом событии: первая — обычный ящик (до трёх в день), дальше по 5 жетонов (до 60 в день), со второго сезона по 2 (до 20)
   function bigBox(g,p,t){
     const d=dayUTC(season.start+t),q=p.bb&&p.bb.d===d?p.bb:{d,b:0,m:0};g.who[p.u]=(g.who[p.u]||0)+1;
-    if(g.who[p.u]===1&&q.b<3){p.bb={...q,b:q.b+1};godGive(p,'c',1)}else if(q.m<60){p.bb={...q,m:q.m+5};godGive(p,'coin',5)}
+    if(g.who[p.u]===1&&q.b<3){p.bb={...q,b:q.b+1};godGive(p,'c',1)}else{const m=dir2()?2:5;if(q.m<(dir2()?20:60)){p.bb={...q,m:q.m+m};godGive(p,'coin',m)}}
+  }
+  // ---------- события с выбором: личные карточки и решения всей страны (со второго сезона) ----------
+  // Карточка приходит каждому в свой момент: первая на 3–7-й минуте захода, дальше раз в 15–30 минут игры, не больше восьми в день.
+  // Исход зависит только от игрока, номера карточки и ответа, поэтому у всех одинаков и обновлением страницы его не переиграть.
+  // e — заряды, b — бомба, s — щит у места боя, w — граница слабеет на 2 минуты, f и l — энергия вдвое быстрее или медленнее, минут.
+  // Бомбы из обоза и купленные не отнимаются: на кону только бесплатные.
+  const Q_DAY=8,Q_MS=30000,Q_LATE=6000,Q_YES=8,Q_NO=-4,Q_WEAK=120000;
+  const V_MS=60000,V_DAY=2,V_BACK=600000,V_MIN=20,V_SIZE=60;
+  const QS={
+    def:{t:T('Перебежчик'),x:T('Солдат соседа готов показать склад с припасами.'),o:[[T('Поверить'),[[60,{b:1},T('Склад настоящий!')],[40,{e:-6},T('Это была засада.')]]],[T('Допросить'),[[100,{e:3},T('Рассказал, где припрятан паёк.')]]]]},
+    sto:{t:T('Буря на фронте'),x:T('Связь пропала, в двух шагах ничего не видно.'),o:[[T('Идти вперёд'),[[50,{e:10},T('Враг бросил обоз!')],[50,{e:-6},T('Заблудились и растратили припасы.')]]],[T('Переждать'),[[100,{l:2,f:3},T('Отдохнули и двинулись быстрее.')]]]]},
+    box:{t:T('Ничейный ящик'),x:T('Лежит у самой границы. Может быть заминирован.'),o:[[T('Вскрыть'),[[55,{b:1},T('Внутри бомба, и она целая!')],[45,{e:-6},T('Рвануло. Часть припасов сгорела.')]]],[T('Отдать сапёрам'),[[100,{e:3},T('Сапёры поделились пайком.')]]]]},
+    sap:{n:'b',t:T('Сапёры просят бомбу'),x:T('Хотят взорвать вражеский склад.'),o:[[T('Дать бомбу'),[[60,{b:-1,e:15,s:1},T('Склад взлетел на воздух!')],[40,{b:-1},T('Не сработала. Бомбы больше нет.')]]],[T('Отказать'),[[100,{e:2},T('Обошлись без взрывов.')]]]]},
+    rad:{t:T('Чужая волна'),x:T('По радио слышно, как сосед готовит удар.'),o:[[T('Подслушать'),[[60,{s:1},T('Узнали место удара и укрепились.')],[40,{w:1},T('Это была ловушка: граница открыта.')]]],[T('Заглушить'),[[100,{e:3},T('Сосед запутался, у тебя передышка.')]]]]},
+    gen:{t:T('Проверка из штаба'),x:T('Генерал спрашивает, как дела на фронте.'),o:[[T('Сказать правду'),[[50,{e:8},T('Честность оценили, прислали припасы.')],[50,{l:2},T('Пришлось писать отчёты.')]]],[T('Приукрасить'),[[45,{b:1},T('Поверил и наградил бомбой.')],[55,{e:-6},T('Проверил и забрал припасы.')]]]]},
+    sea:{n:'c',t:T('Контрабандисты'),x:T('Ночью к берегу подошла лодка без огней.'),o:[[T('Забрать груз'),[[55,{e:12},T('Полный трюм припасов!')],[45,{b:-1},T('Отстреливались, пришлось отступить.')]]],[T('Пропустить за долю'),[[100,{e:4},T('Поделились и уплыли.')]]]]},
+    vil:{t:T('Деревня у границы'),x:T('Жители просят защитить их ночью.'),o:[[T('Остаться на ночь'),[[100,{s:1,l:2},T('Деревня укреплена, но ты не выспался.')]]],[T('Взять проводника'),[[60,{f:3},T('Он знает короткую дорогу.')],[40,{e:-5},T('Завёл в болото.')]]]]},
+    bet:{n:'b',t:T('Спор с соседней ротой'),x:T('Кто быстрее возьмёт высоту? На кону бомба.'),o:[[T('Спорим!'),[[50,{b:1},T('Ты всех обогнал!')],[50,{b:-1},T('Обогнали. Бомбу пришлось отдать.')]]],[T('Не сегодня'),[[100,{e:2},T('Спокойный вечер у костра.')]]]]},
+    spy:{t:T('Шпион в штабе'),x:T('Он уверен, что его не заметили.'),o:[[T('Подсунуть ложные карты'),[[55,{s:1,e:5},T('Враг ушёл не туда.')],[45,{w:1},T('Он всё понял и открыл границу.')]]],[T('Арестовать'),[[100,{e:3},T('При нём нашли припасы.')]]]]},
+    old:{t:T('Старая карта'),x:T('На ней отмечен тайник прошлой войны.'),o:[[T('Копать'),[[50,{e:12},T('Тайник на месте!')],[50,{l:2},T('Всю ночь копали зря.')]]],[T('Обменять'),[[100,{e:4},T('Дали хорошую цену.')]]]]},
+    dog:{t:T('Связной пёс'),x:T('Прибежал с чужой сумкой на спине.'),o:[[T('Открыть сумку'),[[60,{b:1},T('Внутри бомба!')],[40,{w:1},T('Там был маячок: позицию раскрыли.')]]],[T('Отпустить с запиской'),[[50,{f:3},T('Привёл подмогу.')],[50,{e:2},T('Принёс немного еды.')]]]]},
+    won:{n:'w',t:T('Трофейный склад'),x:T('В захваченном городе нашли запертый склад.'),o:[[T('Вывезти всё'),[[60,{b:1,e:4},T('Успели до взрыва!')],[40,{e:-8},T('Склад был заминирован.')]]],[T('Взять самое нужное'),[[100,{e:5},T('Быстро и без риска.')]]]]},
+    col:{n:'l',t:T('Отставшая колонна'),x:T('Свои попали в окружение и просят помощи.'),o:[[T('Вернуться за ними'),[[55,{e:12},T('Вывели всех вместе с обозом!')],[45,{e:-6},T('Прорваться не удалось.')]]],[T('Держать границу'),[[100,{s:1},T('Участок укреплён.')]]]]},
+    kit:{n:'e',t:T('Полевая кухня'),x:T('Энергия на исходе, а обоз задерживается.'),o:[[T('Ждать обоз'),[[60,{e:12},T('Обоз дошёл!')],[40,{l:2},T('Обоз заблудился.')]]],[T('Разделить паёк'),[[100,{e:4},T('Мало, но хватит.')]]]]}
+  };
+  // g — забрать землю соседа, x — потерять свою (в процентах от своей страны), tr — сосед час не нападает, e — заряды каждому, кто голосовал.
+  // Варианты идут от рискованного к спокойному: при равенстве голосов побеждает более спокойный.
+  const VS={
+    ult:{t:T('Ультиматум'),x:T('Сосед требует отдать приграничную землю.'),o:[[T('Отказать'),[[50,{g:6},T('Сосед отступил и потерял землю.')],[50,{x:15},T('Сосед ударил первым.')]]],[T('Отдать часть'),[[100,{x:3,tr:1},T('Мир куплен.')]]]]},
+    plo:{t:T('Заговор у соседа'),x:T('Его генералы готовы перейти на нашу сторону.'),o:[[T('Поддержать заговор'),[[45,{g:10},T('Переворот удался!')],[55,{x:12},T('Заговор раскрыт, сосед мстит.')]]],[T('Не вмешиваться'),[[100,{e:5},T('Тихая ночь, все отдохнули.')]]]]},
+    reb:{t:T('Восстание в провинции'),x:T('Земли у границы хотят уйти к соседу.'),o:[[T('Ввести войска'),[[55,{e:12},T('Порядок восстановлен.')],[45,{x:15},T('Провинция ушла к соседу.')]]],[T('Провести референдум'),[[60,{e:5},T('Люди решили остаться.')],[40,{x:8},T('Большинство за выход.')]]],[T('Дать автономию'),[[100,{x:3},T('Часть земель отошла мирно.')]]]]},
+    off:{t:T('Большое наступление'),x:T('Штаб предлагает ударить по соседу всеми силами.'),o:[[T('Все вперёд!'),[[45,{g:12},T('Фронт прорван!')],[30,{x:6},T('Наступление захлебнулось.')],[25,{x:15},T('Нас окружили.')]]],[T('Ударить осторожно'),[[60,{g:4},T('Заняли выгодные высоты.')],[40,{x:3},T('Пришлось отойти.')]]],[T('Отложить'),[[100,{e:4},T('Войска отдохнули.')]]]]},
+    mtg:{t:T('Мятежный генерал'),x:T('Он уводит свою армию к соседу.'),o:[[T('Догнать'),[[50,{g:6,e:5},T('Армия вернулась и привела чужую!')],[50,{x:15},T('Генерал увёл целую провинцию.')]]],[T('Договориться'),[[65,{e:6},T('Генерал передумал.')],[35,{x:6},T('Он ушёл и забрал часть земель.')]]]]}
+  };
+  const qh=pid=>fnv(2166136261,pid)|0,qSeed=()=>Math.floor(season.start/1000),qFree=p=>Math.max(0,p.bombs-(p.ib||0));
+  const qMul=(p,t)=>{let m=1;if(p.qz)for(const z of p.qz)if(z[0]<=t&&t<z[1])m*=z[2];return m};
+  // столицы, про которые можно спрашивать: без спорных земель, стран с несколькими столицами и совсем крошечных
+  const Q_SKIP=new Set('ESH SOL CYN UNK TWN PSE ISR BOL ZAF NLD CIV TZA LKA BEN SWZ MYS IDN GNQ BDI MMR'.split(' ')),Q_EASY=new Set('GTM MEX SGP KWT LUX DJI DZA TUN PAN SLV BRA GNB'.split(' '));
+  let qPool=null;
+  const qWorld=()=>{if(!qPool||qPool.s!==season.start){qPool={s:season.start,l:[]};for(let c=1;c<=N;c++)if(C[c]&&capOf[c]&&capOf[c].core>=0&&start0[c]>=45&&!Q_SKIP.has(C[c].id))qPool.l.push(c)}return qPool.l};
+  // последствия карточки с учётом запасов: нечего терять из бомб — теряешь заряды, некуда класть бомбу — получаешь заряды
+  const qEf=(ef,c)=>ef.b<0&&!c.h?{...ef,b:0,e:(ef.e||0)-6}:ef.b>0&&c.m?{...ef,b:0,e:(ef.e||0)+6}:ef;
+  function qMake(p,pid,q,t){
+    const h=qh(pid),id=++q.n,c={id,k:'',f:0,from:t,till:t+Q_MS,h:qFree(p)>0?1:0,m:p.bombs>=10?1:0},s=dir.get(p.fr),W=qWorld();
+    if(s&&s.ph!=='off'){const e=dEdge(p.ci,s,t)[0];if(e)c.f=e[2]}
+    charge(p,season.start+t);
+    if(W.length>=12&&!(LH&&window.__qK)&&dRnd(h,id,3,qSeed())%100<(LH&&window.__qQ||40)){
+      // вопрос: страну берём из всего мира, а неверные ответы — из её соседей по карте
+      const y=W[dRnd(h,id,4,qSeed())%W.length],z=capOf[y].core,L=W.filter(v=>v!==y).sort((a,b)=>dDist(capOf[a].core,z)-dDist(capOf[b].core,z)||a-b).slice(0,9),a=L.splice(dRnd(h,id,5)%L.length,1)[0],b=L[dRnd(h,id,6)%L.length];
+      c.k=['?c','?o','?f'][dRnd(h,id,7,qSeed())%3];if(c.k==='?o'&&Q_EASY.has(C[y].id))c.k='?f';
+      c.y=dRnd(h,id,8)%3;c.a=[a,b];c.a.splice(c.y,0,y);return c;
+    }
+    const near=coastN[p.ci]>0&&p.lj>=0&&(()=>{let ok=false;dWin(p.lj,5,i=>{if(!ok&&own[i]===p.ci&&ocean(i))ok=true});return ok})();
+    const tag={b:c.h,c:near,w:q.w>0&&t-q.w<600000,l:dCo(p.ci).out.some(x=>x.k==='lost'&&x.key===p.fr&&t-x.t<600000),e:p.energy.n<=2&&!extraLeft(p)};
+    const all=Object.keys(QS).filter(k=>!QS[k].n||tag[QS[k].n]),fresh=all.filter(k=>!q.l.includes(k)),L=fresh.length?fresh:all,sit=L.filter(k=>'wle'.includes(QS[k].n||'-'));
+    c.k=sit.length?sit[dRnd(h,id,9)%sit.length]:L[dRnd(h,id,10,qSeed())%L.length];if(LH&&window.__qK)c.k=window.__qK;q.l=[...q.l,c.k].slice(-6);return c;
+  }
+  // своя клетка у места боя: к ней привязаны щит и открытая граница
+  function qSpot(p){let b=-1,bd=Infinity;if(p.lj>=0)dWin(p.lj,6,i=>{if(own[i]!==p.ci||dCity(i))return;const d=dDist(i,p.lj);if(d<bd||d===bd&&i<b){bd=d;b=i}});return b>=0?b:capOf[p.ci]?capOf[p.ci].core:-1}
+  function qApply(p,ef,t){
+    const T0=season.start+t,r={};charge(p,T0);
+    if(ef.b>0&&p.bombs<10){p.bombs++;r.b=1}
+    if(ef.b<0&&qFree(p)>0){p.bombs--;r.b=-1}
+    let e=(ef.e||0)+(ef.b<0&&!r.b?-6:0);
+    if(e>0){const room=Math.max(0,capacity(p,T0)-p.energy.n),k=Math.min(room,e);p.energy.n+=k;if(e>k)p.qx=(p.qx||0)+e-k;r.e=e}
+    if(e<0){const k=Math.min(p.energy.n,-e);p.energy.n-=k;r.e=-k}
+    if(ef.l||ef.f){const L=(p.qz||[]).filter(z=>z[1]>T0);let a=T0;if(ef.l){L.push([a,a+ef.l*60000,.5]);a+=ef.l*60000}if(ef.f)L.push([a,a+ef.f*60000,2]);p.qz=L;r.l=ef.l||0;r.f=ef.f||0}
+    if(ef.s){const j=qSpot(p);if(j>=0&&own[j]===p.ci){putShield(j,p.ci,t);r.s=j}}
+    if(ef.w&&p.lj>=0){
+      const L=[];dWin(p.lj,4,i=>{if(own[i]===p.ci&&!dCity(i)&&!((shields.get(i)||[0,0])[1]>t)&&nbs(i).some(n=>land(own[n])&&own[n]!==p.ci))L.push([dDist(i,p.lj),i])});
+      r.w=L.sort(dBy).slice(0,9).map(x=>x[1]);for(const i of r.w)dirHP.set(i,[t+Q_WEAK,2,p.ci]);
+    }
+    return r;
+  }
+  function qAnswer(p,e){
+    const q=p.q,c=q&&q.c,o=e.i&7,id=e.i>>3;if(!c||c.id!==id||e.t>c.till+Q_LATE)return T('Время вышло');
+    let ef,x;
+    if(c.y!=null){if(o>2)return T('Время вышло');x=o===c.y?0:1;ef={e:x?Q_NO:Q_YES}}
+    else{const O=QS[c.k].o[o];if(!O)return T('Время вышло');let z=dRnd(qh(e.pid),id,o,77,qSeed())%100;x=0;while(x<O[1].length-1&&z>=O[1][x][0]){z-=O[1][x][0];x++}ef=qEf(O[1][x][1],c)}
+    q.c=null;q.r={id,k:c.k,o,x,t:e.t,a:c.a||null,y:c.y??null,got:qApply(p,ef,e.t)};return true;
+  }
+  const vBusy=()=>{for(const o of dirC.values())if(o.v&&o.v.c)return true;return false};
+  function qStep(t){
+    const now=season.start+t;
+    for(const [pid,p] of players){
+      if(p.obs||!p.lh||now-p.lh>D_IDLE)continue;
+      const q=p.q||(p.q={n:0,pt:0,at:0,s:0,d:'',k:0,c:null,l:[],r:null,w:0});
+      if(now-q.s>1200000)q.at=q.pt+(LH&&window.__qFirst||180000+(dRnd(qh(pid),q.n,1,Math.floor(t/6e5))%25)*10000);
+      q.s=now;q.pt+=stepMs;if(q.c&&t>q.c.till+Q_LATE)q.c=null;
+      if(q.c||q.pt<q.at)continue;
+      const d=dayUTC(now);if(q.d!==d){q.d=d;q.k=0}if(q.k>=Q_DAY)continue;
+      // не в разгар набега, операции, бесконечного заряда и голосования страны
+      const s=dir.get(p.fr),v=dCo(p.ci).v;if(p.rush>now||s&&(s.ph==='warn'||s.ph==='raid'||s.ev&&s.ev.k==='cap')||v&&(v.c||v.r&&t-v.r.t<30000))continue;
+      q.k++;q.c=qMake(p,pid,q,t);q.at=q.pt+900000+(dRnd(qh(pid),q.n,2)%91)*10000;
+    }
+  }
+  // ---- решение всей страны ----
+  // проценты честные для всех размеров; забрать можно не больше трети соседа
+  const vN=(c,p)=>Math.floor(cellsOf[c].length*p/100),vG=(c,f,p)=>Math.min(Math.max(6,Math.floor(cellsOf[c].length*p/100)),Math.floor(cellsOf[f].length*.35));
+  // кусок страны a у границы с b: связный, без столицы; остаток страны остаётся целым
+  function vPiece(a,b,n,j,id){
+    if(n<1)return [];const E=[],Z=i=>{const z=capZone.get(i);return !!z&&z.ci===a};
+    for(const i of cellsOf[a])if(!dCity(i)&&!Z(i)&&nbs(i).some(x=>own[x]===b))E.push([dDist(i,j),i]);
+    E.sort(dBy);if(!E.length)return [];
+    // кусок растёт от границы и держится ближе к ней, чем к столице: так столица не остаётся островом.
+    // Не набралось — пробуем и без этого условия; из подошедших берём самый большой
+    let best=[];
+    const K=capOf[a]&&own[capOf[a].core]===a?capOf[a].core:-1,M=[.99,.99,.97,.93,.85,.75,.6,.45,.3,.2,.1,.05];
+    for(let h=0;h<M.length*(K<0?1:2)&&best.length<n*.9;h++){
+      const g=h%M.length,near=K<0||h>=M.length,i0=E[Math.min(E.length-1,Math.floor(E.length*(g%6)/6))][1],P=new Set([i0]),q=[i0],m=Math.max(1,Math.floor(n*M[g]));
+      for(let k=0;k<q.length&&P.size<m;k++)for(const x of nbs(q[k]))if(own[x]===a&&!P.has(x)&&!dCity(x)&&!Z(x)&&(near||dDist(x,i0)<=dDist(x,K))){P.add(x);q.push(x);if(P.size>=m)break}
+      // что отвалится от страны без этого куска: маленькие обрезки уходят вместе с ним, а если отвалится больше — ищем другое место
+      const mark=new Uint8Array(own.length),R=[];let big=null,ok=true;for(const x of P)mark[x]=1;
+      for(const x of P)for(const y of nbs(x)){
+        if(own[y]!==a||mark[y])continue;const Q=[y];mark[y]=1;let cap=false;
+        for(let k=0;k<Q.length;k++){if(capCoreSet.has(Q[k])||Z(Q[k]))cap=true;for(const w of nbs(Q[k]))if(own[w]===a&&!mark[w]){mark[w]=1;Q.push(w)}}
+        R.push({Q,cap});
+      }
+      for(const r of R)if(!big||r.cap&&!big.cap||r.cap===big.cap&&r.Q.length>big.Q.length)big=r;
+      const L=[...P];for(const r of R)if(r!==big){if(r.cap)ok=false;else L.push(...r.Q)}
+      if(ok&&L.length<=n&&L.length>best.length)best=L;
+    }
+    return best.sort((x,y)=>x-y);
+  }
+  function vMake(c,v,t){
+    const F=dFronts(c).filter(s=>s.hit>=0&&t-s.hit<=D_IDLE).sort((a,b)=>a.key-b.key),id=++v.n;let f=0,j=-1;
+    for(const s of F){const L=dEdge(c,s,t).filter(x=>!capFall[x[2]]&&cellsOf[x[2]].length>=40&&!(dCo(c).truce[x[2]]>t));if(L.length){f=L[0][2];j=L[0][1];break}}
+    if(!f)return null;
+    const K=Object.keys(VS).filter(k=>k!==v.last&&!(LH&&window.__vK&&k!==window.__vK)),k=K[dRnd(c,id,62,qSeed())%K.length];v.last=k;
+    return {id,k,f,j,from:t,till:t+V_MS,vo:{}};
+  }
+  function vVote(p,e){
+    const v=dCo(p.ci).v,c=v&&v.c,o=e.i&7;if(!c||c.id!==e.i>>3||e.t>=c.till||!VS[c.k].o[o])return T('Голосование закончилось');
+    if(p.stats.painted<V_MIN)return T('Голосуют те, кто взял хотя бы 20 клеток за сезон');
+    c.vo[p.u]=o;return true;
+  }
+  function vDone(c,v,t){
+    const q=v.c,O=VS[q.k].o,n=O.map(()=>0);v.c=null;for(const u in q.vo)n[q.vo[u]]++;
+    const who=Object.keys(q.vo).sort();if(!who.length){v.r={id:q.id,k:q.k,f:q.f,t,o:-1,x:0,n,who,d:0,cells:[]};return}
+    let o=0;for(let k=1;k<n.length;k++)if(n[k]>=n[o])o=k;
+    let z=dRnd(c,q.id,o,63,qSeed())%100,x=0;while(x<O[o][1].length-1&&z>=O[o][1][x][0]){z-=O[o][1][x][0];x++}if(LH&&window.__vBad)x=O[o][1].length-1;
+    const ef=O[o][1][x][1],r=v.r={id:q.id,k:q.k,f:q.f,t,o,x,n,who,d:0,cells:[]},alive=dBot(q.f,c,t)&&cellsOf[q.f].length>0;
+    if(ef.x&&alive&&!capFall[c]){
+      const L=vPiece(c,q.f,vN(c,ef.x),q.j,q.id);for(const i of L){dirHP.delete(i);shields.delete(i);setCell(i,q.f,'rev')}
+      // десять минут эти клетки берутся с одного удара, а набеги сегодня забирают на столько же меньше
+      for(const i of L)dirHP.set(i,[t+V_BACK,2,q.f]);r.d=-L.length;r.cells=L;const D=dCo(c),d=Math.floor((season.start+t)/864e5);if(D.day!==d){D.day=d;D.dl=0;D.db=cellsOf[c].length+L.length}D.dl+=L.length;
+      if(L.length)wEvent('vl',c,q.f,L[0],L.length);
+    }
+    if(ef.g&&alive&&!capFall[c]){
+      const L=vPiece(q.f,c,vG(c,q.f,ef.g),q.j,q.id);for(const i of L){dirHP.delete(i);setCell(i,c,'rev')}r.d=L.length;if(L.length)wEvent('vw',c,q.f,L[0],L.length);
+    }
+    controlUpdate();if(ef.tr)dCo(c).truce[q.f]=t+36e5;
+    if(ef.e)for(const u of who){const p=players.get(safeId(u));if(p&&p.ci===c&&!p.obs)qApply(p,{e:ef.e},t)}
+  }
+  function vStep(t){
+    const now=season.start+t,A=new Map();
+    for(const p of players.values())if(!p.obs&&p.lh&&now-p.lh<=D_IDLE&&p.stats.painted>=V_MIN){const L=A.get(p.ci)||[];L.push(p.u);A.set(p.ci,L)}
+    for(const c of [...dirC.keys()].sort((a,b)=>a-b)){
+      const v=dirC.get(c).v;if(!v)continue;
+      // все, кто сейчас в бою, уже проголосовали — ждать незачем
+      if(v.c&&(t>=v.c.till||t-v.c.from>=10000&&A.has(c)&&A.get(c).every(u=>v.c.vo[u]!=null)))vDone(c,v,t);
+      if(v.r&&v.r.cells.length&&t-v.r.t>V_BACK)v.r.cells=[];
+    }
+    for(const c of [...A.keys()].sort((a,b)=>a-b)){
+      const o=dCo(c),v=o.v||(o.v={n:0,pt:0,at:LH&&window.__vFirst||480000+(dRnd(c,61,qSeed())%43)*10000,d:-1,k:0,c:null,r:null,last:''});
+      v.pt+=stepMs;if(v.c||v.pt<v.at)continue;
+      // охота и золотая лихорадка идут по 6–10 минут и голосованию не мешают, остальные события — мешают
+      if(t>=closedAt-GOD_LATE||warOrder||atkOrder||gods.some(g=>(g.st==='wait'||g.st==='on')&&g.k!=='hunt'&&g.k!=='gold')||stormOn(now)||dFronts(c).some(s=>dHot(s)||s.ev&&s.ev.k==='cap'))continue;
+      const d=Math.floor(now/864e5);if(v.d!==d){v.d=d;v.k=0}if(v.k>=V_DAY)continue;
+      // маленькую, разбитую или почти потерянную страну не добиваем
+      if(capFall[c]||cellsOf[c].length<V_SIZE||cellsOf[c].length<start0[c]*.4){v.at=v.pt+300000;continue}
+      const m=vMake(c,v,t);if(!m){v.at=v.pt+300000;continue}
+      v.c=m;v.k++;v.at=v.pt+2700000+(dRnd(c,v.n,64)%91)*10000;
+    }
   }
   function dirStep(t){
     if(!dir.size)return;
@@ -6765,7 +7089,7 @@
       }
     }
     for(const [i,w] of dirHP)if(w[0]<=t||own[i]!==w[2])dirHP.delete(i);
-    bigStep(t);
+    bigStep(t);if(dir2()){vStep(t);qStep(t)}
   }
   // мировая война владельца: страна игрока за день теряет от ботов и получает от своих ботов не больше 10% земли без него
   // и 15% при нём; столицу не трогают. n: 2 — потери, 3 — приобретения
@@ -6857,6 +7181,8 @@
     if(e.op==='dir'){
       if(!dirOn())return T('Ход сейчас недоступен');
       if(e.k===1)return e.c===p.ci?dFort(p,p.ci,e.t,e.i):T('Не выбрана страна');
+      if(dir2()&&e.k===2)return qAnswer(p,e);
+      if(dir2()&&e.k===3)return e.c===p.ci?vVote(p,e):T('Не выбрана страна');
       if(!e.k)dHello(p,e.t);return true;
     }
     if(e.op==='switch'){
@@ -6878,13 +7204,14 @@
         const src=blastFrom(p,t,()=>reserve(p,t,store.book(p.u),season).bombs);
         if(src==='limit')return store.limitText;
         if(src==='none')return T('Бомбы закончились');
-        if(src==='own')p.bombs--;else p.usedPaidBombs=(p.usedPaidBombs||0)+1;
+        if(src==='own'){p.bombs--;if(p.ib>p.bombs)p.ib=p.bombs}else p.usedPaidBombs=(p.usedPaidBombs||0)+1;
         if(src==='own'||t<PAID_T0)countBomb(p,t);
       }
       p.stats.bombs++;
     }else if(!free&&!(p.rush>t)){
       if(welLeft(p)){if(!--p.wel.n)p.wel.until=t+WEL_MS}
       else if(p.energy.n>0)p.energy.n--;
+      else if(p.qx>0)p.qx--;
       else if(giftLeft(p))p.gift.n--;
       else if(frLeft(p))p.fr2={...p.fr2,n:p.fr2.n-1};
       else if(reserve(p,t,store.book(p.u),season).energy>0)p.usedPaidEnergy=(p.usedPaidEnergy||0)+1;
@@ -6897,7 +7224,7 @@
     trackStats(p.stats,res,c);
     p.byCountry[c]=(p.byCountry[c]||0)+res.taken.length;
     if(!p.vs)p.vs={};for(const k in res.from)p.vs[k]=(p.vs[k]||0)+res.from[k];
-    for(const i of res.taken)if(cityHP.has(i))p.stats.city=(p.stats.city||0)+1;
+    for(const i of res.taken)if(cityHP.has(i)){p.stats.city=(p.stats.city||0)+1;if(p.q)p.q.w=e.t}
     // сеанс: ходы без перерыва дольше SES_GAP; храним [начало, последний ход, лучший сеанс]
     if(!p.ses||t-p.ses[1]>SES_GAP){p.ses=[t,t,p.ses?p.ses[2]:0];p.rushN=0}
     p.ses[1]=t;
@@ -6934,7 +7261,7 @@
     if(p.itemDay!==key){p.itemDay=key;p.itemN={}}
     const n=p.itemN[k]||0;if(n>=ITEMS[k].day)return T('На сегодня лимит: ')+ITEMS[k].day;
     charge(p,t);
-    if(k==='bomb'){if(p.bombs>=10)return T('Бомб уже 10');p.bombs++}
+    if(k==='bomb'){if(p.bombs>=10)return T('Бомб уже 10');p.bombs++;if(dir2())p.ib=(p.ib||0)+1}
     else if(k==='ration'){const top=capacity(p,t);if(p.energy.n>=top)return T('Запас энергии и так полный');p.energy.n=Math.min(top,p.energy.n+10)}
     else if(k==='march')p.march=Math.max(p.march||0,t)+MARCH_MS;
     else{const j=e.i;if(!Number.isInteger(j)||j<0||j>=own.length||own[j]!==p.ci)return T('Щит ставится на клетку своей страны');putShield(j,p.ci,e.t)}
@@ -6942,7 +7269,7 @@
   }
   function rewind(){
     quietRun=true;playingBack=true;ckpts=[];dirReset();shields.clear();grantMap.clear();atkOrder=null;warOrder=null;atkCredit=new Float64Array(N+1);capHr=[];botT=new Float64Array(N+1);
-    own=orig.slice();resetCore();indexCells();changed.clear();capitSince.clear();capitDone.clear();capTaker.clear();cuts.clear();cutChk.clear();pctRule=false;ringRule=false;welAll=false;spared.clear();
+    mapFor(dir2());own=orig.slice();resetCore();indexCells();changed.clear();capitSince.clear();capitDone.clear();capTaker.clear();cuts.clear();cutChk.clear();pctRule=false;ringRule=false;welAll=false;spared.clear();
     activeDefense.clear();controlDirty.clear();lost=Array.from({length:N+1},()=>new Set());
     capFall.fill(0);cursor=recN=0;nextDef=stepMs;modelEdge=-1;defCredit=new Float64Array(N+1);
     players.clear();results.clear();statU.clear();xps.clear();paintsBy=[];wfeed=[];brk.clear();brkLast.clear();dmgSet.clear();
@@ -7390,7 +7717,7 @@
     for(const off of subs)try{off()}catch{}
     subs=[];if(lapse)closeLapse();
     const epoch=++sessionKey;
-    season={n:d.n,start:d.start,shopRules:d.shopRules===1?1:0,owner:typeof d.own==='string'?d.own:''};closedAt=SEASON;sealed=finalizing=false;buildCityHP();
+    season={n:d.n,start:d.start,shopRules:d.shopRules===1?1:0,owner:typeof d.own==='string'?d.own:''};closedAt=SEASON;sealed=finalizing=false;mapFor(dir2());buildCityHP();
     try{seasonSeed=JSON.parse(d.profiles||'{}')}catch{seasonSeed={}}
     liveLoading=true;netState=T('Синхронизация');pending=null;localLast=-1;writer=null;writers=[];ckpts=[];dirtyFrom=Infinity;seq=[];ledger.clear();dirtyHistory=true;
     resetUI();me=0;historyItems=[];marks.clear();flashes=[];snaps.length=0;lostRecent=[];lossLog=[];awayChecked=false;
@@ -7886,14 +8213,14 @@
   function rulesView(){
     const sections=[
       [T('Первые три действия'),[T('Выбери страну и подтверди решение. Она останется твоей до конца семидневного сезона.'),T('Нажми «К фронту». Точка обозначает доступную цель рядом с твоей землёй или у связанного порта. На мелком масштабе касание сначала приближает карту.'),T('В режиме «Быстрый ход» нажми на клетку для удара. Обычный удар тратит один заряд. Для проверки цели включи «Осмотр» клавишей I. Выбранная бомба срабатывает сразу при нажатии на цель в обоих режимах. Для отмены нажми кнопку бомбы ещё раз или Esc.')]],
-      [T('Земля, города и порты'),[T('Обычная занятая клетка выдерживает один удар. На родине или после суток непрерывного владения нужно два. Для города нужно три, для столицы пять. Урон общий и исчезает спустя минуту без попаданий.'),T('Маленькие страны крепче у себя дома. Если на старте у страны меньше 20 клеток, её родная земля, города и столица держат втрое больше ударов, от 20 до 49 клеток — вдвое. Захваченная ими земля остаётся обычной.'),T('Для переправы удерживай хотя бы одну клетку порта. Нажми на порт в режиме осмотра, чтобы перейти к другому берегу.'),T('Бомба бьёт по чужим клеткам в квадрате 3×3 в связанной части суши. Центр должен касаться твоей земли стороной. Свои клетки не страдают.'),T('Окружение до 15 клеток переходит к тебе после захвата. Столица или выход к своим через порт спасает участок. Море и серая земля замыкают контур.'),T('Захваченный участок, отрезанный от родной земли и от своего порта за морем, мигает красным, над ним идёт отсчёт. Не пробьёшься к нему за 60 секунд — участок до 50 клеток вернётся хозяевам земли. Родной осколок до 15 клеток, который окружили чужие, через 60 секунд заберёт тот, кто окружил его сильнее всех. Держатся самый большой осколок каждого твоего острова или материка, участок со столицей и участок, связанный своим портом.')]],
+      [T('Земля, города и порты'),[T('Обычная занятая клетка выдерживает один удар. На родине или после суток непрерывного владения нужно два. Для города нужно три, для столицы пять. Урон общий и исчезает спустя минуту без попаданий.'),T('Маленькие страны крепче у себя дома. Если на старте у страны меньше 20 клеток, её родная земля, города и столица держат втрое больше ударов, от 20 до 49 клеток — вдвое. Захваченная ими земля остаётся обычной.'),T('Для переправы удерживай хотя бы одну клетку порта. Нажми на порт в режиме осмотра, чтобы перейти к другому берегу.'),T('Бомба бьёт по чужим клеткам в квадрате 3×3 в связанной части суши. Центр должен касаться твоей земли стороной. Свои клетки не страдают.'),T('Серая земля вне игры: её нельзя закрасить. Со второго сезона это и арктические острова России, Канады и Норвегии.'),T('Окружение до 15 клеток переходит к тебе после захвата. Столица или выход к своим через порт спасает участок. Море и серая земля замыкают контур.'),T('Захваченный участок, отрезанный от родной земли и от своего порта за морем, мигает красным, над ним идёт отсчёт. Не пробьёшься к нему за 60 секунд — участок до 50 клеток вернётся хозяевам земли. Родной осколок до 15 клеток, который окружили чужие, через 60 секунд заберёт тот, кто окружил его сильнее всех. Держатся самый большой осколок каждого твоего острова или материка, участок со столицей и участок, связанный своим портом.')]],
       [T('Звания'),[T('Звания за игру — Ефрейтор, Сержант, Лейтенант, Полковник и Генерал — даются за опыт за последние 30 дней: 300, 1 000, 2 200, 3 800 и 5 500. Они дают запас энергии, быстрый заряд, бомбы, метки союзникам и кнопку «Сбор!». Подробно — в «Бустах».'),T('Донатные звания — Сторонник, Знаменосец, Покровитель, Меценат и Основатель — действуют 30 дней. Бонусы к энергии и бомбам не складываются со званием за игру: действует больший. Оформление (цвет вспышки, девиз, салют, титры) складывается.'),T('Генералы сезона попадают в титры таймлапса отдельной строкой.')]],
       [T('Штурм и помощь отстающим'),[T('Каждый день с 20:00 до 20:30 по Москве (17:00–17:30 UTC) идёт штурм: опыт за закраски удваивается сверх дневного лимита, а все клетки вдвое слабее — карта двигается быстрее всего. За час до начала появляется отсчёт.'),T('Страна, у которой осталась половина родной земли или меньше, держится крепче: её родные клетки ×1,5, а если осталась четверть — ×2. Вместе с бонусом маленьких стран — не больше ×3.')]],
       [T('Столицы и защита'),[T('Возьми город и строго больше половины домашних клеток его зоны 7×7 одной командой. Пока столица под твоим контролем, её боты остановлены. Каждая из первых трёх столиц ускоряет зарядку на 10% от базовой скорости.'),T('Если захватчик потеряет контроль, защитники возобновят работу. Выход к океану даёт защитникам 10%. Каспий не считается.'),LIVE?T('В общей игре боты только отбивают свою землю. Они активнее вечером по местному времени.'):T('В локальной игре боты могут расширяться. После долгого отсутствия моделируется до 20 минут пропущенных ходов.')]],
-      [T('Набеги и события'),[T('Столица соседа рядом с тобой иногда слабеет на 5 минут: это «Операция». Дорога и сама столица отмечены синим и берутся с одного удара, у города останется половина прочности. Возьми город и больше половины зоны — получишь ящик, жетоны и +40 опыта.'),T('Соседи помнят обиды. Отнял у бота 25 клеток — через 10–20 минут он придёт мстить, в полтора раза сильнее обычного. А набеги целятся туда, где твоя граница тоньше всего. Всё это делают только страны, за которые последние двое суток никто не играл.'),T('Раз в 20–30 минут, пока кто-то играет, на карте случается большое событие: война ботов, метеорит, золотая лихорадка или охота. О начале предупреждаем за минуту.'),T('Не заходил три часа — первые 10 минут после первого удара идёт «Реванш»: опыт вдвойне, до 150 сверху в день.'),T('Когда ты играешь, соседи-боты иногда нападают. За 30 секунд до удара появляется предупреждение, участок отмечен на карте. Каждый игрок может укрепить несколько клеток. А если вместе взять место сбора врага до удара, набега не будет.'),T('Набег идёт около минуты и берёт не больше 5% земли страны, а городов и столицу не трогает. Потом боты выдыхаются, и две минуты их граница вдвое слабее: верни своё и бей в ответ. Отбитый набег даёт опыт и жетоны каждому участнику, а каждый третий подряд — ещё и ящик.'),T('Чем больше игроков бьётся рядом, тем сильнее набег. У большой страны может быть до восьми фронтов сразу. Если у союзников набег, а у тебя тихо, плашка внизу покажет, где нужна помощь.'),T('Между набегами случаются события: бунт у соседа, караван с грузом, просьба о помощи, наёмники. Без тебя соседи-боты на твою страну не нападают.'),T('Иногда события запускает создатель игры: метеорит, охота на лидера, золотая лихорадка, бесконечный заряд для всех. За минуту до начала появится предупреждение с отсчётом.'),T('Каждые 15 минут игры подряд дают минуту бесконечного заряда: энергия не тратится, экран в золотой рамке.')].concat(dirOn()?[]:T('Это включится 24 декабря в 23:30 по Москве (20:30 UTC).'))],
+      [T('Набеги и события'),[T('Столица соседа рядом с тобой иногда слабеет на 5 минут: это «Операция». Дорога и сама столица отмечены синим и берутся с одного удара, у города останется половина прочности. Возьми город и больше половины зоны — получишь ящик, жетоны и +40 опыта.'),T('Соседи помнят обиды. Отнял у бота 25 клеток — через 10–20 минут он придёт мстить, в полтора раза сильнее обычного. А набеги целятся туда, где твоя граница тоньше всего. Всё это делают только страны, за которые последние 12 часов никто не играл.'),T('Раз в 20–30 минут, пока кто-то играет, на карте случается большое событие: война ботов, метеорит, золотая лихорадка или охота. О начале предупреждаем за минуту.'),T('Иногда только тебе приходит событие с выбором: история с риском или вопрос по географии. Первое на 3–7-й минуте игры, дальше раз в 15–30 минут, до восьми в день. Шансы видны заранее. Можно выиграть заряды, бомбу, щит или быструю энергию, а можно их потерять. Не ответишь за 30 секунд — ничего не изменится.'),T('До двух раз в день решает вся страна: 60 секунд на голосование, победит вариант с большинством голосов. При удаче страна забирает землю соседа, при провале теряет до 15% своей. Столицу так не потерять, а потерянные клетки 10 минут берутся с одного удара. Голосуют те, кто взял 20 клеток за сезон.'),T('Купленные бомбы и бомбы из обоза в событиях не отнимаются.'),T('Не заходил три часа — первые 10 минут после первого удара идёт «Реванш»: опыт вдвойне, до 150 сверху в день.'),T('Когда ты играешь, соседи-боты иногда нападают. За 30 секунд до удара появляется предупреждение, участок отмечен на карте. Каждый игрок может укрепить несколько клеток. А если вместе взять место сбора врага до удара, набега не будет.'),T('Набег идёт около минуты и берёт не больше 5% земли страны, а городов и столицу не трогает. Потом боты выдыхаются, и две минуты их граница вдвое слабее: верни своё и бей в ответ. Отбитый набег даёт опыт и жетоны каждому участнику, а каждый третий подряд — ещё и ящик.'),T('Чем больше игроков бьётся рядом, тем сильнее набег. У большой страны может быть до восьми фронтов сразу. Если у союзников набег, а у тебя тихо, плашка внизу покажет, где нужна помощь.'),T('Между набегами случаются события: бунт у соседа, караван с грузом, просьба о помощи, наёмники. Без тебя соседи-боты на твою страну не нападают.'),T('Иногда события запускает создатель игры: метеорит, охота на лидера, золотая лихорадка, бесконечный заряд для всех. За минуту до начала появится предупреждение с отсчётом.'),T('Каждые 15 минут игры подряд дают минуту бесконечного заряда: энергия не тратится, экран в золотой рамке.')].concat(dirOn()?[]:T('Это включится 24 декабря в 23:30 по Москве (20:30 UTC).'))],
       [T('Падение и возвращение'),[T('Если дома не осталось земли, на стартовой территории можно высадиться без соседства. Страна капитулирует, когда у неё остаётся меньше 7% от стартового размера: например, меньше 40 клеток из 569 у Ирака. На спасение есть 32 секунды: отбей землю, чтобы снова стало не меньше. Если своей земли дома нет совсем, а за рубежом 1–20 клеток, отсчёт тоже идёт: верни домашнюю клетку или набери 21.'),T('После потери всей земли или капитуляции команда выбывает на 12 часов. Затем у неё есть 2 часа на возвращение. Нужно удержать 20 клеток или исходный размер, если он меньше. При 20 и менее сохрани хотя бы одну дома. После возвращения правило 7% не действует, пока страна снова не вырастет выше этого порога.'),T('Повторная потеря всех клеток в этом окне не сбрасывает таймер. При неудаче пауза повторится. В паузу можно сменить команду и затем вернуться кнопкой под названием страны.')]],
       [T('Итоги и ресурсы'),[T('Побеждает страна с наибольшей территорией. «Экспансия» учитывает чужую землю, «Прорыв» — относительный прирост от базы не меньше 200 клеток.'),T('Базовый заряд восстанавливается за ')+(LIVE?15:8)+T(' с. Лимиты — 30 зарядов, двойная скорость и 10 бомб. Новый день начинается в 00:00 UTC.')+(LIVE?T(' Новичок получает +100 энергии: они тратятся первыми. Потом 4 часа базовый запас копится на 300% быстрее.'):''),LIVE?T('В личном зачёте каждый переход земли даёт очко, повторно за ту же клетку — через 5 минут. Бонус за команду требует очков. Метки «Атака» и «Защита» ставят только Генералы, метка видна союзникам час.'):T('Локальная тренировка включает бесконечные ресурсы до отключения. Её результаты не попадают в общий рейтинг.')]],
-      [T('Обоз: жетоны, ящики, задания'),[T('Жетоны дают за вход раз в день (+10), задания дня (+20…40), каждые 5 взятых клеток (+1, до 60 в день), последний удар по столице (+50), ордена и места в тройке сезона.'),T('Ящики: обычный — каждый день за вход, редкий — за все три задания дня, генеральский — за каждые 7 дней подряд и место в тройке игроков сезона. В ящиках жетоны и предметы.'),T('Предметы: бомба, сухпаёк (+10 энергии до полного запаса), марш-бросок (час заряды в 1,5 раза быстрее, вместе с бонусами не больше ×2) и щит (клетки 3×3 своей страны 10 минут крепче на 1 удар). Каждый можно применить не больше 2–3 раз в день.'),T('В лавке предметы продаются за жетоны — не больше 3 штук каждого в день. Ордена дают за достижения в три степени: бронза, серебро, золото.'),T('Каждый день при входе приходит «Донесение»: итоги вчерашнего дня, звание, серия и новые задания. «Послужной список» в обозе показывает, сколько ты брал клеток по дням.')]],
+      [T('Обоз: жетоны, ящики, задания'),[T('Жетоны дают за вход раз в день (+3), задания дня (+7…13), каждые 15 взятых клеток (+1, до 20 в день), последний удар по столице (+17), ордена и места в тройке сезона.'),T('Ящики: обычный — каждый день за вход, редкий — за все три задания дня, генеральский — за каждые 7 дней подряд и место в тройке игроков сезона. В ящиках жетоны и предметы.'),T('Предметы: бомба, сухпаёк (+10 энергии до полного запаса), марш-бросок (час заряды в 1,5 раза быстрее, вместе с бонусами не больше ×2) и щит (клетки 3×3 своей страны 10 минут крепче на 1 удар). Каждый можно применить не больше 2–3 раз в день.'),T('В лавке предметы продаются за жетоны — не больше 3 штук каждого в день. Ордена дают за достижения в три степени: бронза, серебро, золото.'),T('Каждый день при входе приходит «Донесение»: итоги вчерашнего дня, звание, серия и новые задания. «Послужной список» в обозе показывает, сколько ты брал клеток по дням.')]],
       [T('Клавиши и повтор'),[T('J — к фронту, I — осмотр, H — домой, B — бомба, M — метка, F — фокус. Стрелки перемещают выбор. Enter подтверждает ход, Esc отменяет.'),T('В повторе стрелки влево и вправо идут по одной закраске, пробел включает паузу. Для выхода из режима без кнопок нажми на карту.'),T('Координаты клетки X:Y видны в строке у края экрана: на компьютере — клетка под курсором, на телефоне — в перекрестье по центру. Кнопка рядом копирует их для союзников, лупа переносит карту к присланным координатам.')]]
     ];
     return sections.map(([title,items],j)=>'<details class="rl" '+(!j?'open':'')+'><summary>'+title+'</summary><ul class="rules">'+items.map(t=>'<li>'+t+'</li>').join('')+'</ul></details>').join('');
@@ -8189,6 +8516,7 @@
     seqN: () => seq.length,
     cellsOfC: c => cellsOf[c].slice(), jingLog, mus: () => mus && { n: musCur, paused: mus.paused, t: mus.currentTime, g: musG.gain.value }, musNext, cityCells: () => cityAt.map((i, k) => [i, cities[k].n, cities[k].ci, cities[k].cap]), setEn: n => { const p = players.get(myPid); if (LIVE && p) { p.energy.n = n; p.energy.f = 0; } st.energy.n = n; renderEnergy(); }, setBombs: n => { const p = players.get(myPid); if (LIVE && p) p.bombs = n; st.bombs = n; renderEnergy(); }, pen: penSound, quiz: quiz._t, bagRaw: () => B,
     shopWallet: w => store._wallet(w), shopInject: (u, b) => store.inject(u, b), shopReady: () => store.ready(), season0: () => season && season.start,
+    evS: () => { let x = 2166136261; for (let i = 0; i < own.length; i++) { x ^= own[i]; x = Math.imul(x, 16777619); } return { t: timeNow(), s: JSON.stringify([x >>> 0, [...dirC].map(([c, o]) => [c, o.v && { ...o.v, pt: 0 }]), [...players].sort((a, b) => a[0] < b[0] ? -1 : 1).map(([u, p]) => [u, p.q && [p.q.n, p.q.r, p.q.c], p.qx || 0, p.bombs, p.stats.painted])]) }; },
     bombsOf: u => { const p = players.get(safeId(u)); const t = season.start + timeNow(); return p ? [p.bombs, capacity(p, t), interval(p, t)] : null; },
     supWrite: (id, d) => db.collection('supportersV2').doc(id).set(d), donAt: (u, t) => donAt(u, t || Date.now()), capOf: u => { const p = players.get(safeId(u)); return p ? [capacity(p, Date.now()), Math.round(interval(p, Date.now())), p.rank, p.bombs] : null; }, openPanel: k => openPanel(k),
     wfeed: () => wfeed.map(e => [e.k, e.a, e.b, e.n]), wtext: () => wfeed.slice(-8).map(wText), panel: (k, t) => { if (t) rankTab = t; openPanel(k); },
