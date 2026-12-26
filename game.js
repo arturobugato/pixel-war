@@ -1840,7 +1840,7 @@
     dayTxt = '';
     if (LIVE) {
       const mine = me && C[me] ? playersNow(me) : 0, chip = crowdTxt() + (mine > 1 ? T(' · за ') + esc(accName(C[me].n)) + ' <b>' + mine + '</b>' : '');
-      const tot = totalsTxt(), sl = $('#stlive'); if (sl) { sl.innerHTML = season ? crowdTxt() + (tot ? '<br>' + tot : '') + (welPromo() ? '<span class="welp">' + T('Новичкам: <b>+100 энергии</b>, потом 4 часа она копится на 300% быстрее') + '</span>' : '') : ''; sl.hidden = !season; }
+      const tot = totalsTxt(), sl = $('#stlive'); if (sl) { sl.innerHTML = season ? crowdTxt() + (tot ? '<br>' + tot : '') + (welPromo() ? '<span class="welp">' + T('Новичкам: <b>+100 энергии</b>, потом 4 часа она копится на 300% быстрее') + '</span>' : '') : ''; sl.hidden = !season; sl.classList.toggle('w', !!season && !!welPromo()); }
       if (!season) { $('#stxt').innerHTML = chip + T(' · сезон не начат'); $('#sbar').style.width = '0'; return; }
       const el = Date.now() - season.start, left = Math.max(0, closedAt - el), day = Math.min(7, Math.floor(el / 864e5) + 1);
       dayTxt = left > 0 ? T('день ') + day + T(' из 7') : T('сезон окончен');
@@ -2062,14 +2062,12 @@
   let pv = 0, pvPath = null, pvFor = -1, nbr = [], invSel = '';
   // ссылка-приглашение ?by=<игрок>: запоминаем, чтобы пережить вход через Google/Discord с перезагрузкой
   const URL_BY = (() => { let b = ''; try { b = new URLSearchParams(location.search).get('by') || ''; if (/^[A-Za-z0-9_-]{4,64}$/.test(b)) localStorage.setItem('pixwar-by', b); else b = localStorage.getItem('pixwar-by') || ''; } catch (e) { /* */ } return /^[A-Za-z0-9_-]{4,64}$/.test(b) ? b : ''; })();
-  // воронка для аналитики: каждое событие один раз с браузера (возврат — раз в день)
-  function track(k) {
-    try {
-      const key = 'pixwar-f-' + k + (k === 'ret' || k === 'open' ? '-' + today() : '');
-      if (localStorage.getItem(key)) return; localStorage.setItem(key, '1');
-      const A = window.PIXWAR_AUTH; if (A && A.stat) A.stat(k);
-    } catch (e) { /* */ }
-  }
+  // Счётчик посещений: только «+1 за день» в общей базе, без имени. В браузере для статистики ничего не хранится,
+  // поэтому считаются загрузки страницы, а не люди: каждое событие один раз, пока страница открыта.
+  const tracked = new Set();
+  function track(k) { const q = k + today(); if (tracked.has(q)) return; tracked.add(q); try { const A = window.PIXWAR_AUTH; if (A && A.stat) A.stat(k); } catch (e) { /* */ } }
+  // отметки прежних версий стираем
+  try { for (const k of Object.keys(localStorage)) if (k.startsWith('pixwar-f-')) localStorage.removeItem(k); } catch (e) { /* */ }
   function buildNbr() {
     nbr = []; for (let c = 0; c <= N; c++) nbr.push(new Set());
     for (let i = 0; i < orig.length; i++) {
@@ -2149,14 +2147,31 @@
     $('#picks').innerHTML = h;
   }
   function openStart() {
-    clearTarget();$('#start').hidden = false; stage.classList.add('picking'); pv = 0; renderPreview();
+    clearTarget();listFull(false);$('#start').hidden = false; stage.classList.add('picking'); pv = 0; renderPreview();
     if (LIVE) renderStartX(); renderPicks();
     if(!LIVE)$('#stintro').textContent=T('Локальная игра с ботами · 7 дней. Выбери страну или найди её на карте. Прогресс хранится в этом браузере.');
     if(!LIVE)$('#startx').innerHTML=me?T('<button class="btn" data-x="watch">Остаться в текущей команде</button>'):'';
     if (CW <= 760 && W) requestAnimationFrame(() => fitWorld(400, startInset()));
     setTimeout(() => { try { if (innerWidth > 760 && !$('#q').hidden) $('#q').focus(); } catch (e) { /* */ } }, 50);
   }
-  function closeStart() { swapMode = false; $('#start').hidden = true; stage.classList.remove('picking'); pv = 0; renderPreview(); req(); }
+  // Телефон: список открывается на полэкрана и раскрывается, как только его начинают листать (или ищут страну)
+  function listFull(on) {
+    const el = $('#start'), g = $('#stgrip'); if (el.classList.contains('full') === on) return;
+    el.classList.toggle('full', on); g.setAttribute('aria-expanded', String(on)); g.setAttribute('aria-label', on ? T('Свернуть список') : T('Развернуть список'));
+  }
+  $('#stgrip').addEventListener('click', () => listFull(!$('#start').classList.contains('full')));
+  $('#q').addEventListener('focus', () => listFull(true));
+  $('#picks').addEventListener('wheel', e => { if (e.deltaY > 0) listFull(true); }, { passive: true });
+  $('#picks').addEventListener('keydown', e => { if (e.key === 'ArrowDown' || e.key === 'Tab') listFull(true); });
+  // быстрый взмах: браузер прокручивает сам и движений пальца не присылает — смотрим на саму прокрутку
+  let lsT = 0, lsY = 0; $('#picks').addEventListener('scroll', () => { if (Date.now() - lsT < 1500 && $('#picks').scrollTop > lsY + 8) listFull(true); }, { passive: true });
+  for (const el of [$('#picks'), $('#sthd'), $('#stgrip')]) {
+    let y0 = 0, top0 = false;
+    el.addEventListener('touchstart', e => { y0 = e.touches[0].clientY; if (el === $('#picks')) { lsT = Date.now(); lsY = el.scrollTop; } top0 = el !== $('#picks') || el.scrollTop <= 0; }, { passive: true });
+    // вверх — раскрыть; вниз от самого начала списка или за шапку — свернуть
+    el.addEventListener('touchmove', e => { const d = e.touches[0].clientY - y0; if (d < -8) listFull(true); else if (top0 && d > 60) listFull(false); }, { passive: true });
+  }
+  function closeStart() { swapMode = false; listFull(false); $('#start').hidden = true; stage.classList.remove('picking'); pv = 0; renderPreview(); req(); }
   // часть экрана, закрытая панелью выбора: карту центрируем в оставшейся
   function startInset() {
     const el = $('#start'); if (el.hidden) return null;
@@ -2170,7 +2185,7 @@
   }
   function renderPreview() {
     const box = $('#stpv'), on = !!pv && !$('#start').hidden;
-    $('#start').classList.toggle('pv', on); $('#sthd').hidden = on; $('#picks').hidden = on || !!$('#q').hidden; box.hidden = !on;
+    $('#start').classList.toggle('pv', on); $('#start').classList.toggle('lst', !$('#q').hidden); $('#sthd').hidden = on; $('#picks').hidden = on || !!$('#q').hidden; box.hidden = !on;
     if (!on) { box.innerHTML = ''; return; }
     const c = pv, L = startLevel(c), n = cellsOf[c].length, nb = [...(nbr[c] || [])].sort((a, b) => start0[b] - start0[a]), cap = capOf[c], t = Date.now();
     const nbTxt = nb.length ? nb.slice(0, 5).map(x => esc(C[x].n)).join(', ') + (nb.length > 5 ? T(' и ещё ') + (nb.length - 5) : '') : T('только море');
@@ -3548,6 +3563,11 @@
     names.set(uid, A.name()); openProfile(uid);
   }
   function renderStartX() {
+    startX(); $('#start').classList.toggle('lst', !$('#q').hidden);
+    // на телефоне кнопка «к карте» стоит в строке заголовка, поэтому подпись короткая
+    const w = $('#startx>[data-x=watch]'); if (w && innerWidth <= 760 && !$('#q').hidden) w.textContent = T('На карту');
+  }
+  function startX() {
     renderMeBtn();
     const x = $('#startx');
     if (signOpen() && canWrite) {
@@ -4462,6 +4482,7 @@
   function sndBox() {
     if ($('#sndbox')) return; closeMenus();
     const el = document.createElement('div'), from = document.activeElement; el.id = 'sndbox'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-labelledby', 'sbh');
+    const AC = LIVE && window.PIXWAR_SITE && window.PIXWAR_AUTH && window.PIXWAR_AUTH.deleteAccount && window.PIXWAR_AUTH.member() && !amOwner ? window.PIXWAR_AUTH : null;
     const sw = (k, t, on) => '<label class="sbsw"><b>' + esc(t) + '</b><input type="checkbox" role="switch" data-sw="' + k + '"' + (on ? ' checked' : '') + '><i aria-hidden="true"></i></label>';
     const sl = (k, t) => '<label class="sbr"><span>' + esc(t) + '</span><output>' + VOL[k] + '%</output><input type="range" min="0" max="100" step="5" value="' + VOL[k] + '" data-v="' + k + '" style="--p:' + VOL[k] + '%"></label>';
     el.innerHTML = '<div class="sb"><h2 id="sbh">' + esc(T('Настройки')) + '</h2>' +
@@ -4470,6 +4491,7 @@
       '<section><span class="sbt" id="sbe">' + esc(T('Вид энергии')) + '</span><div class="sbo" role="group" aria-labelledby="sbe">' + EMODES.map(m => '<button type="button" class="btn" data-em="' + m[0] + '" aria-pressed="' + (m[0] === emode) + '">' + esc(m[1]) + '</button>').join('') + '</div></section>' +
       (me ? '<section>' + sw('z', T('Режим фокуса'), focus) + '<p class="sbn">' + esc(T('Твоя страна и соседи яркие, остальной мир приглушён')) + '</p></section>' : '') +
       '<section><span class="sbt" id="sbl">' + (LANG === 'en' ? 'Language · Язык' : 'Язык · Language') + '</span><div class="sbo" role="group" aria-labelledby="sbl">' + [['ru', 'Русский'], ['en', 'English']].map(([k, n]) => '<button type="button" class="btn" lang="' + k + '" aria-pressed="' + (LANG === k) + '"' + (LANG === k ? '' : ' data-lang="' + k + '"') + '>' + n + '</button>').join('') + '</div></section>' +
+      (AC ? '<section><span class="sbt">' + esc(T('Аккаунт')) + '</span><p class="sbn">' + esc([AC.hasGoogle() ? 'Google · ' + AC.email() : '', AC.hasDiscord() ? 'Discord · ' + AC.discordName() : ''].filter(Boolean).join(' · ')) + '</p><button type="button" class="sbdel" data-sb="del">' + esc(T('Удалить аккаунт')) + '</button></section>' : '') +
       '<button type="button" class="btn gold" data-sb="ok">' + esc(T('Готово')) + '</button></div>';
     const gate = () => { for (const [g, on] of [['m', musOn], ['s', sndOn]]) { const s = el.querySelector('[data-g=' + g + ']'); s.classList.toggle('off', !on); s.querySelectorAll('[type=range]').forEach(x => { x.disabled = !on; }); } };
     const close = () => { el.remove(); if (from && from.isConnected && from.focus) from.focus({ preventScroll: true }); };
@@ -4484,6 +4506,7 @@
     });
     el.addEventListener('click', e => {
       if (e.target === el || e.target.closest('[data-sb=ok]')) return close();
+      if (e.target.closest('[data-sb=del]')) { close(); delBox(); return; }
       const m = e.target.closest('[data-em]'); if (m) { emodeSet(m.dataset.em); el.querySelectorAll('[data-em]').forEach(x => x.setAttribute('aria-pressed', String(x === m))); }
     });
     el.addEventListener('keydown', e => {
@@ -4494,6 +4517,34 @@
     document.body.appendChild(el); gate(); el.querySelector('input').focus({ preventScroll: true });
   }
   $('#zset').onclick = sndBox;
+  // Удаление аккаунта: стирает сервер, обратно не вернуть, поэтому нужно слово-подтверждение
+  function delBox() {
+    if ($('#delbox')) return; closeMenus();
+    const el = document.createElement('div'), from = document.activeElement, word = T('УДАЛИТЬ'), mail = 'support@pixelwargame.com'; let busy = false;
+    el.id = 'delbox'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-labelledby', 'dbh');
+    el.innerHTML = '<form class="sb" novalidate><h2 id="dbh">' + esc(T('Удалить аккаунт')) + '</h2>' +
+      '<p>' + esc(T('Сотрутся ник, звание, жетоны, обоз и сам вход. Вернуть их не сможем даже мы.')) + '</p>' +
+      '<p>' + esc(T('Закрашенные клетки останутся на карте, но без твоего имени.')) + '</p>' +
+      '<p>' + esc(T('Неиспользованные покупки пропадут. Хочешь вернуть за них деньги? Сначала напиши нам: ')) + '<a href="mailto:' + mail + '">' + mail + '</a></p>' +
+      '<label for="dbw">' + esc(T('Чтобы подтвердить, напиши слово ') + word) + '</label><input id="dbw" autocomplete="off" autocapitalize="characters" spellcheck="false">' +
+      '<p class="dbe" role="alert"></p><div class="dbb"><button type="button" class="btn" data-db="x">' + esc(T('Отмена')) + '</button><button type="submit" class="btn dbgo" disabled>' + esc(T('Удалить навсегда')) + '</button></div></form>';
+    const inp = el.querySelector('input'), go = el.querySelector('.dbgo'), err = el.querySelector('.dbe'), ok = () => inp.value.trim().toUpperCase() === word;
+    const close = () => { if (busy) return; el.remove(); if (from && from.isConnected && from.focus) from.focus({ preventScroll: true }); };
+    inp.addEventListener('input', () => { go.disabled = !ok(); err.textContent = ''; });
+    el.addEventListener('click', e => { if (e.target === el || e.target.closest('[data-db=x]')) close(); });
+    el.addEventListener('submit', async e => {
+      e.preventDefault(); if (busy || !ok()) return; busy = true; go.disabled = inp.disabled = true; go.textContent = T('Удаляем…');
+      // пока идёт удаление, игра ничего не записывает: иначе прогресс вернулся бы в базу
+      const was = canWrite; canWrite = false;
+      try { await window.PIXWAR_AUTH.deleteAccount(); } catch (x) { canWrite = was; busy = false; go.disabled = inp.disabled = false; go.textContent = T('Удалить навсегда'); err.textContent = x && x.message || T('Не получилось'); }
+    });
+    el.addEventListener('keydown', e => {
+      e.stopPropagation(); if (e.key === 'Escape') { e.preventDefault(); close(); return; }
+      if (e.key !== 'Tab') return; const f = [...el.querySelectorAll('a,input:not([disabled]),button:not([disabled])')], i = f.indexOf(document.activeElement);
+      if (e.shiftKey ? i <= 0 : i === f.length - 1) { e.preventDefault(); f[e.shiftKey ? f.length - 1 : 0].focus(); }
+    });
+    document.body.appendChild(el); el.querySelector('[data-db=x]').focus({ preventScroll: true });
+  }
   // ---------- «Закрепи игру на телефоне» ----------
   // Только телефон в обычном браузере: на компьютере, планшете, внутри TikTok/Instagram и в уже закреплённой игре не показываем.
   const PIN_UA = navigator.userAgent || '', PIN_IOS = /iPhone|iPod/i.test(PIN_UA), PIN_AND = /Android/i.test(PIN_UA) && /Mobile/i.test(PIN_UA);
@@ -4606,6 +4657,8 @@
     const btn = $('#zdc'); if (!DCB() || !B || !bagReady) { btn.classList.remove('gift'); return; }
     const d = store.dc(); if (!d) return; const r = B.dc; let hit = false;
     btn.classList.toggle('gift', !d.srv || dcAgain);
+    // d.x — подарок уже брали с удалённого аккаунта: 1 — жетоны, 2 — и ящик с ходами
+    if (d.x && d.link && !r.l) { r.l = 1; hit = true; } if (d.x === 2 && d.srv && !r.s) { r.s = 1; hit = true; }
     if (d.link && !r.l) { r.l = 1; earn(DC_COIN); dcGot.push(['coin', '+' + DC_COIN, T('жетонов'), T('за привязку Discord')]); hit = true; }
     if (d.srv && !r.s) { r.s = 1; B.ch.r++; dcGot.push(['move', '+' + DC_MOVES, T('ходов'), seasonActive() ? T('уже в запасе на карте') : T('ждут в резерве до начала сезона')], ['box', '+1', T('редкий ящик'), T('лежит в обозе')], ['frame', '', T('Рамка «Discord»'), T('для карточки профиля, насовсем')]); hit = true; }
     if ((d.wk || 0) > r.w) { const n = d.wk - r.w; r.w = d.wk; B.it.ration += n; dcGot.push(['ration', '+' + n, T('сухпаёк'), T('подарок недели, лежит в обозе')]); hit = true; }
@@ -7666,7 +7719,7 @@
     track('open');
     try { const f = (new URLSearchParams(location.search).get('from') || '').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 12); if (f) track('src_' + f); } catch (e) { /* */ }
     const A = window.PIXWAR_AUTH; if (A && A.member && A.member()) track('login');
-    if (me) { track('pick'); try { const d = localStorage.getItem('pixwar-f-day0'); if (!d) localStorage.setItem('pixwar-f-day0', today()); else if (d < today()) track('ret'); } catch (e) { /* */ } }
+    if (me) { track('pick'); if (B && bagReady && Object.keys(B.h).some(d => d < today())) track('ret'); }
     if (me && st && st.stats && (st.stats.hits || 0) >= 10) track('paint10');
   }
   function joinLive(c){const sel=$('#inv');submit('join',{c,anon:!!$('#anon')?.checked,by:sel?sel.value||null:(URL_BY&&URL_BY!==myPid&&players.has(URL_BY)?URL_BY:null)})}
@@ -8225,7 +8278,7 @@
     ];
     return sections.map(([title,items],j)=>'<details class="rl" '+(!j?'open':'')+'><summary>'+title+'</summary><ul class="rules">'+items.map(t=>'<li>'+t+'</li>').join('')+'</ul></details>').join('');
   }
-  // воронка за 7 дней: сколько человек дошли до каждого шага (счётчики по дням, один раз с браузера)
+  // воронка за 7 дней: сколько раз доходили до каждого шага (счётчики по дням, один раз за загрузку страницы)
   async function loadFunnel(){
     const el=$('#funnel'),A=window.PIXWAR_AUTH;if(!el||!A||!A.stats)return;
     const rows=await A.stats(7),K=[['open',T('Открыли')],['login',T('Вошли')],['pick',T('Выбрали страну')],['paint10',T('10 ходов')],['ret',T('Вернулись')],['share',T('Поделились')]];
@@ -8234,7 +8287,7 @@
     $('#funnel').innerHTML='<h3>'+esc(T('Воронка · 7 дней'))+'</h3><div style="overflow-x:auto"><table><thead><tr><th>'+esc(T('День'))+'</th>'+K.map(([,t])=>'<th class="n">'+esc(t)+'</th>').join('')+'</tr></thead><tbody>'+
       rows.map(([d,v])=>'<tr><td>'+esc(d.slice(5))+'</td>'+K.map(([k])=>'<td class="n">'+(v?fmt(v[k]||0):'—')+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>'+
       (src.size?'<p class="mute" style="font-size:12.5px;margin:6px 0 0">'+esc(T('Откуда пришли (?from=…): '))+[...src].sort((a,b)=>b[1]-a[1]).map(([k,n])=>esc(k)+' '+n).join(' · ')+'</p>':'')+
-      '<p class="mute" style="font-size:12.5px;margin:6px 0 0">'+esc(T('Посещения, страны и устройства — в Cloudflare Web Analytics.'))+'</p>';
+      '<p class="mute" style="font-size:12.5px;margin:6px 0 0">'+esc(T('С 27 декабря это загрузки страницы, а не люди: отметок в браузере больше нет. Посещения, страны и устройства — в Cloudflare Web Analytics.'))+'</p>';
   }
   // «Атака ботов»: целей может быть несколько. Пока атака идёт, цели можно добавлять и убирать — изменения вступают в силу по кнопке
   let atkSel=null,atkFrom=0;
@@ -8295,6 +8348,13 @@
         '<button type="button" class="btn'+(w?'':' gold')+'" data-act="war">'+(w?T('Остановить войну'):T('Начать войну'))+'</button></div>';
       return h;
   }
+  // Адрес владельца для страниц «Условия» и «Политика»: лежит в базе, а не в файлах сайта, поэтому стирается без следа в их истории
+  function ownAddr(){
+    const f=$('#ownad');if(!f||f.dataset.on)return;f.dataset.on='1';const t=f.querySelector('textarea'),b=f.querySelector('button'),ref=db.doc('game/ownerV1');
+    ref.get().then(s=>{const d=s.exists&&s.data();if(d&&d.a&&!t.value)t.value=d.a},()=>{});
+    f.addEventListener('submit',e=>{e.preventDefault();const a=t.value.replace(/\s*\n\s*/g,', ').replace(/\s+/g,' ').trim();b.disabled=true;
+      ref.set({a,t:Date.now()}).then(()=>toast(a?T('Адрес сохранён и виден всем'):T('Адрес убран')),()=>toast(T('Не получилось'),true)).then(()=>{b.disabled=false})});
+  }
   function adminView(){
     if(!amOwner||!canWrite)return T('<p>Требуется доступ владельца.</p>');
     let h='<button type="button" class="btn gold godopen" data-open="god">'+esc(T('Режим бога'))+'<small>'+esc(T('События, война и атака ботов, возвращение стран'))+'</small></button>';
@@ -8308,6 +8368,8 @@
         '<p class="mute" style="margin:0 0 6px;font-size:13px"><b>+100</b> — '+T('подарить 100 бонусных ходов. Игрок увидит окно «Подарок от создателя игры».')+'</p>'+
         rows.map(([pid,nm])=>{const on=grantMap.get(pid)===true;return '<div class="rw" style="align-items:center;gap:8px"><span'+(pid===myPid?'':' data-apid="'+esc(pid)+'"')+'>'+esc(nm)+'</span>'+(players.has(pid)?'<button type="button" class="btn" data-act="gift" data-g="'+esc(pid)+'" style="width:auto;margin:0 0 0 auto;padding:6px 10px;flex:none">+100</button>':'')+'<button type="button" class="btn'+(on?' gold':'')+'" data-act="grant" data-g="'+esc(pid)+'" data-on="'+(on?0:1)+'" style="width:auto;margin:0;padding:6px 10px">'+(on?T('Снять'):T('Выдать'))+'</button></div>'}).join('')+'</div>';
     }
+    h+='<form class="box" id="ownad"><h3>'+esc(T('Адрес владельца'))+'</h3><p class="mute" style="margin:0 0 8px;font-size:13px">'+esc(T('Появится в «Условиях» и «Политике» вместо «Хельсинки, Финляндия». Его увидят все. Чтобы убрать, сотри текст и сохрани.'))+'</p><textarea rows="2" maxlength="200" autocomplete="off" aria-label="'+esc(T('Адрес владельца'))+'" style="width:100%;padding:8px 10px;font:600 16px var(--ui);color:var(--ink);background:#fff;border:2px solid var(--ink)"></textarea><button type="submit" class="btn">'+esc(T('Сохранить адрес'))+'</button></form>';
+    setTimeout(ownAddr,0);
     h+=T('<div class="box"><h3>Проверка обоза</h3><p class="mute" style="margin:0 0 6px;font-size:13px">Только тебе: +500 жетонов и по одному ящику каждого вида.</p><button type="button" class="btn" data-bag="test">Выдать себе</button></div>');
     return h+T('<button class="btn" data-open="sup">Оформление профилей</button><button class="btn" data-x="nextseason">Завершить сезон и открыть следующий</button><p>Досрочное завершение сохраняет результаты без призового опыта и начинает новую карту для всех.</p>');
   }

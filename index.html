@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Пиксельная война</title>
-<meta name="pw-build" content="ceb098ad">
+<meta name="pw-build" content="e58a4614">
 <meta name="description" content="Pixel War: a free browser game on a real world map. Pick a country, paint cells and push the front together with other players.">
 <meta property="og:title" content="Pixel War">
 <meta property="og:description" content="Pick a country and take over the world cell by cell with your friends. Free, right in your browser.">
@@ -667,6 +667,17 @@ img.flag{display:inline-block;vertical-align:-1px;margin-right:5px;border-radius
 #sndbox .sub{font-size:14.5px}#sndbox .sub b{font-weight:600}
 #sndbox .btn.gold{width:100%;margin-top:14px;min-height:46px;text-align:center}
 #sndbox .sbo{display:flex;gap:6px;margin-top:6px}#sndbox .sbo .btn{flex:1 1 0;min-height:44px;padding:6px 4px;font-size:14px;text-align:center}#sndbox .sbo .btn[aria-pressed=true]{border-color:var(--ink);background:#F2B632;color:#1D2224}#sndbox .sbn{margin:4px 0 0;font-size:13px;line-height:1.35;color:var(--muted)}#sndbox .sbt{font-weight:700;font-size:17px}
+/* удалить аккаунт */
+#sndbox .sbdel{min-height:44px;margin:4px 0 -8px;padding:0;border:0;background:none;color:var(--foe);font:700 15px var(--ui);text-decoration:underline;text-underline-offset:3px;cursor:pointer}#sndbox .sbdel:focus-visible{outline:2px solid #2457A6;outline-offset:2px}
+#delbox{position:fixed;inset:0;z-index:90;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(29,34,36,.5)}
+#delbox .sb{width:min(400px,100%);max-height:100%;overflow:auto;padding:18px 18px 16px;background:#FBF8EE;color:var(--ink);border:3px solid var(--ink);box-shadow:0 14px 34px rgba(29,34,36,.35)}
+#delbox h2{margin:0 0 8px;font-family:var(--disp);font-weight:400;font-size:26px;letter-spacing:.06em;text-transform:uppercase}
+#delbox p{margin:0 0 10px;font-size:15px;line-height:1.45}#delbox a{color:#194F93;overflow-wrap:anywhere}
+#delbox label{display:block;margin:14px 0 6px;font-size:14px;font-weight:700}
+#delbox input{width:100%;min-height:46px;padding:8px 12px;border:2px solid var(--ink);border-radius:6px;background:#fff;color:var(--ink);font:700 17px var(--ui);letter-spacing:.06em}#delbox :is(input,button,a):focus-visible{outline:2px solid #2457A6;outline-offset:2px}
+#delbox .dbe{min-height:20px;margin:6px 0;font-size:13.5px;font-weight:700;color:var(--foe)}
+#delbox .dbb{display:flex;flex-wrap:wrap;gap:8px}#delbox .dbb .btn{flex:1 1 130px;min-height:48px;text-align:center}
+#delbox .dbgo{border-color:#8E1F18;background:#B3261E;color:#fff}#delbox .dbgo:disabled{border-color:rgba(29,34,36,.35);background:#E4E0D2;color:#6A6F6C;opacity:1;cursor:default}
 /* закрепить игру на рабочем столе телефона */
 #more #pinm[hidden]{display:none}
 :is(#pinbox,#invbox,#giftbox){position:fixed;inset:0;z-index:90;display:flex;align-items:flex-end;justify-content:center;padding:12px;padding-bottom:max(12px,env(safe-area-inset-bottom));background:rgba(29,34,36,.5);animation:arbg .25s ease-out both}
@@ -748,6 +759,9 @@ img.flag{display:inline-block;vertical-align:-1px;margin-right:5px;border-radius
 #namebox .nbapp .btn{display:inline-block;min-height:40px;line-height:24px;text-align:center;text-decoration:none}
 #namebox .nbapp{display:flex;flex-direction:column;align-items:flex-start;gap:8px;margin:0 0 12px;padding:10px 12px;font-size:13.5px;line-height:1.4;background:#F3E7C6;border:1.5px solid var(--ink)}
 #namebox .nbapp span{font-weight:700}
+#namebox .nbage{display:flex;align-items:center;gap:10px;min-height:44px;margin:0 0 10px;font-size:14.5px;font-weight:600;line-height:1.35;cursor:pointer}#namebox .nbage input{position:absolute;opacity:0;width:1px;height:1px}
+#namebox .nbage i{flex:none;display:flex;align-items:center;justify-content:center;width:26px;height:26px;border:2px solid var(--ink);border-radius:5px;background:#fff}#namebox .nbage input:checked+i{background:#F2B632}#namebox .nbage input:checked+i::after{content:'';width:7px;height:13px;margin-top:-3px;border:solid var(--ink);border-width:0 3px 3px 0;transform:rotate(45deg)}
+#namebox .nbage input:focus-visible+i{outline:2px solid #2457A6;outline-offset:2px}#namebox .nbage input[aria-invalid]+i{border-color:var(--foe)}
 #namebox .nblaw{margin:8px 0 0;font-size:13.5px;line-height:1.5;color:var(--muted);text-align:center}#namebox .nblaw a{color:#194F93}
 #more a[role=menuitem]{display:flex;align-items:center;min-height:40px;padding:6px 10px;border-radius:8px;font-size:14px;font-weight:600;line-height:1.3;text-decoration:none;color:var(--ink)}#more a[role=menuitem]:hover{background:rgba(36,87,166,.1);color:var(--gold)}
 #namebox .nbwatch{display:block;margin:2px auto 0;font-size:13.5px;color:var(--muted)}
@@ -1077,6 +1091,7 @@ img.av{width:24px;height:24px;image-rendering:pixelated;border-radius:3px;vertic
 .sthd .qh{font-size:13px;display:flex;justify-content:space-between;gap:8px;align-items:center}
 .sthd .qh button{border:0;background:none;color:var(--me);font-size:13px;font-weight:600;min-height:32px;padding:0 2px}
 #startx:empty{display:none}
+#stgrip{display:none}
 #picks{list-style:none;margin:0;padding:0 8px 12px;overflow-y:auto;flex:1 1 auto;overscroll-behavior:contain}
 #picks .sec{position:sticky;top:0;z-index:1;background:var(--panel);font-size:11.5px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:var(--muted);padding:12px 8px 6px}
 #picks button{display:flex;gap:10px;width:100%;text-align:left;min-height:54px;border:0;border-bottom:1px solid var(--line);background:none;padding:7px 8px;align-items:center;border-radius:0}
@@ -1112,6 +1127,7 @@ img.av{width:24px;height:24px;image-rendering:pixelated;border-radius:3px;vertic
 }
 </style>
 <section class="startp" id="start" hidden aria-labelledby="sth">
+  <button type="button" id="stgrip" aria-controls="picks" aria-expanded="false" aria-label="Развернуть список"></button>
   <div class="sthd" id="sthd"><div class="brand"><i aria-hidden="true"></i>Пиксельная война</div>
     <h2 id="sth">Выбери страну</h2>
     <p id="stlive" hidden></p>
@@ -1238,6 +1254,23 @@ img.av{width:24px;height:24px;image-rendering:pixelated;border-radius:3px;vertic
   #stage .ctl>button{min-height:32px;height:36px}
   #stage .startp{max-height:100%;height:100%;width:min(380px,100%)}
 }
+/* Список стран на телефоне: короткая шапка, а когда листаешь, лист сам раскрывается на весь экран (класс full ставит listFull) */
+@media(max-width:760px){
+  #stage .startp.lst:not(.pv){height:62%;transition:height .26s cubic-bezier(.2,.8,.3,1)}
+  #stage .startp.lst.full:not(.pv){height:calc(100% - 8px)}
+  .startp.lst:not(.pv) #stgrip{display:block;position:absolute;left:50%;top:0;z-index:2;width:120px;height:20px;margin-left:-60px;padding:0;border:0;background:none;cursor:pointer}
+  #stgrip::before{content:'';position:absolute;left:50%;top:8px;width:44px;height:4px;margin-left:-22px;border-radius:2px;background:rgba(29,34,36,.32)}#stgrip:focus-visible{outline:2px solid #2457A6;outline-offset:-2px}
+  #stage .lst .sthd{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:8px;padding:20px 14px 10px;touch-action:none}
+  #stage .lst .sthd h2{grid-column:1;grid-row:1;font-size:clamp(17px,5.3vw,21px);letter-spacing:.02em;line-height:1.1}
+  #stage .lst .brand{grid-column:2;grid-row:1;margin:0;font-size:0;gap:0}.lst .brand i,.lst .mebtn span{display:none}.lst .mebtn{flex:none;justify-content:center;width:42px;max-width:none;min-height:42px;padding:0;border-radius:50%}.lst .mebtn svg{width:18px;height:18px}
+  #stage .lst #startx{display:contents!important}.lst #startx>*{grid-column:1/4;margin:0}
+  #stage .lst #startx>[data-x=watch]{grid-column:3;grid-row:1;min-height:42px;padding:6px 14px;font-size:14px;text-align:center}
+  #stage .lst .sthd #q{grid-column:1/4;grid-row:2;touch-action:auto}
+  #stage .lst .sthd #stintro,#stage .lst .sthd .qh,.lst #startx .savep{display:none}
+  #stage .lst .sthd #stlive{grid-column:1/4;font-size:0;line-height:0}#stage .lst .sthd #stlive:not(.w){display:none}.lst #stlive>:not(.welp){display:none}.lst #stlive .welp{margin:0;font-size:13px;line-height:1.35}
+}
+@media(max-width:760px) and (max-height:520px){#stage .startp.lst:not(.pv){height:100%}#stage .lst .sthd{padding-top:16px}}
+@media(prefers-reduced-motion:reduce){#stage .startp.lst{transition:none!important}}
 #stage:has(#lapsebar:not([hidden])) #zfocus,#stage:has(#lapsebar:not([hidden])) #zmark,#stage:has(#lapsebar:not([hidden])) #zmore{display:none!important}
 #stage:has(#credits:not([hidden])) .ctl,#stage:has(#ltitle:not([hidden])) .ctl{display:none!important}
 #stage #credits{max-height:calc(100% - 180px);overflow:auto;pointer-events:auto}
@@ -1448,9 +1481,9 @@ img.av{width:24px;height:24px;image-rendering:pixelated;border-radius:3px;vertic
 @media(prefers-reduced-motion:reduce){#rushfx::after,#rushpop,#raid .rr,#raid .raid .ric{animation:none}#rushfx::after{opacity:.4}}
 </style>
 <script src="config.js?v=e26c5d66"></script>
-<script src="fb.js?v=7c2e726f"></script>
-<script src="en.js?v=27a57fb1"></script>
-<script src="news.js?v=391c016e"></script>
+<script src="fb.js?v=84046b16"></script>
+<script src="en.js?v=2ee6e5ec"></script>
+<script src="news.js?v=3367249b"></script>
 <script src="qr.js?v=d894840b"></script>
 <script src="payments/catalog.js?v=7fdb5f25"></script>
 <script src="sights.js?v=8d943fd1"></script>
@@ -1458,8 +1491,8 @@ img.av{width:24px;height:24px;image-rendering:pixelated;border-radius:3px;vertic
 <script src="store.js?v=29cbed17"></script>
 <script src="quiz.js?v=9518fc7f"></script>
 <script src="pen.js?v=b648e7cd"></script>
-<script src="results.js?v=7d1c18cc"></script>
-<script src="game.js?v=13eb0969"></script>
+<script src="results.js?v=93f26ae6"></script>
+<script src="game.js?v=5302e3d4"></script>
 <script defer src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{"token": "ed4d61533bcb4823b5f036ac5a02ff21"}'></script>
 </body>
 </html>
