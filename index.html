@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Пиксельная война</title>
-<meta name="pw-build" content="3a010c3a">
+<meta name="pw-build" content="f06c7b5b">
 <meta name="description" content="Pixel War: a free browser game on a real world map. Pick a country, paint cells and push the front together with other players.">
 <meta property="og:title" content="Pixel War">
 <meta property="og:description" content="Pick a country and take over the world cell by cell with your friends. Free, right in your browser.">
@@ -863,6 +863,21 @@ img.av{width:24px;height:24px;image-rendering:pixelated;border-radius:3px;vertic
 /* торжество конца сезона */
 #cer{position:absolute;inset:0;z-index:40;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:64px 14px 58px;color:var(--ink);background:radial-gradient(ellipse at 50% 42%,rgba(238,241,236,0) 40%,rgba(29,34,36,.38));transition:background .7s;cursor:pointer;overflow:hidden}
 #cer[hidden]{display:none}
+/* открытие сезона */
+#opn{position:absolute;inset:0;z-index:60;overflow:hidden;background:#BBD7E3;color:var(--ink);cursor:pointer;touch-action:none;opacity:0;transition:opacity .35s}#opn.in{opacity:1}
+#opn canvas{position:absolute;inset:0;width:100%;height:100%;display:block}#opn .cfx{z-index:3;pointer-events:none}
+#opn::after{content:'';position:absolute;inset:0;z-index:1;pointer-events:none;background:radial-gradient(ellipse at 50% 48%,rgba(29,34,36,0) 46%,rgba(29,34,36,.34))}
+#opn .ocap{position:absolute;left:50%;top:clamp(54px,11%,104px);z-index:2;margin:0;padding:9px 16px;transform:translateX(-50%);white-space:nowrap;background:var(--panel);border:1.5px solid var(--ink);font-family:var(--disp);font-size:clamp(16px,2.4vw,23px);letter-spacing:.08em;text-transform:uppercase}#opn .ocap[hidden]{display:none}
+#opn .ott{position:absolute;left:50%;top:47%;z-index:2;width:max-content;max-width:calc(100% - 28px);padding:clamp(24px,6vw,40px) clamp(24px,8vw,64px) clamp(18px,5vw,30px);text-align:center;background:#FBF8EE;border:3px solid var(--ink);box-shadow:0 18px 46px rgba(29,34,36,.4);opacity:0;transform:translate(-50%,-50%)}
+#opn .ott::before{content:'';position:absolute;left:0;right:0;top:0;height:9px;background:#2457A6}
+#opn .ott b{display:block;font-family:var(--disp);font-weight:400;font-size:clamp(50px,14.5vw,118px);line-height:1;letter-spacing:.05em;text-transform:uppercase;white-space:nowrap}
+#opn .ott i{display:inline-block;margin-top:clamp(12px,3vw,20px);padding:.16em .42em .1em;border:4px solid #B3261E;outline:1.5px solid #B3261E;outline-offset:3px;color:#B3261E;font-family:var(--disp);font-style:normal;font-size:clamp(28px,8vw,62px);line-height:1;letter-spacing:.09em;text-transform:uppercase;transform:rotate(-3deg)}
+#opn .ott small{display:block;margin-top:clamp(16px,4vw,24px);font:600 clamp(14px,3.6vw,18px)/1.35 var(--ui);color:var(--ink2)}
+#opn.t .ott{opacity:1;animation:opnhit .34s cubic-bezier(.2,.9,.3,1)}#opn.t .om{animation:opnshake .36s linear}
+#opn .oskip{position:absolute;right:14px;bottom:14px;z-index:4;min-height:44px;padding:10px 16px;background:var(--panel);color:var(--ink);border:1.5px solid var(--ink);font:600 14px/1 var(--ui);cursor:pointer}#opn .oskip:focus-visible{outline:2px solid #2457A6;outline-offset:2px}
+@keyframes opnhit{0%{opacity:0;transform:translate(-50%,-50%) scale(1.8)}60%{opacity:1;transform:translate(-50%,-50%) scale(.96)}100%{transform:translate(-50%,-50%)}}
+@keyframes opnshake{0%,100%{transform:none}20%{transform:translate(-7px,4px)}45%{transform:translate(6px,-4px)}70%{transform:translate(-3px,2px)}}
+@media(prefers-reduced-motion:reduce){#opn.t .ott,#opn.t .om{animation:none}}
 #cer.dim{background:radial-gradient(ellipse at 50% 38%,rgba(238,241,236,.42),rgba(29,34,36,.62))}
 #cer .cfx{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:3}
 #cer .cbar{position:absolute;top:0;left:0;right:0;display:flex;justify-content:space-between;align-items:center;gap:10px;padding:12px 14px;z-index:4;pointer-events:none}
@@ -1482,7 +1497,7 @@ img.av{width:24px;height:24px;image-rendering:pixelated;border-radius:3px;vertic
 </style>
 <script src="config.js?v=e26c5d66"></script>
 <script src="fb.js?v=84046b16"></script>
-<script src="en.js?v=2ee6e5ec"></script>
+<script src="en.js?v=9ae83978"></script>
 <script src="news.js?v=3367249b"></script>
 <script src="qr.js?v=d894840b"></script>
 <script src="payments/catalog.js?v=7fdb5f25"></script>
@@ -1491,8 +1506,8 @@ img.av{width:24px;height:24px;image-rendering:pixelated;border-radius:3px;vertic
 <script src="store.js?v=29cbed17"></script>
 <script src="quiz.js?v=9518fc7f"></script>
 <script src="pen.js?v=b648e7cd"></script>
-<script src="results.js?v=62cf56bf"></script>
-<script src="game.js?v=5302e3d4"></script>
+<script src="results.js?v=8e2e2902"></script>
+<script src="game.js?v=c25ee8dc"></script>
 <script defer src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{"token": "ed4d61533bcb4823b5f036ac5a02ff21"}'></script>
 </body>
 </html>

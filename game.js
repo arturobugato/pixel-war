@@ -2803,7 +2803,7 @@
     if (LIVE && sealed && season.n === h.n) seasonOverLive(); else { $('#over').hidden = true; toast(T('Итоги — в «Рейтинг» → «Зал славы»'), false, 5000); setTimeout(chainCheck, 400); }
   }
   function cerCheck(h0, go) {
-    if (!LIVE || !B || !bagReady || !uid || CER || liveLoading) return false;
+    if (!LIVE || !B || !bagReady || !uid || CER || OPN || opnWait || liveLoading) return false;
     if (!Array.isArray(B.cer)) B.cer = [];
     const list = (h0 ? [h0] : [...hall.values()]).filter(h => h && h.n >= 1 && !(h.v1 && h.early) && playedIn(h) && !B.cer.includes(h.n)).sort((a, b) => b.n - a.n);
     if (!list.length) return false;
@@ -3545,7 +3545,84 @@
     };
     FX.raf = requestAnimationFrame(step);
   }
-  addEventListener('resize', () => { if (CER) fxSize(); });
+  addEventListener('resize', () => { if (CER || OPN) fxSize(); });
+  // ---------- открытие сезона: карта прошлого сезона возвращается к исходным границам, потом надпись и конфетти ----------
+  // Каждому один раз за сезон, при первом входе в первые трое суток (?opening=1 — показать ещё раз).
+  // Карта конца прошлого сезона лежит на сайте: journal/s<n-1>-end.bin (пары «страна, длина», gzip); нет файла — только надпись.
+  let OPN = null, opnWait = false, opnMem = 0, opnMap = null, opnT = 0; const opnQ = [], OPN_KEY = 'pixwar-open', opnForce = /[?&]opening=1/.test(location.search);
+  const opnSeen = () => { try { return Math.max(opnMem, Number(localStorage.getItem(OPN_KEY)) || 0); } catch (e) { return opnMem; } };
+  const opnDue = () => LIVE && !!season && season.n >= 2 && seasonActive() && !/[?&](quiz|pay)=/.test(location.search) && (opnForce ? opnMem < season.n : Date.now() - season.start < 3 * 864e5 && opnSeen() < season.n);
+  // окна входа («Что нового», «Пока тебя не было», приглашение на церемонию) ждут конца открытия
+  const afterOpen = f => { if (OPN || opnWait) opnQ.push(f); else f(); };
+  const opnFlush = () => { opnWait = false; for (const f of opnQ.splice(0)) setTimeout(f, 200); };
+  function opnLoad(n) {
+    return fetch('journal/s' + n + '-end.bin').then(r => { if (!r.ok) throw 0; return r.arrayBuffer(); }).then(b => new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()).then(b => {
+      const u = new Uint8Array(b), a = new Uint8Array(COLS * ROWS); let p = 0, i = 0;
+      while (p < u.length) { const v = u[p++]; let k = 0, h = 0, x; do { x = u[p++]; k |= (x & 127) << h; h += 7; } while (x & 128); a.fill(v, i, i += k); }
+      return i === a.length ? a : null;
+    }).catch(() => null);
+  }
+  function opnStart() { if (OPN || !opnDue()) return; opnWait = true; opnT = Date.now(); opnMap = opnLoad(season.n - 1); setTimeout(opnTry, 60); }
+  function opnTry() {
+    if (!opnWait) return; if (!opnDue()) { opnFlush(); return; }
+    // сначала окно входа или ника, потом открытие
+    const A = window.PIXWAR_SITE && window.PIXWAR_AUTH; let watch = false; try { watch = sessionStorage.getItem('pixwar-watch') === '1'; } catch (e) { /* */ }
+    const gate = document.getElementById('namebox') || (A && A.member && !A.member() && !watch && Date.now() - opnT < 9000);
+    if (gate || document.hidden || CER || liveLoading || !$('#load').hidden || !$('#chestov').hidden) { setTimeout(opnTry, 250); return; }
+    const n = season.n; Promise.race([opnMap, new Promise(ok => setTimeout(() => ok(null), 2500))]).then(a => { if (opnWait && !OPN && season && season.n === n) openSeason(a); else opnFlush(); });
+  }
+  function openSeason(A) {
+    const n = season.n, from = document.activeElement, el = document.createElement('div'); opnMem = n; try { localStorage.setItem(OPN_KEY, String(n)); } catch (e) { /* */ }
+    if (calm()) A = null;
+    el.id = 'opn'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-label', T('Сезон ') + n + ' ' + T('начался'));
+    el.innerHTML = '<canvas class="om" aria-hidden="true"></canvas><p class="ocap">' + (A ? esc(T('Так закончился сезон ') + (n - 1)) : '') + '</p><div class="ott"><b>' + esc(T('Сезон ') + n) + '</b><i>' + esc(T('начался')) + '</i><small>' + esc(T('Карта начинается заново')) + '</small></div><canvas class="cfx" aria-hidden="true"></canvas><button type="button" class="oskip">' + esc(T('Пропустить')) + '</button>';
+    stage.appendChild(el); const cvs = el.querySelector('.om'), g = cvs.getContext('2d'), cap = el.querySelector('.ocap'); cap.hidden = !A;
+    // растр карты: клетка — точка; цвета сразу числами, чтобы кадр был дешёвым
+    const ras = document.createElement('canvas'); ras.width = COLS; ras.height = ROWS; const rg = ras.getContext('2d'), im = rg.createImageData(COLS, ROWS), px = new Uint32Array(im.data.buffer), cur = A || orig;
+    const one = rg.createImageData(1, 1), o32 = new Uint32Array(one.data.buffer), col = new Uint32Array(256), hot = new Uint32Array(256);
+    for (let v = 0; v < 256; v++) { if (v && v !== GRAY && !C[v]) continue; pix(one, 0, v, rgb); if (!v) o32[0] = 0; col[v] = o32[0]; if (v) for (let k = 0; k < 3; k++) one.data[k] = Math.round(one.data[k] * 0.3 + 255 * 0.7); hot[v] = o32[0]; }
+    for (let i = 0; i < cur.length; i++) px[i] = col[cur[i]];
+    rg.putImageData(im, 0, 0);
+    // волна: каждая страна расправляется от своей столицы до старой границы
+    const NB = 110, HOT = 6, bk = new Uint32Array(NB + 1); let ord = null;
+    if (A) {
+      const cx = new Float64Array(256).fill(-1), cy = new Float64Array(256), far = new Float64Array(256).fill(1), dst = new Float32Array(A.length);
+      for (const c of citiesAll || cities) if (c.cap && cx[c.ci] < 0) { cx[c.ci] = c.x / S; cy[c.ci] = c.y / S; }
+      let m = 0;
+      for (let i = 0; i < A.length; i++) { const v = orig[i]; if (A[i] === v) continue; m++; const x = i % COLS, y = (i - x) / COLS; if (cx[v] < 0) { cx[v] = x; cy[v] = y; } const d = dst[i] = Math.hypot(x - cx[v], y - cy[v]); if (d > far[v]) far[v] = d; }
+      ord = new Uint32Array(m); const at = new Uint8Array(A.length);
+      for (let i = 0; i < A.length; i++) if (A[i] !== orig[i]) { at[i] = Math.min(NB - 1, (dst[i] / far[orig[i]] * 0.74 + (i % COLS) / COLS * 0.2 + Math.random() * 0.06) * NB); bk[at[i] + 1]++; }
+      for (let q = 0; q < NB; q++) bk[q + 1] += bk[q]; const w = bk.slice();
+      for (let i = 0; i < A.length; i++) if (A[i] !== orig[i]) ord[w[at[i]]++] = i;
+    }
+    const paintB = (q, pal2) => { for (let k = bk[q]; k < bk[q + 1]; k++) px[ord[k]] = pal2[orig[ord[k]]]; };
+    // берег и озёра рисуем один раз под размер экрана
+    let W0 = 0, H0 = 0, sc = 1, line = null; const d = Math.min(2, devicePixelRatio || 1);
+    const size = () => {
+      const q = el.getBoundingClientRect(); W0 = Math.max(1, q.width); H0 = Math.max(1, q.height); cvs.width = W0 * d; cvs.height = H0 * d;
+      sc = Math.max(W0 / (COLS * S), (W0 < H0 ? 0.62 : 1) * H0 / (ROWS * S)); line = document.createElement('canvas'); line.width = Math.min(4096, COLS * S * sc * d); line.height = line.width * ROWS / COLS;
+      const lg = line.getContext('2d'), z = line.width / (COLS * S); lg.scale(z, z); lg.lineJoin = 'round'; lg.fillStyle = '#BBD7E3'; lg.fill(paths.lakes); lg.strokeStyle = '#4A6378'; lg.lineWidth = 0.9 * d / z; lg.stroke(paths.coast);
+    };
+    size();
+    const o = OPN = { el, end: A ? 7800 : 3900, q: 0, k: 0 }, tT = A ? 4700 : 700, t0 = performance.now(), ez = x => x < 0.5 ? 2 * x * x : 1 - Math.pow(-2 * x + 2, 2) / 2, c01 = x => Math.max(0, Math.min(1, x));
+    const ev = [[0, () => el.classList.add('in')], [A ? 1000 : 1e9, () => { cap.textContent = T('Границы возвращаются'); SFX.card(2); }], [A ? tT - 1000 : 1e9, () => SFX.roll()], [tT, () => {
+      cap.hidden = true; el.classList.add('t'); SFX.stamp(); fxInit(el.querySelector('.cfx')); fxConfetti(W0 < 700 ? 110 : 200, me ? C[me].col : ''); fxBurst(W0 * 0.2, H0 * 0.3, ['#B8322A', '#F2B632', '#2457A6']); fxBurst(W0 * 0.8, H0 * 0.3, ['#2E7D4F', '#F2B632', '#5A3E9E']);
+    }], [tT + 260, () => SFX.fanfare()], [tT + 900, () => { fxBurst(W0 * 0.5, H0 * 0.2, ['#F2B632', '#B8322A', '#2457A6']); fxConfetti(W0 < 700 ? 70 : 130, me ? C[me].col : ''); }]];
+    const stop = () => { if (OPN !== o) return; OPN = null; fxStop(); removeEventListener('resize', size); document.removeEventListener('keydown', key, true); el.remove(); if (from && from.isConnected && from.focus) from.focus({ preventScroll: true }); opnFlush(); };
+    const skip = () => { const n0 = performance.now() - t0; if (n0 < o.end) o.end = n0; };
+    const key = e => { if (e.key === 'Tab') { e.preventDefault(); return; } e.stopImmediatePropagation(); if (e.key === 'Escape' || e.key === 'Enter' || e.key === ' ') { e.preventDefault(); skip(); } };
+    addEventListener('resize', size); document.addEventListener('keydown', key, true); el.addEventListener('click', e => { e.stopPropagation(); skip(); });
+    const step = now => {
+      if (OPN !== o) return; const ms = Math.max(0, now - t0);
+      if (ms >= o.end) { if (!o.out) { o.out = ms; el.classList.remove('in'); } if (ms - o.out > 380) { stop(); return; } } else while (o.k < ev.length && ms >= ev[o.k][0]) ev[o.k++][1]();
+      if (A) { const to = Math.floor(ez(c01((ms - 1000) / 3500)) * (NB + HOT)); if (o.q < to) { for (; o.q < to; o.q++) { if (o.q < NB) paintB(o.q, hot); if (o.q >= HOT) paintB(o.q - HOT, col); } rg.putImageData(im, 0, 0); } }
+      // камера медленно плывёт с запада на восток
+      const e = ez(c01(ms / (A ? 7000 : 3600))), mw = COLS * S, mh = ROWS * S, hw = W0 / sc / 2, cx = Math.max(hw, Math.min(mw - hw, mw * (0.47 + 0.2 * e))), x = W0 / 2 - cx * sc, y = H0 / 2 - mh * sc / 2;
+      g.setTransform(d, 0, 0, d, 0, 0); g.fillStyle = '#BBD7E3'; g.fillRect(0, 0, W0, H0); g.imageSmoothingEnabled = false; g.drawImage(ras, x, y, mw * sc, mh * sc); g.imageSmoothingEnabled = true; g.drawImage(line, x, y, mw * sc, mh * sc);
+      requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step); el.querySelector('.oskip').focus({ preventScroll: true });
+  }
   // экран входа в общую карту
   // кнопка профиля в шапке панели выбора страны: ник игрока или «Войти» для гостя
   function renderMeBtn() {
@@ -7798,12 +7875,12 @@
       }
       liveLoading=false;netState=T('В сети');if(!first)applyStream();
       if(first){
-        $('#load').hidden=true;computeLabels();snap();capTick(true);focusTick(true);renderAll();
-        setTimeout(()=>{cerCheck();chainCheck()},2600);setTimeout(()=>{if(epoch===sessionKey&&(!boot||timeNow()-boot.t>6e5))bootKeep(-1)},6000);
+        $('#load').hidden=true;computeLabels();snap();capTick(true);focusTick(true);renderAll();opnStart();
+        setTimeout(()=>afterOpen(()=>{cerCheck();chainCheck()}),2600);setTimeout(()=>{if(epoch===sessionKey&&(!boot||timeNow()-boot.t>6e5))bootKeep(-1)},6000);
         if(!me&&seedPending()){showLoad(T('Ставлю тебя в команду…'));setTimeout(()=>{if(!me&&season){$('#load').hidden=true;hideHUD();openStart()}},6000)}
-        else if(!me&&isObs()){obsOn();setTimeout(newsAuto,1300)}
-        else if(!me){hideHUD();openStart();setTimeout(newsAuto,1300)}else{
-          showHUD();centerOn(me,500);setTimeout(awayLive,700);setTimeout(newsAuto,1300);
+        else if(!me&&isObs()){obsOn();setTimeout(()=>afterOpen(newsAuto),1300)}
+        else if(!me){hideHUD();openStart();setTimeout(()=>afterOpen(newsAuto),1300)}else{
+          showHUD();centerOn(me,500);setTimeout(()=>afterOpen(awayLive),700);setTimeout(()=>afterOpen(newsAuto),1300);
           if(outOf(me)?.out)showOutPopup(me);
         }
       }
@@ -8573,7 +8650,7 @@
     rb: () => ({ rollbacks, rewinds, ckpts: ckpts.map(c => c.t), unsaved: unsaved(), writers: writers.length }),
     late: (u, cid, dt) => { const c = C.findIndex(x => x && x.id === cid), p = players.get(safeId(u)); if (!p) return 'no player'; let j = -1; for (const i of cellsOf[c]) { for (const m of nbs(i)) if (land(own[m]) && own[m] !== c && !canPaint(c, m)) { j = m; break; } if (j >= 0) break; } const t = timeNow() - dt; const e = { op: 'hit', c, i: j, owner: own[j], sig: '', t, pid: safeId(u), u, id: 'late' + rnd(8) }; addEvent(e); const t0 = performance.now(); applyStream(); return { ms: Math.round(performance.now() - t0), res: typeof results.get(e.id) === 'string' ? results.get(e.id) : 'ok' }; },
     snapOut: async () => { const k = sealed ? takeCkpt(closedAt - 1) : ckpts[0], b = bootOf(k, false), T0 = new Uint32Array(k.recN); let p = 0; for (let q = 0; q < k.recN; q++) { T0[q] = recT[q] - p; p = recT[q]; } delete b.rec; const s = await gz(snapPack(b)), r = await gz(snapPack({ start: season.start, T: T0, E: recE.slice(0, k.recN) })); return { t: k.t, n: season.n, recMiss, s: b64(s), r: b64(r) }; },
-    bootI: () => ({ how: bootHow, hits: bootHits, rewinds, recMiss, has: !!boot, t: boot && boot.t, v: SNAP_V }), bootKeep: () => bootKeep(-1), withRec, recSum: () => { let x = 0; for (let i = 0; i < recN; i++) x = (x * 31 + recT[i] * 7 + recE[i]) >>> 0; return [recN, x, recMiss]; },
+    opening: () => !!OPN, bootI: () => ({ how: bootHow, hits: bootHits, rewinds, recMiss, has: !!boot, t: boot && boot.t, v: SNAP_V }), bootKeep: () => bootKeep(-1), withRec, recSum: () => { let x = 0; for (let i = 0; i < recN; i++) x = (x * 31 + recT[i] * 7 + recE[i]) >>> 0; return [recN, x, recMiss]; },
     fullReplay: () => { const t0 = performance.now(), b = boot; boot = null; ckpts = []; dirtyHistory = true; applyStream(sealed ? closedAt - 1 : timeNow()); boot = b; return Math.round(performance.now() - t0); },
     seqN: () => seq.length,
     cellsOfC: c => cellsOf[c].slice(), jingLog, mus: () => mus && { n: musCur, paused: mus.paused, t: mus.currentTime, g: musG.gain.value }, musNext, cityCells: () => cityAt.map((i, k) => [i, cities[k].n, cities[k].ci, cities[k].cap]), setEn: n => { const p = players.get(myPid); if (LIVE && p) { p.energy.n = n; p.energy.f = 0; } st.energy.n = n; renderEnergy(); }, setBombs: n => { const p = players.get(myPid); if (LIVE && p) p.bombs = n; st.bombs = n; renderEnergy(); }, pen: penSound, quiz: quiz._t, bagRaw: () => B,
