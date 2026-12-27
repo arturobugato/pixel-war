@@ -4277,15 +4277,15 @@
   }
   const musLvl = () => MUS_VOL * volK('m');
 
-  // ---------- фоновая музыка: шесть треков вперемешку; война и штурм её не переключают, их сигнал звучит поверх ----------
-  const MUS_ALL = [1, 2, 3, 4, 6, 7], MUS_N = MUS_ALL.length, MUS_VOL = 0.19;
+  // ---------- фоновая музыка: шесть треков и пять песен из роликов (8 Ливия, 9 Италия, 10 Монголия, 11 Швеция, 12 Греция) вперемешку; война и штурм её не переключают, их сигнал звучит поверх ----------
+  const MUS_ALL = [1, 2, 3, 4, 6, 7, 8, 9, 10, 11, 12], MUS_N = MUS_ALL.length, MUS_VOL = 0.19;
   let musOn = true; try { musOn = localStorage.getItem('pixwar-music') !== '0'; } catch (e) { /* */ }
   let mus = null, musG = null, musBag = [], musCur = 0, musBad = 0, touched = false;
-  // народные мелодии: звучат через раз с общими, у каждого — своей страны (файлы audio/f-*.mp3)
+  // народные мелодии: звучат через раз с общими, у каждого — своей страны (файлы audio/f-*.mp3); m8…m12 — песня из общей очереди, которая у своей страны звучит чаще
   const FOLK = {}; for (const [t, ids] of Object.entries({
-    'rus1 rus2': 'RUS BLR', ukr: 'UKR', arm: 'ARM', geo: 'GEO AZE', jpn: 'JPN', kor: 'KOR PRK', chn: 'CHN TWN', fra: 'FRA BEL LUX', deu: 'DEU AUT CHE NLD', ita: 'ITA', esp: 'ESP PRT',
-    'gbr1 gbr2': 'GBR', 'gbr2 irl': 'AUS NZL', irl: 'IRL', usa: 'USA', 'irl usa': 'CAN', mex: 'MEX GTM HND SLV NIC CRI', bra: 'BRA', arg: 'ARG URY PRY', grc: 'GRC CYP', tur: 'TUR CYN', srb: 'SRB BIH HRV MNE MKD SVN UNK ALB BGR',
-    rou: 'ROU MDA', hun: 'HUN', pol: 'POL CZE SVK LTU LVA', fin: 'FIN EST', swe: 'SWE NOR DNK ISL', isr: 'ISR', ara: 'EGY SAU ARE IRQ SYR JOR LBN PSE KWT QAT OMN YEM LBY TUN DZA MAR SDN MRT ESH', ind: 'IND PAK BGD NPL LKA BTN', irn: 'IRN AFG TJK', kaz: 'KAZ UZB KGZ TKM MNG',
+    'rus1 rus2': 'RUS BLR', ukr: 'UKR', arm: 'ARM', geo: 'GEO AZE', jpn: 'JPN', kor: 'KOR PRK', chn: 'CHN TWN', fra: 'FRA BEL LUX', deu: 'DEU AUT CHE NLD', 'ita m9': 'ITA', 'can1 can4 can2 can3': 'CAN', esp: 'ESP PRT',
+    'gbr1 gbr2': 'GBR', 'gbr2 irl': 'AUS NZL', irl: 'IRL', usa: 'USA', mex: 'MEX GTM HND SLV NIC CRI', bra: 'BRA', arg: 'ARG URY PRY', 'grc m12': 'GRC', grc: 'CYP', tur: 'TUR CYN', srb: 'SRB BIH HRV MNE MKD SVN UNK ALB BGR',
+    rou: 'ROU MDA', hun: 'HUN', pol: 'POL CZE SVK LTU LVA', fin: 'FIN EST', 'swe m11': 'SWE', swe: 'NOR DNK ISL', isr: 'ISR', 'ara m8': 'LBY', ara: 'EGY SAU ARE IRQ SYR JOR LBN PSE KWT QAT OMN YEM TUN DZA MAR SDN MRT ESH', ind: 'IND PAK BGD NPL LKA BTN', irn: 'IRN AFG TJK', 'kaz m10': 'MNG', kaz: 'KAZ UZB KGZ TKM',
     per: 'PER BOL ECU CHL', cub: 'CUB DOM', col: 'COL PAN', ven: 'VEN', car: 'JAM HTI TTO BHS BLZ GUY SUR', idn: 'IDN MYS BRN TLS', phl: 'PHL', tha: 'THA LAO KHM MMR', vnm: 'VNM', pac: 'FJI PNG SLB VUT',
     afr: 'NGA GHA CIV SEN MLI NER BFA BEN TGO GIN SLE LBR GMB GNB CMR GAB GNQ COG COD CAF TCD SSD ETH ERI DJI SOM SOL KEN UGA TZA RWA BDI AGO ZMB MWI MOZ ZWE BWA NAM ZAF LSO SWZ MDG' })) for (const id of ids.split(' ')) FOLK[id] = t.split(' ');
   let folkOn = true, folkTurn = true, folkN = 0, folkFor = ''; try { folkOn = localStorage.getItem('pixwar-folk') !== '0'; } catch (e) { /* */ }
@@ -4297,9 +4297,11 @@
   }
   function musSwap() { musVol(0.0001, 1.1); setTimeout(() => { if (!mus || !musOn) return; musNext(); musVol(musLvl(), 1.6); }, 1200); }
   function musPick() {
-    const fk = folkOf(); if (fk && folkTurn) { folkTurn = false; return 'f-' + fk[folkN++ % fk.length]; } folkTurn = true;
-    if (!musBag.length) { musBag = MUS_ALL.slice(); for (let i = MUS_N - 1; i > 0; i--) { const j = (Math.random() * (i + 1)) | 0; [musBag[i], musBag[j]] = [musBag[j], musBag[i]]; } if (musBag[MUS_N - 1] === musCur) musBag.unshift(musBag.pop()); }
-    return musBag.pop();
+    const fk = folkOf(); if (fk && folkTurn) { folkTurn = false; const t = fk[folkN++ % fk.length]; return t[0] === 'm' && t[1] < 10 ? +t.slice(1) : 'f-' + t; } folkTurn = true;
+    for (;;) {
+      if (!musBag.length) { musBag = MUS_ALL.slice(); for (let i = MUS_N - 1; i > 0; i--) { const j = (Math.random() * (i + 1)) | 0; [musBag[i], musBag[j]] = [musBag[j], musBag[i]]; } }
+      const n = musBag.pop(); if (n !== musCur && !(fk && fk.includes('m' + n))) return n; // не два раза подряд; песню своей страны игрок и так слышит через раз
+    }
   }
   function musVol(v, sec) { if (!musG) return; const t = AC.currentTime, g = musG.gain; g.cancelScheduledValues(t); g.setValueAtTime(Math.max(0.0001, g.value), t); g.linearRampToValueAtTime(v, t + sec); }
   function musNext() { if (!mus) return; musCur = musPick(); mus.src = 'audio/' + (typeof musCur === 'number' ? 'm' + musCur : musCur) + '.mp3'; musPlay(); }

@@ -12,6 +12,16 @@
 - city-lost.mp3: https://opengameart.org/content/lose-game-short-music-clip
 - country-lost.mp3: https://opengameart.org/content/game-over-theme
 
+## Песни из роликов (27.12.2026)
+Сочинены для игры; часть инструментов — банк FluidR3 (лицензия MIT), остальное синтезировано. Собирают otlozheno/fonk/phonk_game.py и war_game.py.
+
+- m8.mp3: Ливия, фонк
+- m9.mp3: Италия, фонк
+- m10.mp3: Монголия
+- m11.mp3: Швеция
+- m12.mp3: Греция
+- f-can4.mp3: Канада, фонк на тему Alouette
+
 ## Сигналы войны ботов и штурма
 Сочинены для игры, звук — банк FluidR3 (лицензия MIT).
 
@@ -66,3 +76,6 @@
 - f-phl.mp3: Рондалья (своя)
 - f-tha.mp3: Ранат (своя)
 - f-vnm.mp3: Дан чань (своя)
+- f-can1.mp3: Alouette (песня 1879 г.)
+- f-can2.mp3: Big John McNeil (Peter Milne, 1824–1908) + Mussels in the Corner
+- f-can3.mp3: Red River Valley
