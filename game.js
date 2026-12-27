@@ -1660,6 +1660,34 @@
     document.body.appendChild(el); el.querySelector('[data-g=ok]').focus({ preventScroll: true }); jingle('city-won');
   }
   let frWait = 0;
+  const SEC_SVG = '<svg viewBox="0 0 24 24"><path d="M3 6h18v12H3zM3 7l9 7 9-7"/></svg>', SEC_MAX = 160;
+  const secPost = body => store.post('secret', body).then(() => true, e => { toast(({ season: T('Сейчас сезон не идёт'), unknown: T('Этот игрок не найден'), login: T('Сначала войди в игру') })[e && e.message] || T('Не получилось отправить. Попробуй ещё раз'), true, 5000); return false; });
+  function secNote() {
+    if (!B || !bagReady || liveLoading || lapse || document.hidden || !(me || isObs()) || !store.sec().length && !(amOwner && store.so().length) || crBusy()) return;
+    if (amOwner) { const r = store.so().filter(m => m.rt > B.sr).sort((a, b) => a.rt - b.rt)[0]; if (r) { B.sr = r.rt; bagTouch(); toast(T('Ответ тайному источнику · ') + (publicName(r.u) || T('Игрок')) + ': «' + r.r + '»', false, 9000); if (panel === 'god') renderPanel(); return; } }
+    const it = store.sec().find(m => m.t > B.sx); if (!it) return;
+    B.sx = it.t; bagTouch(); closeMenus(); const text = msgText(it.x);
+    const el = document.createElement('div'), back = document.activeElement; let busy = false;
+    el.id = 'giftbox'; el.className = 'sec'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-labelledby', 'gfh');
+    el.innerHTML = '<div class="pinc"><span class="gfi" aria-hidden="true">' + SEC_SVG + '</span><p class="gff">' + esc(T('Имя отправителя скрыто')) + '</p><h2 id="gfh">' + esc(T('Тайный источник')) + '</h2>' + (text ? '<blockquote><p>' + esc(text) + '</p></blockquote>' : '') + '<p class="gfn">+' + it.n + '</p><p class="gfs">' + esc(plural(it.n, T('ход'), T('хода'), T('ходов'))) + '</p>' +
+      '<p>' + esc(T('Подаренные ходы тратятся, когда кончается обычная энергия, и хранятся до конца сезона.')) + '</p><form class="secf" hidden><label for="secx">' + esc(T('Ответ увидит только отправитель. Он увидит и твой ник.')) + '</label><input id="secx" type="text" maxlength="' + SEC_MAX + '" autocomplete="off"></form>' +
+      '<div class="pnb">' + (it.r ? '' : '<button type="button" class="btn" data-g="re">' + esc(T('Ответить')) + '</button>') + '<button type="button" class="btn gold" data-g="ok">' + esc(T('Забрать')) + '</button></div></div>';
+    const close = () => { el.remove(); if (back && back.isConnected && back.focus) back.focus({ preventScroll: true }); }, f = el.querySelector('.secf'), inp = el.querySelector('#secx');
+    const go = async () => {
+      if (f.hidden) { f.hidden = false; el.querySelector('[data-g=re]').textContent = T('Отправить ответ'); inp.focus(); return; }
+      const x = inp.value.trim(); if (!x) { inp.focus(); return; } if (busy) return; busy = true; el.querySelector('[data-g=re]').disabled = true;
+      const ok = await secPost({ act: 'reply', i: it.i, x }); busy = false; if (ok) { close(); toast(T('Ответ отправлен'), false, 3000); } else el.querySelector('[data-g=re]').disabled = false;
+    };
+    f.addEventListener('submit', e => { e.preventDefault(); go(); });
+    el.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.g === 're') go(); else close(); });
+    el.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Escape') { e.preventDefault(); close(); } });
+    document.body.appendChild(el); el.querySelector('[data-g=ok]').focus({ preventScroll: true }); jingle('city-won');
+  }
+  function secBox() {
+    const L = store.so().slice().reverse().slice(0, 12), hm = t => new Date(t).toLocaleString(LOC, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+    return '<div class="box god" id="secbox"><h3>' + esc(T('Тайный источник')) + '</h3><p class="mute gd2">' + esc(T('Подари игроку ходы с текстом. Он увидит подпись «Тайный источник», а ответ придёт только тебе.')) + '</p><button type="button" class="btn gold" data-x="secsend">' + esc(T('Написать игроку')) + '</button>' +
+      (L.length ? '<ul class="glog secl">' + L.map(m => '<li><time>' + hm(m.t) + '</time><span><b>' + esc(publicName(m.u) || T('Игрок')) + '</b> · +' + m.n + (m.x ? ' · «' + esc(msgText(m.x)) + '»' : '') + (m.r ? '<em>' + esc(T('Ответ: ')) + '«' + esc(m.r) + '»</em>' : '') + '</span></li>').join('') + '</ul>' : '') + '</div>';
+  }
   // Сообщение к подарку: готовая фраза (#номер — у каждого на своём языке) или свой текст до 60 знаков
   const MSGS = [T('Держи, пригодится!'), T('Спасибо за помощь!'), T('Прикрой наш фронт!'), T('Вместе прорвёмся!'), T('С Новым годом!')];
   const msgText = s => { const m = /^#(\d)$/.exec(s || ''); return m ? MSGS[+m[1]] || '' : String(s || ''); };
@@ -1678,48 +1706,54 @@
   }
   const GIFT_SVG = '<svg viewBox="0 0 24 24"><path d="M4 11h16v9H4zM3 7h18v4H3zM12 7v13M12 7c-1.500-4-6-4.500-6-1.800C6 7 9 7 12 7c3 0 6 0 6-1.800C18 2.500 13.500 3 12 7z"/></svg>';
   // «Подарить ходы»: поиск по нику → сколько → отправить
-  function sendBox(u0) {
-    if (!LIVE || !uid) return; const why = !season || !seasonActive() || liveLoading ? T('Подарить можно, когда идёт сезон') : !me || !players.get(myPid) ? T('Сначала выбери страну') : !canWrite ? T('Сначала войди в игру') : '';
+  function sendBox(u0, sec = false) {
+    sec = sec && amOwner; if (!LIVE || !uid) return; const why = !season || !seasonActive() || liveLoading ? T('Подарить можно, когда идёт сезон') : sec ? '' : !me || !players.get(myPid) ? T('Сначала выбери страну') : !canWrite ? T('Сначала войди в игру') : '';
     if (why) { toast(why, true); return; }
     $('#sendbox')?.remove(); closeMenus(); refreshNames();
-    const el = document.createElement('div'), back = document.activeElement; let to = u0 && players.get(safeId(u0)) ? u0 : '', q = '', n = 10, busy = false, sent = 0, msg = '', err = '';
+    const el = document.createElement('div'), back = document.activeElement; let to = u0 && players.get(safeId(u0)) ? u0 : '', q = '', n = 10, busy = false, sent = 0, msg = '', err = '', sid = '';
     el.id = 'sendbox'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-labelledby', 'sdh');
-    el.innerHTML = '<div class="pinc"><button type="button" class="sdx" data-s="x" aria-label="' + esc(T('Закрыть')) + '">×</button><h2 id="sdh">' + esc(T('Подарить ходы')) + '</h2><div class="sdb"></div></div>';
+    el.innerHTML = '<div class="pinc"><button type="button" class="sdx" data-s="x" aria-label="' + esc(T('Закрыть')) + '">×</button><h2 id="sdh">' + esc(sec ? T('Тайный источник') : T('Подарить ходы')) + '</h2><div class="sdb"></div></div>';
     const box = el.querySelector('.sdb'), P0 = () => players.get(myPid), norm = s => String(s || '').toLowerCase().replace(/ё/g, 'е').replace(/^@/, '').trim();
     const row = (u, chosen) => { const p = players.get(safeId(u)), on = onlineU.has(u); return (chosen ? '<div class="sdr on">' : '<button type="button" class="sdr" data-s="to" data-u="' + esc(u) + '">') + avatarHtml(u) + '<span><b>' + esc(publicName(u)) + '</b><i>' + flagImg(p.ci, 11) + esc(C[p.ci].n) + (on ? ' · <em>' + esc(T('в игре')) + '</em>' : '') + '</i></span>' + (chosen ? '<button type="button" class="sdc" data-s="no">' + esc(T('Другой')) + '</button></div>' : '</button>'); };
     const list = () => {
-      const s = norm(q), L = [...players.values()].filter(p => p.u !== uid && !p.anon && !isHiddenU(p.u) && names.get(p.u)).map(p => [p.u, norm(names.get(p.u)), p]).filter(x => !s || x[1].includes(s));
+      const s = norm(q), L = [...players.values()].filter(p => (p.u !== uid || sec) && !p.anon && !isHiddenU(p.u) && names.get(p.u)).map(p => [p.u, norm(names.get(p.u)), p]).filter(x => !s || x[1].includes(s));
       L.sort((a, b) => (s ? b[1].startsWith(s) - a[1].startsWith(s) : 0) || onlineU.has(b[0]) - onlineU.has(a[0]) || (b[2].ci === me) - (a[2].ci === me) || (a[1] < b[1] ? -1 : 1));
       return L.length ? L.slice(0, 30).map(x => row(x[0])).join('') : '<p class="mute">' + esc(s ? T('Такого ника нет среди игроков сезона. Дарить можно тем, кто уже выбрал страну.') : T('Других игроков в этом сезоне пока нет')) + '</p>';
     };
     const room = () => { const p = P0(), t = Date.now(); charge(p, t); return sendRoom(p, players.get(safeId(to)), t); };
     const amt = () => {
+      if (sec) return '<p class="sdl">' + esc(T('Сколько')) + '</p><div class="sdn">' + [5, 10, 20, 50, 100].map(x => '<button type="button" data-s="n" data-n="' + x + '" aria-pressed="' + (x === n) + '">' + x + '</button>').join('') + '</div><p class="sdm">' + esc(T('Твоя энергия не тратится. Подпись будет «Тайный источник», твоего имени игрок не увидит.')) + '</p>';
       const [a, b] = room(), m = Math.min(SEND_MAX, a + b), opts = [...new Set([5, 10, 20, 50, 100].filter(x => x < m).concat(m > 0 ? [m] : []))]; if (!opts.includes(n)) n = opts.includes(10) ? 10 : opts[opts.length - 1] || 0;
       const p = P0(), low = p.stats.painted < SEND_MIN && !unl();
       return '<p class="sdl">' + esc(T('Сколько')) + '</p>' + (m ? '<div class="sdn">' + opts.map(x => '<button type="button" data-s="n" data-n="' + x + '" aria-pressed="' + (x === n) + '">' + (x === m ? esc(T('Все')) + ' · ' : '') + x + '</button>').join('') + '</div>' : '') +
         '<p class="sdm">' + esc(m ? T('Обычных: ') + a + T(' · купленных: ') + b + T('. Сначала уйдут обычные, их можно дарить до 50 в день.') : low ? T('Обычные ходы можно дарить после 30 закрашенных клеток. Купленные — сразу.') : p.energy.n < 1 ? T('Сейчас нет свободных ходов. Подожди, пока накопится энергия.') : T('На сегодня лимит обычных ходов исчерпан: 50 в день на того, кто дарит, и на того, кто получает. Купленные дарить можно.')) + '</p>';
     };
     const go = () => {
-      const [a, b] = room(), m = a + b;
-      return '<div class="pnb"><button type="button" class="btn gold" data-s="go"' + (m && !busy ? '' : ' disabled') + '>' + esc(n ? T('Подарить ') + n + ' ' + plural(n, T('ход'), T('хода'), T('ходов')) : T('Подарить')) + '</button></div>';
+      const [a, b] = sec ? [1, 0] : room(), m = a + b;
+      return '<div class="pnb"><button type="button" class="btn gold" data-s="go"' + (m && !busy ? '' : ' disabled') + '>' + esc(n ? (sec ? T('Отправить тайно · ') + '+' : T('Подарить ')) + n + ' ' + plural(n, T('ход'), T('хода'), T('ходов')) : T('Подарить')) + '</button></div>';
     };
-    const note = () => '<label class="sdl" for="sdt">' + esc(T('Сообщение, если хочешь')) + '</label><input id="sdt" type="text" maxlength="60" autocomplete="off" placeholder="' + esc(T('До 60 знаков')) + '" value="' + esc(msgText(msg)) + '"><div class="sdq">' + MSGS.map((s, k) => '<button type="button" data-s="msg" data-k="' + k + '" aria-pressed="' + (msg === '#' + k) + '">' + esc(s) + '</button>').join('') + '</div><p class="sde" role="alert"' + (err ? '' : ' hidden') + '>' + esc(err) + '</p>';
+    const note = () => '<label class="sdl" for="sdt">' + esc(T('Сообщение, если хочешь')) + '</label><input id="sdt" type="text" maxlength="' + (sec ? SEC_MAX : 60) + '" autocomplete="off" placeholder="' + esc(sec ? T('До 160 знаков') : T('До 60 знаков')) + '" value="' + esc(msgText(msg)) + '"><div class="sdq">' + MSGS.map((s, k) => '<button type="button" data-s="msg" data-k="' + k + '" aria-pressed="' + (msg === '#' + k) + '">' + esc(s) + '</button>').join('') + '</div><p class="sde" role="alert"' + (err ? '' : ' hidden') + '>' + esc(err) + '</p>';
     const draw = () => {
-      if (sent) box.innerHTML = '<div class="sdok"><span class="gfi" aria-hidden="true">' + GIFT_SVG + '</span><p class="gfn">+' + sent + '</p><p class="gfs">' + esc(T('Отправлено игроку ') + publicName(to)) + '</p></div><div class="pnb"><button type="button" class="btn" data-s="more">' + esc(T('Подарить ещё')) + '</button><button type="button" class="btn gold" data-s="x">' + esc(T('Готово')) + '</button></div>';
+      if (sent) box.innerHTML = '<div class="sdok"><span class="gfi" aria-hidden="true">' + GIFT_SVG + '</span><p class="gfn">+' + sent + '</p><p class="gfs">' + esc(T('Отправлено игроку ') + publicName(to)) + '</p>' + (sec ? '<p class="sdm">' + esc(T('Если он ответит, увидишь это там же, где писал.')) + '</p>' : '') + '</div><div class="pnb"><button type="button" class="btn" data-s="more">' + esc(T('Подарить ещё')) + '</button><button type="button" class="btn gold" data-s="x">' + esc(T('Готово')) + '</button></div>';
       else if (to) box.innerHTML = '<p class="sdl">' + esc(T('Кому')) + '</p>' + row(to, true) + '<div class="sda">' + amt() + '</div><div class="sdt">' + note() + '</div><div class="sdgo">' + go() + '</div>';
       else { box.innerHTML = '<label class="sdl" for="sdq">' + esc(T('Кому: ник игрока')) + '</label><input id="sdq" type="search" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="24" placeholder="' + esc(T('Найти по нику')) + '" value="' + esc(q) + '"><div class="sdlist">' + list() + '</div>'; }
     };
     const close = () => { clearInterval(tick); el.remove(); if (back && back.isConnected && back.focus) back.focus({ preventScroll: true }); };
     // энергия копится, ники догружаются — обновляем, не трогая поле ввода
     let was = ''; const tick = setInterval(() => { if (!el.isConnected) return clearInterval(tick); if (sent || busy) return; const h = to ? amt() + go() : list(); if (h === was) return; was = h; if (to) { const q1 = el.querySelector('.sda'), q2 = el.querySelector('.sdgo'); if (q1) { q1.innerHTML = amt(); q2.innerHTML = go(); } } else { const l = el.querySelector('.sdlist'); if (l) l.innerHTML = h; } }, 1000);
-    el.addEventListener('input', e => { if (e.target.id === 'sdq') { q = e.target.value; const l = el.querySelector('.sdlist'); l.innerHTML = list(); l.scrollTop = 0; } else if (e.target.id === 'sdt') { msg = e.target.value; err = ''; const z = el.querySelector('.sde'); z.hidden = true; for (const x of el.querySelectorAll('.sdq button')) x.setAttribute('aria-pressed', 'false'); } });
+    el.addEventListener('input', e => { if (e.target.id === 'sdq') { q = e.target.value; const l = el.querySelector('.sdlist'); l.innerHTML = list(); l.scrollTop = 0; } else if (e.target.id === 'sdt') { sid = ''; msg = e.target.value; err = ''; const z = el.querySelector('.sde'); z.hidden = true; for (const x of el.querySelectorAll('.sdq button')) x.setAttribute('aria-pressed', 'false'); } });
     el.addEventListener('click', async e => {
       if (e.target === el) return close(); const b = e.target.closest('[data-s]'); if (!b || b.disabled) return; const k = b.dataset.s;
-      if (k === 'x') return close();
+      if (k === 'x') return close(); if (k !== 'go') sid = '';
       if (k === 'to') { to = b.dataset.u; draw(); el.querySelector('[data-s=go]').focus({ preventScroll: true }); }
       else if (k === 'no' || k === 'more') { to = k === 'more' ? to : ''; sent = 0; draw(); el.querySelector('#sdq')?.focus({ preventScroll: true }); }
       else if (k === 'n') { n = +b.dataset.n; el.querySelector('.sda').innerHTML = amt(); el.querySelector('.sdgo').innerHTML = go(); }
       else if (k === 'msg') { const v = '#' + b.dataset.k; msg = msg === v ? '' : v; err = ''; el.querySelector('.sdt').innerHTML = note(); }
+      else if (k === 'go' && sec && n && !busy) {
+        busy = true; b.disabled = true; sid = sid || crypto.randomUUID(); const x = /^#\d$/.test(msg) ? msg : String(msg || '').trim().slice(0, SEC_MAX), m = n;
+        if (await secPost({ act: 'send', to, n: m, x, i: sid })) { sent = m; msg = ''; sid = ''; jingle('city-won'); }
+        busy = false; if (el.isConnected) { draw(); el.querySelector('.btn.gold')?.focus({ preventScroll: true }); }
+      }
       else if (k === 'go' && n && !busy) { const tx = msgIn(msg); err = /^#\d$/.test(tx) ? '' : msgFault(tx); if (err) { el.querySelector('.sdt').innerHTML = note(); el.querySelector('#sdt').focus(); return; } busy = true; const g = safeId(to), m = n; try { if (await submit('send', { g, n: m, ...(tx ? { m: tx } : {}) }) === true) { sent = m; msg = ''; flushTurns(); renderEnergy(); jingle('city-won'); } } finally { busy = false; if (el.isConnected) { draw(); el.querySelector('.btn.gold')?.focus({ preventScroll: true }); } } }
     });
     el.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Escape') { e.preventDefault(); close(); } else if (e.key === 'Enter' && e.target.id === 'sdq') { const f = el.querySelector('.sdlist [data-s=to]'); if (f) f.click(); } });
@@ -1739,7 +1773,7 @@
     $('#ecount').textContent = inf ? '∞' : e.n + '/' + m + (spare?' +'+spare:'');
     const wt = $('#ewel'); wt.hidden = !wn && !wf; box.classList.toggle('wel', !!wn); box.classList.toggle('fast', wf && !wn);
     if (wn || wf) { const x = wn ? '+' + wn : '×' + WEL_X; if (wt.textContent !== x) wt.textContent = x; wt.title = gn && !wl ? T('Подаренные ходы: тратятся после обычной энергии') : wn ? T('Приветственный бонус: тратится первым') : T('Энергия копится на 300% быстрее'); box.style.setProperty('--wel', (wn ? Math.min(1, wn / WEL_N) : (wp.wel.until - Date.now()) / WEL_MS) * 100 + '%'); }
-    welNote(wl, wf); giftNote(wp); friendNote(wp);
+    welNote(wl, wf); giftNote(wp); friendNote(wp); secNote();
     const sec = Math.ceil((r - (Date.now() - e.t)) / 1000);
     $('#etimer').textContent = (rl ? T('ещё ') + rdTime(rl) + T(' · взято ') + rushTaken() : unl() ? T('безлимит') : wl ? T('бонус новичка') : e.n >= m ? (gn ? T('подаренные ходы') : wf ? T('ускорение ещё ') + fmtLeft(wp.wel.until - Date.now()) : T('полный запас')) : T('+1 через ') + Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0')) + (marchLeft() > 0 ? T(' · марш') : '');
     const fill = inf ? 1 : Math.min(1, (e.n + part) / m);
@@ -2500,6 +2534,7 @@
     const x = b.dataset.x; if (!x) return;
     if (x === 'dcb') { if (!DCB() || !store.dc()) { window.open(window.PIXWAR_DISCORD.invite, '_blank', 'noopener'); return; } closeProfile(); dcBox(); return; }
     if (x === 'send') { closeProfile(); sendBox(b.dataset.u || ''); return; }
+    if (x === 'secsend') { closeProfile(); sendBox(b.dataset.u || '', true); return; }
     if (x === 'close') { panel = null; renderPanel(); }
     else if(x==='play'){if(!(bossFree()&&players.has(myPid))&&!armButton(b,T('Подтвердить выбор · ')+C[pv].n))return;play(pv)}
     else if(x==='sign')doSign(pv);
@@ -3463,6 +3498,7 @@
         '<button type="button" class="btn" data-x="acout">' + esc(T('Выйти')) + '</button></div>';
     }
     if (live && u !== uid && me && !isHiddenU(u)) h += '<button type="button" class="btn gold pced" data-x="send" data-u="' + esc(u) + '">' + esc(T('Подарить ходы')) + '</button>';
+    if (live && u !== uid && amOwner && !isHiddenU(u)) h += '<button type="button" class="btn pced" data-x="secsend" data-u="' + esc(u) + '">' + esc(T('Написать как «Тайный источник»')) + '</button>';
     // сезон
     if (live || hrow) {
       const n = live ? season.n : hrow.n;
@@ -4103,7 +4139,7 @@
   const shieldHP = i => { const s = shields.get(i); return s && s[0] === own[i] && seasonT() < s[1] ? 1 : 0; };
   function newBag() {
     return { v: 1, t: 0, pass:{}, coins: 0, it: { bomb: 0, ration: 0, march: 0, shield: 0 }, ch: { c: 0, r: 0, g: 0, s: 0 }, dd: '', q: [], qr: 0, qChest: 0, rd: '', h: {},
-      tot: { p: 0, r: 0, f: 0, hits: 0, cap: 0, b: 0, q: 0, best: 0, sm: 0, ch: 0, inv: 0, gv: 0 }, ord: {}, cc: { d: '', n: 0, a: 0 }, invS: '', buy: { d: '', n: {} }, szn: [], szl: [], caps: [], skd: '', inv0: 0, march: 0, snap: null, qz: {}, cer: [], sord: [], rw: {}, gf: { s: 0, n: 0 }, raid: { s: 0, c: 0, r: 0, d: '', n: 0, k: 0 }, dc: { l: 0, s: 0, w: 0, q: 0 }, rb: 0, gv: { s: 0, n: 0 }, mu: [], gd: { s: 0, coin: 0, c: 0, r: 0, g: 0 }, eco: 3, oc: { c: 0, r: 0, g: 0, s: 0 } };
+      tot: { p: 0, r: 0, f: 0, hits: 0, cap: 0, b: 0, q: 0, best: 0, sm: 0, ch: 0, inv: 0, gv: 0 }, ord: {}, cc: { d: '', n: 0, a: 0 }, invS: '', buy: { d: '', n: {} }, szn: [], szl: [], caps: [], skd: '', inv0: 0, march: 0, snap: null, qz: {}, cer: [], sord: [], rw: {}, gf: { s: 0, n: 0 }, raid: { s: 0, c: 0, r: 0, d: '', n: 0, k: 0 }, dc: { l: 0, s: 0, w: 0, q: 0 }, rb: 0, gv: { s: 0, n: 0 }, mu: [], sx: 0, sr: 0, gd: { s: 0, coin: 0, c: 0, r: 0, g: 0 }, eco: 3, oc: { c: 0, r: 0, g: 0, s: 0 } };
   }
   // старые сохранения дополняем недостающими полями
   function fixBag(o) {
@@ -5688,7 +5724,7 @@
     const hm = t => new Date(season.start + t).toLocaleTimeString(LOC, { hour: '2-digit', minute: '2-digit' }), S1 = { end: T('прошло'), stop: T('остановлено'), wait: T('ждёт'), on: T('идёт') };
     const log = gods.slice().reverse().slice(0, 25);
     return bossBox() + '<div class="box god"><h3>' + esc(T('Запустить событие')) + '</h3><div class="gk">' + GOD_T.map(k => '<button type="button" data-god="k" data-v="' + k + '" aria-pressed="' + (GF.k === k) + '"><span class="ric">' + GOD_IC[k] + '</span>' + esc(GODN[k]) + '</button>').join('') + '</div><div id="godf">' + godForm() + '</div></div>' +
-      '<div class="box god"><h3>' + esc(T('Сейчас идёт')) + '</h3><div id="goda">' + godActive() + '</div></div>' + autoBox() + atkBox() + revBox() + warBox() +
+      '<div class="box god"><h3>' + esc(T('Сейчас идёт')) + '</h3><div id="goda">' + godActive() + '</div></div>' + secBox() + autoBox() + atkBox() + revBox() + warBox() +
       '<div class="box god"><h3>' + esc(T('Журнал')) + '</h3>' + (log.length ? '<ul class="glog">' + log.map(g => '<li><time>' + hm(g.t) + '</time><span>' + esc(godLine(g)) + '</span><i>' + esc(S1[g.st]) + '</i></li>').join('') + '</ul>' : '<p class="mute" style="margin:0">' + esc(T('Пока ничего не запускал.')) + '</p>') + '</div>';
   }
   const godRedraw = () => { const f = $('#godf'); if (f) f.innerHTML = godForm(); };
@@ -6426,7 +6462,7 @@
     const key=dayUTC(t),free=grantMap.get(safeId(p.u))===true;
     const own1=p.stats.painted<SEND_MIN&&!free?0:Math.max(0,Math.min(free?SEND_DAY:p.energy.n,SEND_DAY-daily(p.snd,key),q?SEND_DAY-daily(q.rcv,key):SEND_DAY));
     // ходы, подаренные участнику Discord, передарить нельзя: иначе запасные аккаунты Discord кормили бы основной
-    const bk=store.book(p.u);let dcn=0;for(const d of bk?.drops||[])if(d.src==='dc'&&d.kind==='energy'&&d.at<=t&&d.n===season.n&&d.start===season.start)dcn+=d.qty;
+    const bk=store.book(p.u);let dcn=0;for(const d of bk?.drops||[])if((d.src==='dc'||d.src==='sec')&&d.kind==='energy'&&d.at<=t&&d.n===season.n&&d.start===season.start)dcn+=d.qty;
     return [own1,Math.max(0,reserve(p,t,bk,season).energy-dcn)];
   }
   const msgIn=s=>typeof s==='string'?s.replace(/[\u0000-\u001f\u007f\u2028-\u202e\u2066-\u2069]/g,' ').slice(0,60).trim():'';
@@ -8551,7 +8587,7 @@
     welList: () => [...players.values()].map(p => [names.get(p.u) || p.u.slice(0, 5), C[p.ci].n, p.wel ? p.wel.n : null]),
     welP: () => { const p = players.get(myPid); return p && { gift: p.gift || null, fr2: p.fr2 || null, painted: p.stats.painted, wel: p.wel || null, e: { ...p.energy }, cap: capacity(p), ms: interval(p), pid: myPid }; },
     bombN: async n => { const o = []; for (let k = 0; k < n; k++) { const j = myFront.find(i => !canPaint(me, i) && splash(i, me).length); if (j === undefined) { o.push('нет цели'); break; } const r = await submit('area', { c: me, i: j, owner: own[j], sig: areaSignature(splash(j, me)) }); o.push(r === true || typeof r === 'string' ? r : r && r.list ? 'взрыв' : String(r)); await new Promise(z => setTimeout(z, 250)); } const p = players.get(myPid); return { o, счёт: p.storeCount, день: p.storeDay, бомбы: p.bombs, куплено: storeRemaining().bombs }; },
-    awayShow: () => { const o = dirC.get(me); if (o) o.rev = { 1: { n: 30, due: 5, i: 0 }, 2: { n: 30, due: 9, i: 0 } }; showAway(orig, 4 * 36e5); return true; },
+    secW: w => store._wallet(w), awayShow: () => { const o = dirC.get(me); if (o) o.rev = { 1: { n: 30, due: 5, i: 0 }, 2: { n: 30, due: 9, i: 0 } }; showAway(orig, 4 * 36e5); return true; },
     hitIx: L => L.filter(i => own[i] !== me && !canPaint(me, i)).slice(0, 12).map(i => { submit('hit', { c: me, i, owner: own[i], sig: '' }); return i; }).length, bigS: () => ({ ...big }), revSet: h => { const p = players.get(myPid); p.lh -= h * 36e5; return p.lh; },
     hitN: (n, lim = 1e9) => { let k = 0; for (let g = 0; g < 40 && k < n; g++) { buildMine(); for (const i of myFront.slice(0, lim)) { if (k >= n) break; if (canPaint(me, i)) continue; const o = own[i]; submit('hit', { c: me, i, owner: o, sig: '' }); k++; } } return k; },
     front: n => { if (myDirty) buildMine(); const r = cv.fx.getBoundingClientRect(), out = []; for (const i of myFront) { if (!inView(i)) continue; const [x, y] = xyOf(i); out.push([r.left + sx(x + S / 2), r.top + sy(y + S / 2), i]); if (out.length >= n) break; } return out; },
