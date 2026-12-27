@@ -238,7 +238,9 @@
   // попапы: страна выбыла / страна снова может вернуться
   function showOutPopup(c) {
     if(!st||lapse||st.season.over||c!==me||sealed)return;
-    const o = outOf(c); if (!o || !o.out) return;
+    const o = outOf(c); if (!o) return;
+    // стёрли во время окна возвращения: высадиться ещё раз или уйти в другую страну
+    if (!o.out) { if (LIVE && freeSwap()) showBackPopup(c, o); return; }
     const capit = Date.now() - (capitDone.get(c) || 0) < 15000;
     let h = '<div class="awh"><b>' + esc(C[c].n) + T(' выбыла</b><button type="button" data-x="awayx" aria-label="Закрыть">×</button></div>') +
       '<p>' + (capit ? T('Страна капитулировала.') : T('Страна потеряла последнюю клетку.')) + T(' Высадиться снова можно через 12 часов — <b>') + hhmm(o.until) + T('</b>. Тогда у неё будет 2 часа, чтобы набрать ') + goal(c) + T(' клеток, иначе она снова капитулирует.</p>') +
@@ -250,7 +252,7 @@
     const away = me !== c;
     let h = '<div class="awh"><b>' + esc(C[c].n) + T(' может вернуться</b><button type="button" data-x="awayx" aria-label="Закрыть">×</button></div>') +
       T('<p>Высаживайся на любую стартовую клетку страны — <b>') + untilTxt(o.until) + T('</b> нужно набрать ') + goal(c) + T(' клеток, иначе она снова капитулирует на 12 часов.</p>') +
-      (away ? T('<button type="button" class="btn gold" data-x="goback">Вернуться за ') + esc(accName(C[c].n)) + '</button>' : T('<button type="button" class="btn gold" data-x="awaygo">Показать мою страну</button>'));
+      (away ? T('<button type="button" class="btn gold" data-x="goback">Вернуться за ') + esc(accName(C[c].n)) + '</button>' : T('<button type="button" class="btn gold" data-x="awaygo">Показать мою страну</button>') + (LIVE && freeSwap() ? ' ' + T('<button type="button" class="btn" data-x="swap">Выбрать другую страну</button>') : ''));
     const el = $('#away'); el.innerHTML = h; el.hidden = false; clearTimeout(awayT);
   }
   // сменить страну: на время выбывания своей или вернуться к ней
@@ -1685,8 +1687,77 @@
   }
   function secBox() {
     const L = store.so().slice().reverse().slice(0, 12), hm = t => new Date(t).toLocaleString(LOC, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
-    return '<div class="box god" id="secbox"><h3>' + esc(T('Тайный источник')) + '</h3><p class="mute gd2">' + esc(T('Подари игроку ходы с текстом. Он увидит подпись «Тайный источник», а ответ придёт только тебе.')) + '</p><button type="button" class="btn gold" data-x="secsend">' + esc(T('Написать игроку')) + '</button>' +
-      (L.length ? '<ul class="glog secl">' + L.map(m => '<li><time>' + hm(m.t) + '</time><span><b>' + esc(publicName(m.u) || T('Игрок')) + '</b> · +' + m.n + (m.x ? ' · «' + esc(msgText(m.x)) + '»' : '') + (m.r ? '<em>' + esc(T('Ответ: ')) + '«' + esc(m.r) + '»</em>' : '') + '</span></li>').join('') + '</ul>' : '') + '</div>';
+    return '<div class="box god" id="secbox"><h3>' + esc(T('Тайный источник')) + '</h3><p class="mute gd2">' + esc(T('Подари игроку ходы с текстом. Он увидит подпись «Тайный источник», а ответ придёт только тебе.')) + '</p><button type="button" class="btn gold" data-x="secsend">' + esc(T('Написать игроку')) + '</button> <button type="button" class="btn" data-x="landsend">' + esc(T('Написать стране')) + '</button>' +
+      (L.length ? '<ul class="glog secl">' + L.map(m => '<li><time>' + hm(m.t) + '</time><span><b>' + esc(m.c ? (C.find(v => v && v.id === m.c) || {}).n || m.c : publicName(m.u) || T('Игрок')) + '</b>' + (m.n ? ' · +' + m.n : '') + (m.x ? ' · «' + esc(msgText(m.x)) + '»' : '') + (m.r ? '<em>' + esc(T('Ответ: ')) + '«' + esc(m.r) + '»</em>' : '') + '</span></li>').join('') + '</ul>' : '') + '</div>';
+  }
+  // ---------- сообщения странам: пишет любой игрок любой стране, видят её игроки; хранятся сутки ----------
+  const LAND_GAP = 600000, LAND_KEEP = 864e5; let landMsgs = [], landUnsub = null, landShow = [], landT = 0;
+  function landWatch() {
+    if (landUnsub) try { landUnsub(); } catch (e) { /* */ } landUnsub = null; if (!LIVE || !db) return;
+    try { landUnsub = db.doc('game/msgV1').onSnapshot(d => { const l = d.exists && d.data() && d.data().l; landMsgs = (Array.isArray(l) ? l : []).filter(m => m && typeof m.x === 'string' && typeof m.c === 'string' && m.t > 0 && (m.s === 1 || typeof m.u === 'string' && m.u)); landShow = landShow.filter(q => landMsgs.some(m => m.i === q.i)); const b = $('#landbox'); if (b) b.outerHTML = landBoxHtml(); if (landT) landDraw(); }, () => {}); } catch (e) { /* */ }
+  }
+  const landOk = m => Date.now() - m.t < LAND_KEEP && (m.s === 1 || !isHiddenU(m.u) && !(B && B.mu.includes(m.u)) && !msgFault(m.x));
+  const landMine = () => me ? landMsgs.filter(m => m.c === C[me].id && landOk(m)) : [];
+  const landFrom = m => { if (m.s === 1) return '<b>' + esc(T('Тайный источник')) + '</b>'; const p = players.get(safeId(m.u)); return (p ? flagImg(p.ci, 11) : '') + '<b>' + esc(publicName(m.u)) + '</b>' + (p ? ' <span class="mute">' + esc(C[p.ci].n) + '</span>' : ''); };
+  const landAt = t => new Date(t).toLocaleTimeString(LOC, { hour: '2-digit', minute: '2-digit' });
+  // карточка на карте: новые сообщения моей стране, бою не мешает
+  function landNote() {
+    if (!me || !B || !bagReady || liveLoading || lapse || document.hidden || !$('#away').hidden || crBusy()) return;
+    const p = players.get(myPid), L = landMine().filter(m => m.t > B.lm && m.u !== uid && !(p && m.t < p.t) && !landShow.some(q => q.i === m.i)); if (!L.length) return;
+    if (L.some(m => !m.s && !names.get(m.u)) && Date.now() - L[L.length - 1].t < 6000) return;
+    landShow = landShow.concat(L).slice(-3); landT = Date.now(); landDraw(); try { SFX.card(0); } catch (e) { /* */ }
+  }
+  function landDraw() {
+    const el = $('#lmsg'); if (!landShow.length) { landClose(); return; }
+    el.innerHTML = '<div class="lmh">' + flagImg(me, 12) + '<b>' + esc(T('Сообщение твоей стране')) + '</b><button type="button" data-l="x" aria-label="' + esc(T('Закрыть')) + '">×</button></div>' + landShow.map(m => '<div class="lmi"><p class="lmf">' + landFrom(m) + '<time>' + landAt(m.t) + '</time></p><p class="lmx">' + esc(m.x) + '</p>' + (m.s ? '' : '<p class="lmb"><button type="button" data-l="re" data-u="' + esc(m.u) + '">' + esc(T('Ответить его стране')) + '</button><button type="button" data-l="mute" data-u="' + esc(m.u) + '">' + esc(T('Не показывать сообщения этого игрока')) + '</button></p>') + '</div>').join('');
+    el.hidden = false;
+  }
+  function landClose() { const el = $('#lmsg'); if (landShow.length && B) { B.lm = Math.max(B.lm, ...landShow.map(m => m.t)); bagTouch(); } landShow = []; landT = 0; el.hidden = true; }
+  function landTick() { if (landT && (Date.now() - landT > 60000 || !me)) landClose(); landNote(); }
+  $('#lmsg').addEventListener('click', e => {
+    const b = e.target.closest('[data-l]'); if (!b) return; const k = b.dataset.l, u = b.dataset.u;
+    if (k === 'x') landClose();
+    else if (k === 're') { const p = players.get(safeId(u)); landClose(); landBox(p ? p.ci : 0); }
+    else if (k === 'mute') { if (!B.mu.includes(u)) B.mu = B.mu.concat(u).slice(-200); bagTouch(); landShow = landShow.filter(m => m.u !== u); toast(T('Сообщения этого игрока больше не покажем'), false, 3000); landDraw(); }
+  });
+  // блок в «Бустах»: написать и перечитать последние
+  function landBoxHtml() {
+    const L = landMine().slice(-5).reverse();
+    return '<div class="box" id="landbox"><h3>' + esc(T('Сообщение стране')) + '</h3><p class="mute" style="margin:0 0 6px">' + esc(T('Напиши сразу всем игрокам любой страны: позови в союз, предложи мир или договорись, куда бить.')) + '</p><button type="button" class="btn" data-x="landsend">' + esc(T('Написать стране')) + '</button>' +
+      (L.length ? '<p class="sdl2">' + esc(T('Твоей стране за сутки')) + '</p>' + L.map(m => '<div class="lmi"><p class="lmf">' + landFrom(m) + '<time>' + landAt(m.t) + '</time></p><p class="lmx">' + esc(m.x) + '</p></div>').join('') : '') + '</div>';
+  }
+  function landBox(c0) {
+    if (!LIVE || !uid) return; const why = !season || !seasonActive() || liveLoading ? T('Написать можно, когда идёт сезон') : !canWrite || !players.get(myPid) && !amOwner ? T('Сначала выбери страну') : isHiddenU(uid) && !amOwner ? T('Ты скрыл имя, поэтому писать странам нельзя') : '';
+    if (why) { toast(why, true); return; }
+    $('#sendbox')?.remove(); closeMenus(); const cnt = new Map(); for (const p of players.values()) if (!p.obs) cnt.set(p.ci, (cnt.get(p.ci) || 0) + 1);
+    const list = [...cnt.keys()].filter(c => C[c]).sort((a, b) => (b === me) - (a === me) || cnt.get(b) - cnt.get(a) || C[a].n.localeCompare(C[b].n, LANG)); if (c0 && C[c0] && !cnt.has(c0)) list.unshift(c0);
+    if (!list.length) { toast(T('Других игроков в этом сезоне пока нет'), true); return; }
+    const el = document.createElement('div'), back = document.activeElement; let c = c0 && C[c0] ? c0 : list[0], x = '', busy = false, sent = false, sid = '';
+    el.id = 'sendbox'; el.className = 'land'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-labelledby', 'sdh');
+    el.innerHTML = '<div class="pinc"><button type="button" class="sdx" data-s="x" aria-label="' + esc(T('Закрыть')) + '">×</button><h2 id="sdh">' + esc(T('Сообщение стране')) + '</h2><div class="sdb"></div></div>'; const box = el.querySelector('.sdb');
+    const wait = () => amOwner ? 0 : Math.max(0, LAND_GAP - (Date.now() - Math.max(0, ...landMsgs.filter(m => m.u === uid).map(m => m.t))));
+    const err = t => { const z = el.querySelector('.sde'); if (z) { z.textContent = t; z.hidden = !t; } }, slow = ms => T('Следующее сообщение можно отправить через ') + Math.max(1, Math.ceil(ms / 60000)) + T(' мин');
+    const draw = () => {
+      if (sent) { box.innerHTML = '<div class="sdok"><span class="gfi" aria-hidden="true">' + SEC_SVG + '</span><p class="gfs">' + flagImg(c, 14) + ' ' + esc(T('Отправлено стране ') + C[c].n) + '</p><p class="sdm">' + esc(T('Кто в игре, увидит сразу, остальные при входе в течение суток.')) + '</p></div><div class="pnb"><button type="button" class="btn gold" data-s="x">' + esc(T('Готово')) + '</button></div>'; return; }
+      box.innerHTML = '<label class="sdl" for="ldc">' + esc(T('Какой стране')) + '</label><select id="ldc">' + list.map(v => '<option value="' + v + '"' + (v === c ? ' selected' : '') + '>' + esc(C[v].n + (v === me ? T(' (твоя)') : '') + ' · ' + T('игроков: ') + (cnt.get(v) || 0)) + '</option>').join('') + '</select><label class="sdl" for="ldx">' + esc(T('Сообщение')) + '</label><textarea id="ldx" rows="3" maxlength="' + SEC_MAX + '" placeholder="' + esc(T('До 160 знаков')) + '">' + esc(x) + '</textarea><p class="sde" role="alert" hidden></p><p class="sdm">' + esc(amOwner ? T('Подпись будет «Тайный источник».') : T('Игроки страны увидят твой ник. Одно сообщение в 10 минут, без ссылок и контактов.')) + '</p><div class="pnb"><button type="button" class="btn gold" data-s="go">' + esc(T('Отправить')) + '</button></div>';
+    };
+    const close = () => { el.remove(); if (back && back.isConnected && back.focus) back.focus({ preventScroll: true }); };
+    el.addEventListener('input', e => { if (e.target.id === 'ldx') { x = e.target.value; sid = ''; err(''); } }); el.addEventListener('change', e => { if (e.target.id === 'ldc') { c = +e.target.value; sid = ''; } });
+    el.addEventListener('click', async e => {
+      if (e.target === el) return close(); const b = e.target.closest('[data-s]'); if (!b || b.disabled) return; if (b.dataset.s === 'x') return close(); if (busy) return;
+      const tx = x.replace(/\s+/g, ' ').trim(); if (!tx) { el.querySelector('#ldx').focus(); return; } const f = amOwner ? '' : msgFault(tx), w = wait(); if (f) return err(f); if (w) return err(slow(w));
+      busy = true; b.disabled = true; sid = sid || crypto.randomUUID();
+      try { await store.post('land', { act: 'send', c: C[c].id, x: tx, i: sid }); sent = true; draw(); jingle('city-won'); }
+      catch (z) { err(({ slow: slow(wait() || LAND_GAP), text: T('Такое сообщение не подойдёт'), season: T('Сейчас сезон не идёт'), login: T('Сначала войди в игру'), name: T('Сначала выбери себе ник') })[z && z.message] || T('Не получилось отправить. Попробуй ещё раз')); if (b.isConnected) b.disabled = false; }
+      busy = false;
+    });
+    el.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Escape') { e.preventDefault(); close(); } });
+    document.body.appendChild(el); draw(); if (matchMedia('(pointer:fine)').matches) el.querySelector('#ldx').focus({ preventScroll: true }); else el.querySelector('.sdx').focus({ preventScroll: true });
+  }
+  // создателю: чужие сообщения странам за сутки, лишнее можно убрать
+  function landAdm() {
+    const L = landMsgs.filter(m => !m.s && Date.now() - m.t < LAND_KEEP).slice(-20).reverse(), id = q => C.findIndex(v => v && v.id === q);
+    return '<div class="box god" id="landadm"><h3>' + esc(T('Сообщения странам')) + '</h3>' + (L.length ? '<ul class="glog secl">' + L.map(m => '<li><time>' + landAt(m.t) + '</time><span><b>' + esc(publicName(m.u)) + '</b> → ' + esc((C[id(m.c)] || {}).n || m.c) + ' · «' + esc(m.x) + '»</span><button type="button" class="textlink" data-x="landdrop" data-i="' + esc(m.i) + '">' + esc(T('Убрать')) + '</button></li>').join('') + '</ul>' : '<p class="mute" style="margin:0">' + esc(T('За сутки игроки ничего не писали.')) + '</p>') + '</div>';
   }
   // Сообщение к подарку: готовая фраза (#номер — у каждого на своём языке) или свой текст до 60 знаков
   const MSGS = [T('Держи, пригодится!'), T('Спасибо за помощь!'), T('Прикрой наш фронт!'), T('Вместе прорвёмся!'), T('С Новым годом!')];
@@ -1773,7 +1844,7 @@
     $('#ecount').textContent = inf ? '∞' : e.n + '/' + m + (spare?' +'+spare:'');
     const wt = $('#ewel'); wt.hidden = !wn && !wf; box.classList.toggle('wel', !!wn); box.classList.toggle('fast', wf && !wn);
     if (wn || wf) { const x = wn ? '+' + wn : '×' + WEL_X; if (wt.textContent !== x) wt.textContent = x; wt.title = gn && !wl ? T('Подаренные ходы: тратятся после обычной энергии') : wn ? T('Приветственный бонус: тратится первым') : T('Энергия копится на 300% быстрее'); box.style.setProperty('--wel', (wn ? Math.min(1, wn / WEL_N) : (wp.wel.until - Date.now()) / WEL_MS) * 100 + '%'); }
-    welNote(wl, wf); giftNote(wp); friendNote(wp); secNote();
+    welNote(wl, wf); giftNote(wp); friendNote(wp); secNote(); landTick();
     const sec = Math.ceil((r - (Date.now() - e.t)) / 1000);
     $('#etimer').textContent = (rl ? T('ещё ') + rdTime(rl) + T(' · взято ') + rushTaken() : unl() ? T('безлимит') : wl ? T('бонус новичка') : e.n >= m ? (gn ? T('подаренные ходы') : wf ? T('ускорение ещё ') + fmtLeft(wp.wel.until - Date.now()) : T('полный запас')) : T('+1 через ') + Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0')) + (marchLeft() > 0 ? T(' · марш') : '');
     const fill = inf ? 1 : Math.min(1, (e.n + part) / m);
@@ -2192,7 +2263,7 @@
     $('#picks').innerHTML = h;
   }
   function openStart() {
-    clearTarget();listFull(false);$('#start').hidden = false; stage.classList.add('picking'); pv = 0; renderPreview();
+    if(swapMode)$('#q').value='';clearTarget();listFull(false);$('#start').hidden = false; stage.classList.add('picking'); pv = 0; renderPreview();
     if (LIVE) renderStartX(); renderPicks();
     if(!LIVE)$('#stintro').textContent=T('Локальная игра с ботами · 7 дней. Выбери страну или найди её на карте. Прогресс хранится в этом браузере.');
     if(!LIVE)$('#startx').innerHTML=me?T('<button class="btn" data-x="watch">Остаться в текущей команде</button>'):'';
@@ -2355,7 +2426,7 @@
       rows.map(([n, t]) => '<div class="rw"><span>' + n + ' ' + plural(n, T('день'), T('дня'), T('дней')) + T(' подряд: ') + t + '</span>' + (d >= n ? '<span class="ok">' + TICK + '</span>' : T('<span class="lock">ещё ') + (n - d) + '</span>') + '</div>').join('') + '</div>';
     if (LIVE) h += T('<div class="box"><h3>Приглашения: ') + st.invites + T('</h3><p class="mute" style="margin:0 0 6px">Отправь другу свою ссылку. Когда он захватит 5 разных клеток, ты получишь +2 к запасу, бомбу и 100 опыта. До 5 друзей за сезон.</p>') +
       '<button type="button" class="btn" data-x="invite">' + T('Пригласить друга') + '</button></div>' +
-      '<div class="box"><h3>' + T('Подарить ходы') + '</h3><p class="mute" style="margin:0 0 6px">' + T('Отправь свою энергию другому игроку: найди его по нику и выбери, сколько.') + '</p><button type="button" class="btn" data-x="send">' + T('Выбрать игрока') + '</button></div>' + dcBoost();
+      '<div class="box"><h3>' + T('Подарить ходы') + '</h3><p class="mute" style="margin:0 0 6px">' + T('Отправь свою энергию другому игроку: найди его по нику и выбери, сколько.') + '</p><button type="button" class="btn" data-x="send">' + T('Выбрать игрока') + '</button></div>' + landBoxHtml() + dcBoost();
     else h+=T('<div class="box">В локальной игре нет приглашений и общего рейтинга. Включить тренировку можно в разделе «Штаб».</div>');
     h += T('<div class="box"><h3>Сейчас</h3><div class="rw"><span>Запас энергии</span><b>') + maxE() + T('</b></div><div class="rw"><span>Один заряд</span><b>') + (regenMs() / 1000).toFixed(1).replace('.0', '').replace('.', DC) + T(' с</b></div><div class="rw"><span>Бомбы</span><b>') + st.bombs + '</b></div>' + (myTier() ? T('<div class="rw"><span>Звание за игру</span><b style="color:') + RANKS[myTier()].col + '">' + STAR_O + ' ' + RANKS[myTier()].n + '</b></div>' : '') + (paidTier() ? T('<div class="rw"><span>Донатное звание</span><b style="color:') + DONS[paidTier()].col + '">' + STAR + ' ' + DONS[paidTier()].n + '</b></div>' : '') + T('<p class="mute" style="font-size:12.5px;margin:6px 0 0">Бомба наносит по одному удару в области 3×3. Пределы — 30 зарядов, двойная скорость, 10 бомб.') + (LIVE ? '' : T(' В демо заряды идут в разы быстрее, чем в настоящей игре.')) + '</p></div>';
     return store.link()+h;
@@ -2534,6 +2605,8 @@
     const x = b.dataset.x; if (!x) return;
     if (x === 'dcb') { if (!DCB() || !store.dc()) { window.open(window.PIXWAR_DISCORD.invite, '_blank', 'noopener'); return; } closeProfile(); dcBox(); return; }
     if (x === 'send') { closeProfile(); sendBox(b.dataset.u || ''); return; }
+    if (x === 'landsend') { closeMenus(); landBox(Number(b.dataset.c) || 0); return; }
+    if (x === 'landdrop') { b.disabled = true; store.post('land', { act: 'drop', i: b.dataset.i }).then(() => { toast(T('Сообщение убрано'), false, 2500); const z = $('#landadm'); if (z) z.outerHTML = landAdm(); }, () => { b.disabled = false; toast(T('Не получилось'), true); }); return; }
     if (x === 'secsend') { closeProfile(); sendBox(b.dataset.u || '', true); return; }
     if (x === 'close') { panel = null; renderPanel(); }
     else if(x==='play'){if(!(bossFree()&&players.has(myPid))&&!armButton(b,T('Подтвердить выбор · ')+C[pv].n))return;play(pv)}
@@ -3788,7 +3861,7 @@
   }
   let supReady = false, supTimer = 0; const supWait = [];
   function watchExtra() {
-    store.watch(db,uid);store.start();
+    store.watch(db,uid);store.start();landWatch();
     supTimer = setTimeout(() => { supReady = true; while (supWait.length) { try { supWait.shift()(); } catch (e) { /* */ } } }, 8000);
     supUnsub = db.collection('supportersV2').onSnapshot(qs => {
       if (qs.metadata?.fromCache && !supReady) return;
@@ -4139,7 +4212,7 @@
   const shieldHP = i => { const s = shields.get(i); return s && s[0] === own[i] && seasonT() < s[1] ? 1 : 0; };
   function newBag() {
     return { v: 1, t: 0, pass:{}, coins: 0, it: { bomb: 0, ration: 0, march: 0, shield: 0 }, ch: { c: 0, r: 0, g: 0, s: 0 }, dd: '', q: [], qr: 0, qChest: 0, rd: '', h: {},
-      tot: { p: 0, r: 0, f: 0, hits: 0, cap: 0, b: 0, q: 0, best: 0, sm: 0, ch: 0, inv: 0, gv: 0 }, ord: {}, cc: { d: '', n: 0, a: 0 }, invS: '', buy: { d: '', n: {} }, szn: [], szl: [], caps: [], skd: '', inv0: 0, march: 0, snap: null, qz: {}, cer: [], sord: [], rw: {}, gf: { s: 0, n: 0 }, raid: { s: 0, c: 0, r: 0, d: '', n: 0, k: 0 }, dc: { l: 0, s: 0, w: 0, q: 0 }, rb: 0, gv: { s: 0, n: 0 }, mu: [], sx: 0, sr: 0, gd: { s: 0, coin: 0, c: 0, r: 0, g: 0 }, eco: 3, oc: { c: 0, r: 0, g: 0, s: 0 } };
+      tot: { p: 0, r: 0, f: 0, hits: 0, cap: 0, b: 0, q: 0, best: 0, sm: 0, ch: 0, inv: 0, gv: 0 }, ord: {}, cc: { d: '', n: 0, a: 0 }, invS: '', buy: { d: '', n: {} }, szn: [], szl: [], caps: [], skd: '', inv0: 0, march: 0, snap: null, qz: {}, cer: [], sord: [], rw: {}, gf: { s: 0, n: 0 }, raid: { s: 0, c: 0, r: 0, d: '', n: 0, k: 0 }, dc: { l: 0, s: 0, w: 0, q: 0 }, rb: 0, gv: { s: 0, n: 0 }, mu: [], sx: 0, sr: 0, lm: 0, gd: { s: 0, coin: 0, c: 0, r: 0, g: 0 }, eco: 3, oc: { c: 0, r: 0, g: 0, s: 0 } };
   }
   // старые сохранения дополняем недостающими полями
   function fixBag(o) {
@@ -5724,7 +5797,7 @@
     const hm = t => new Date(season.start + t).toLocaleTimeString(LOC, { hour: '2-digit', minute: '2-digit' }), S1 = { end: T('прошло'), stop: T('остановлено'), wait: T('ждёт'), on: T('идёт') };
     const log = gods.slice().reverse().slice(0, 25);
     return bossBox() + '<div class="box god"><h3>' + esc(T('Запустить событие')) + '</h3><div class="gk">' + GOD_T.map(k => '<button type="button" data-god="k" data-v="' + k + '" aria-pressed="' + (GF.k === k) + '"><span class="ric">' + GOD_IC[k] + '</span>' + esc(GODN[k]) + '</button>').join('') + '</div><div id="godf">' + godForm() + '</div></div>' +
-      '<div class="box god"><h3>' + esc(T('Сейчас идёт')) + '</h3><div id="goda">' + godActive() + '</div></div>' + secBox() + autoBox() + atkBox() + revBox() + warBox() +
+      '<div class="box god"><h3>' + esc(T('Сейчас идёт')) + '</h3><div id="goda">' + godActive() + '</div></div>' + secBox() + landAdm() + autoBox() + atkBox() + revBox() + warBox() +
       '<div class="box god"><h3>' + esc(T('Журнал')) + '</h3>' + (log.length ? '<ul class="glog">' + log.map(g => '<li><time>' + hm(g.t) + '</time><span>' + esc(godLine(g)) + '</span><i>' + esc(S1[g.st]) + '</i></li>').join('') + '</ul>' : '<p class="mute" style="margin:0">' + esc(T('Пока ничего не запускал.')) + '</p>') + '</div>';
   }
   const godRedraw = () => { const f = $('#godf'); if (f) f.innerHTML = godForm(); };
@@ -5873,7 +5946,7 @@
     const live = await capP;
     new ResizeObserver(() => resize()).observe(stage);
     setInterval(simTick, 250);
-    setInterval(() => { renderEnergy(); warUI(); renderStorm(); onbTick(); renderRush(); renderRaid(); renderEv(); godTick(); renderObs(); }, 250);
+    setInterval(() => { renderEnergy(); warUI(); renderStorm(); onbTick(); renderRush(); renderRaid(); renderEv(); godTick(); atkTick(); renderObs(); }, 250);
     setInterval(() => { if(!LIVE&&st&&!st.season.over)streakTick();dmgTick(); outTick(); markSeen(); capTick(false); capitTick(); focusTick(false); renderMarkBtn(); computeLabels(); renderMe(); renderSeason(); funnelTick(); if(panel==='rank'&&!$('#sbody').contains(document.activeElement))renderPanel(); if (!$('#start').hidden && !pv && !$('#picks').contains(document.activeElement)) renderPicks(); }, 2000);
     setInterval(() => { snap(); feedTick(); integrateTick(); }, 10000);
     setInterval(feedTick, 3000);
@@ -6330,7 +6403,7 @@
   function switchTo(c){
     if(!me||!c||c===me||!st||lapse||sealed||st.season.over||LIVE&&!seasonActive())return;
     const h=homeIdx(),o=outOf(c);
-    if(o?.out||!(c===h||outOf(me)?.out))return toast(T('Сейчас перейти нельзя'),true);
+    if(o?.out||!(c===h||outOf(me)?.out||LIVE&&freeSwap()))return toast(T('Сейчас перейти нельзя'),true);
     if(LIVE)return submit('switch',{c});
     if(c===h)st.home=null;else if(!h)st.home=C[me].id;
     st.openSeen=0;setMe(c,true);clearTarget();$('#away').hidden=true;save();
@@ -6543,6 +6616,13 @@
   // Номер такта и страна полностью определяют выбор бота. Боты не требуют открытой вкладки владельца.
   // Безлимит игрокам и тестовая атака ботов — события владельца в журнале, у всех считаются одинаково.
   const ATK_MAX=60;
+  // приказ «нападают на» сам кончается через 30 минут: пока он идёт, молчат большие события и решения стран, а забытый приказ шёл всю ночь.
+  // Сыгранное до ATK_T0 не меняется: приказу, который уже шёл, полчаса считаются с этой минуты.
+  const LHA=/^localhost$/.test(location.hostname),ATK_MS=LHA&&window.__atkMs||30*60000,ATK_T0=LHA&&window.__atkT0||Date.UTC(2026,11,27,19,0);
+  // страну стёрли, пока у неё открыто окно возвращения: с ATK_T0 можно не ждать его конца и уйти в другую, но один раз за окно,
+  // иначе игрок прыгал бы через пустую родину из страны в страну. Когда страна закрыта на 12 часов, всё как раньше.
+  const canLeave=(p,c,now)=>{const o=outOf(c);return !!o&&(o.out||now>=ATK_T0&&!!p&&p.sw!==o.until)};
+  const freeSwap=()=>!!me&&canLeave(players.get(myPid),me,worldNow());
   const grantMap=new Map();let atkOrder=null,atkCredit=new Float64Array(1);
   // ---------- всемирная война: владелец включает, боты всех стран нападают на соседей ----------
   // Каждый такт берём случайные клетки суши (случай зависит только от номера такта) и, если рядом чужая страна, она бьёт.
@@ -6591,6 +6671,7 @@
   }
   function attackStep(t){
     const o=atkOrder;if(!o)return;
+    if(t>=o.until){atkOrder=null;atkCredit.fill(0);return}
     // несколько целей: на каждую нападают в полную силу, а друг на друга цели не нападают
     if(o.cs){const set=new Set(o.cs);for(const to of o.cs)attackOne(t,to,o.f,set)}else attackOne(t,o.c,o.f,null);
   }
@@ -7346,7 +7427,7 @@
       if(e.op==='war'){warOrder=e.on?{lv:Math.max(0,Math.min(2,e.lv|0)),p:e.p===true,until:e.t+Math.max(1,Math.min((e.lv|0)>=2?180:1440,e.m|0))*60000}:null;return true}
       const cs=e.on&&Array.isArray(e.cs)?[...new Set(e.cs)].filter(x=>Number.isInteger(x)&&x>0&&x<=N&&C[x]&&x!==e.f).sort((a,b)=>a-b).slice(0,ATK_MAX):null;
       if(cs&&!cs.length)return T('Выбери хотя бы одну страну');
-      atkOrder=e.on?{c:cs?cs[0]:c,f:Number.isInteger(e.f)&&e.f>0&&e.f<=N&&e.f!==c?e.f:0,...(cs?{cs}:{})}:null;atkCredit.fill(0);return true;
+      atkOrder=e.on?{until:Math.max(e.t,ATK_T0-season.start)+ATK_MS,c:cs?cs[0]:c,f:Number.isInteger(e.f)&&e.f>0&&e.f<=N&&e.f!==c?e.f:0,...(cs?{cs}:{})}:null;atkCredit.fill(0);return true;
     }
     if(e.op==='join'){
       if(p||!C[c]||outOf(c)?.out)return T('Страну уже выбрали или она выбыла');
@@ -7370,7 +7451,8 @@
       const boss=bossT(t)&&!!season.owner&&e.u===season.owner,was=p.ci;
       if(boss&&c===0){if(p.obs)return T('Ты уже наблюдатель');p.obs=true;bossLeft(p,was);return true}
       if(boss&&p.obs&&c===was&&!outOf(c)?.out){p.obs=false;if(dirOn())dHello(p,e.t);return true}
-      if(!C[c]||c===p.ci||outOf(c)?.out||!boss&&!(c===p.first||outOf(p.ci)?.out))return T('Смена команды сейчас недоступна');
+      if(!C[c]||c===p.ci||outOf(c)?.out||!boss&&!(c===p.first||canLeave(p,p.ci,t)))return T('Смена команды сейчас недоступна');
+      {const o=outOf(p.ci);if(!boss&&o&&!o.out&&c!==p.first)p.sw=o.until}
       if(boss){if(!p.obs)bossLeft(p,was);p.obs=false}
       p.ci=c;p.c=C[c].id;p.home=boss||c===p.first?null:C[p.first].id;if(dirOn()){p.lj=-1;p.fr=0;if(dir2())teamT[c]=Math.max(teamT[c],e.t+1);dHello(p,e.t)}
       p.caps=capFall.reduce((n,v)=>n+(v===c),0);return true;
@@ -7931,7 +8013,7 @@
         else if(!me&&isObs()){obsOn();setTimeout(()=>afterOpen(newsAuto),1300)}
         else if(!me){hideHUD();openStart();setTimeout(()=>afterOpen(newsAuto),1300)}else{
           showHUD();centerOn(me,500);setTimeout(()=>afterOpen(awayLive),700);setTimeout(()=>afterOpen(newsAuto),1300);
-          if(outOf(me)?.out)showOutPopup(me);
+          if(outOf(me)?.out||freeSwap())showOutPopup(me);
         }
       }
       if(hall.has('s'+season.n))useFinish(hall.get('s'+season.n));if(first||players.size!==n){refreshNames();if(!$('#start').hidden&&!pv)renderPicks()}
@@ -8284,7 +8366,7 @@
     if(!me||lapse)return;
     if(myDirty)buildMine();
     const around=myFront.filter(i=>!canPaint(me,i)&&(!bombArmed||splash(i,me).length));
-    if(!around.length){if(outOf(me)?.out)showOutPopup(me);else toast(bombArmed?T('У границы нет доступных целей для бомбы'):T('Нет доступных клеток'),true);return}
+    if(!around.length){if(outOf(me)?.out||freeSwap())showOutPopup(me);else toast(bombArmed?T('У границы нет доступных целей для бомбы'):T('Нет доступных клеток'),true);return}
     const priority=j=>(orig[j]===me?100:0)+(capZone.has(j)?10:0)+(dmgOf(j)?5:0)-(hpOf(j)-dmgOf(j))+(nbs(j).some(i=>own[i]===me)?2:0);
     around.sort((a,b)=>priority(b)-priority(a)||a-b);
     const j=around[frontPos%around.length];frontPos+=Math.max(1,Math.floor(around.length/13));
@@ -8346,8 +8428,8 @@
     else if(!homeN[me])lines.push(T('Доступна высадка домой'));
     $('#linkState').textContent=lines.join(' · ');
     $('#linkState').classList.toggle('danger',lines.length>1||LIVE&&!navigator.onLine);
-    $('#orders').hidden=!(m?.out||h!==me);
-    const ord=h!==me&&!o?.out?T('<button data-x="goback">Вернуться · ')+esc(C[h].n)+'</button>':m?.out?T('<button data-x="swap">Сменить команду</button>'):o?T('Родина откроется ')+hhmm(o.until):'';
+    const fs=!!m&&(m.out||LIVE&&freeSwap());$('#orders').hidden=!(fs||h!==me);
+    const ord=h!==me&&!o?.out?T('<button data-x="goback">Вернуться · ')+esc(C[h].n)+'</button>':fs?T('<button data-x="swap">Сменить команду</button>'):o?T('Родина откроется ')+hhmm(o.until):'';
     if(!$('#orders').hidden&&$('#orders').innerHTML!==ord)$('#orders').innerHTML=ord;
   }
   function compareView(c){
@@ -8424,15 +8506,24 @@
     if(!atkSel){atkSel=new Set(atkNow());atkFrom=atkOrder?atkOrder.f||0:0}
     const o=atkOrder,list=C.slice(1).filter(Boolean).sort((a,b)=>a.n.localeCompare(b.n,LANG)),op=(v,n,on)=>'<option value="'+v+'"'+(on?' selected':'')+'>'+esc(n)+'</option>',same=atkSame();
     const chips=[...atkSel].sort((a,b)=>C[a].n.localeCompare(C[b].n,LANG)).map(c=>'<button type="button" class="tgt" data-act="atkdel" data-c="'+c+'" aria-label="'+esc(T('Убрать из целей: ')+C[c].n)+'">'+(hasFlag(c)?flagImg(c,11):'')+esc(C[c].n)+(cellsOf[c].length?'':' · '+T('выбыла'))+'<i aria-hidden="true">×</i></button>').join('');
-    return '<div class="box" id="atkbox"><h3>'+T('Атака ботов')+'</h3><p class="mute" style="margin:0 0 6px;font-size:13px">'+T('Боты выбранной страны (или всех соседей) нападают на цели, а цели отбиваются. Целей может быть несколько: друг на друга они не нападают. Атака идёт без открытой вкладки, пока не выключишь.')+'</p>'+
-      (o?'<p style="margin:0 0 8px"><b>'+T('Сейчас:')+'</b> '+esc(o.f?C[o.f].n:T('все соседи'))+' → '+atkNow().map(c=>esc(C[c].n)).join(', ')+'</p>':'')+
+    return '<div class="box" id="atkbox"><h3>'+T('Атака ботов')+'</h3><p class="mute" style="margin:0 0 6px;font-size:13px">'+T('Боты выбранной страны (или всех соседей) нападают на цели, а цели отбиваются. Целей может быть несколько: друг на друга они не нападают. Атака идёт и без открытой вкладки, через 30 минут выключится сама. Пока она идёт, больших событий и решений стран нет.')+'</p>'+
+      (o?'<p style="margin:0 0 8px"><b>'+T('Сейчас:')+'</b> '+esc(o.f?C[o.f].n:T('все соседи'))+' → '+atkNow().map(c=>esc(C[c].n)).join(', ')+' · <span id="atkleft">'+atkLeft()+'</span></p>'+(same?'<button type="button" class="btn gold" data-act="atkmore" style="margin-bottom:10px">'+T('Продлить: снова 30 минут')+'</button>':''):'')+
       '<label class="mute" style="font-size:13px" for="atkfrom">'+T('Кто нападает')+'</label><select id="atkfrom" style="width:100%;margin:2px 0 8px">'+op(0,T('Все соседи'),!atkFrom)+list.map(c=>op(c.i,c.n,c.i===atkFrom)).join('')+'</select>'+
       '<label class="mute" style="font-size:13px" for="atkto">'+T('На кого')+(atkSel.size?' · '+atkSel.size:'')+'</label>'+(chips?'<div class="tgts">'+chips+'</div>':'')+
       '<select id="atkto" style="width:100%;margin:2px 0 8px">'+op('',atkSel.size?T('Добавить ещё страну…'):T('Выбери страну…'),true)+list.filter(c=>!atkSel.has(c.i)&&c.i!==atkFrom).map(c=>op(c.i,c.n+(cellsOf[c.i].length?'':' · '+T('выбыла')))).join('')+'</select>'+
       (o&&!same&&atkSel.size?'<button type="button" class="btn gold" data-act="atk" data-on="1">'+T('Применить новые цели')+'</button>':'')+
-      (o?'<button type="button" class="btn" data-act="atk" data-on="0">'+T('Выключить атаку ботов')+'</button>':'<button type="button" class="btn gold" data-act="atk" data-on="1"'+(atkSel.size?'':' disabled')+'>'+T('Включить атаку ботов')+'</button>')+'</div>';
+      (o?'<button type="button" class="btn" data-act="atk" data-on="0">'+T('Выключить атаку ботов')+'</button>':'<button type="button" class="btn gold" data-act="atk" data-on="1"'+(atkSel.size?'':' disabled')+'>'+T('Включить на 30 минут')+'</button>')+'</div>';
   }
   const atkDraw=()=>{const b=$('#atkbox');if(b)b.outerHTML=atkBox()};
+  // отсчёт в карточке; когда приказ кончился сам, создатель видит сообщение
+  const atkLeft=()=>{const x=Math.max(0,Math.ceil((atkOrder.until-timeNow())/1000));return T('ещё ')+Math.floor(x/60)+':'+String(x%60).padStart(2,'0')};
+  let atkWas=0;
+  function atkTick(){
+    if(!amOwner)return;
+    if(atkOrder){atkWas=atkOrder.until;const b=$('#atkleft');if(b)b.textContent=atkLeft();return}
+    if(!atkWas)return;const own0=timeNow()>=atkWas;atkWas=0;if(!own0)return;
+    toast(T('Атака ботов закончилась: прошло 30 минут'),false,5000);if($('#atkbox')){atkSel=null;atkDraw()}
+  }
   document.addEventListener('change',e=>{
     if(e.target.id==='atkfrom'){atkFrom=+e.target.value||0;atkSel.delete(atkFrom);atkDraw()}
     else if(e.target.id==='atkto'){const v=+e.target.value;if(!v)return;if(atkSel.size>=ATK_MAX)toast(T('Больше целей добавить нельзя'),true);else atkSel.add(v);atkDraw();$('#atkto')?.focus({preventScroll:true})}
@@ -8571,7 +8662,11 @@
         const on=b.dataset.on==='1',cs=[...(atkSel||[])].sort((x,y)=>x-y),f=atkFrom;
         if(on&&!cs.length)break;
         // одна цель — прежняя короткая запись: её понимают и вкладки со старой версией
-        submit('atk',on?(cs.length>1?{c:cs[0],cs,f,on}:{c:cs[0],f,on}):{c:atkOrder?atkOrder.c:1,f:0,on}).then(()=>{toast(on?(f?C[f].n:T('Соседи'))+T(' нападают на ')+(cs.length>3?cs.length+' '+plural(cs.length,T('страну'),T('страны'),T('стран')):cs.map(x=>C[x].n).join(', ')):T('Атака ботов выключена'),false,4000);atkSel=null;renderPanel()});
+        submit('atk',on?(cs.length>1?{c:cs[0],cs,f,on}:{c:cs[0],f,on}):{c:atkOrder?atkOrder.c:1,f:0,on}).then(()=>{toast(on?(f?C[f].n:T('Все соседи'))+' → '+(cs.length>3?cs.length+' '+plural(cs.length,T('страну'),T('страны'),T('стран')):cs.map(x=>C[x].n).join(', '))+T(' · 30 минут'):T('Атака ботов выключена'),false,4000);atkSel=null;renderPanel()});
+      }break;
+      case 'atkmore':if(LIVE&&amOwner&&atkOrder){
+        const a=atkNow(),f=atkOrder.f||0;
+        submit('atk',a.length>1?{c:a[0],cs:a,f,on:true}:{c:a[0],f,on:true}).then(()=>{toast(T('Атака продлена на 30 минут'),false,3000);atkSel=null;atkDraw()});
       }break;
       case 'atkdel':if(atkSel){atkSel.delete(+b.dataset.c);atkDraw()}break;
       case 'lprev':stepLapse(-1);break;
