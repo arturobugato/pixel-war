@@ -468,18 +468,23 @@
   // ---------- котлы ----------
   // Чужой участок до 15 клеток, со всех сторон окружённый твоими клетками (море, серые земли и край карты — стена),
   // переходит к тебе. Участок со столицей котлом не взять — только штурмом.
-  const POCKET_MAX = 15;
+  // Земля больших стран (от 5 000 клеток на старте) уходит котлом до 30 клеток; остальных стран в нём не больше 15.
+  // То же с их родными осколками (homeCut). Включается с WIDE_T0: сыгранное раньше считается по-старому.
+  const POCKET_MAX = 15, WIDE_N = 5000, WIDE_MAX = 30, WIDE_T0 = (/^localhost$/.test(location.hostname) && window.__wideT0) || Date.UTC(2026, 11, 27, 21, 45);
+  let wideRule = false;
+  const wideRuleAt = () => LIVE && season ? Math.max(0, WIDE_T0 - season.start) : 0;
+  const wideLand = c => wideRule && (start0[c] || 0) >= WIDE_N;
   function pockets(c, painted) {
-    const taken = new Set(), out = [];
+    const taken = new Set(), out = [], max = wideRule ? WIDE_MAX : POCKET_MAX; let few = 0;
     for (const p of painted) for (const n of nbs(p)) {
       if (taken.has(n) || !land(own[n]) || own[n] === c) continue;
-      const vis = new Set([n]), q = [n]; let big = false, hasCap = false;
+      const vis = new Set([n]), q = [n]; let big = false, hasCap = false, sm = wideLand(own[n]) ? 0 : 1;
       while (q.length && !big) {
         const i = q.pop(); if (capCoreSet.has(i)) hasCap = true;
-        for (const m of nbs(i)) { if (vis.has(m) || !land(own[m]) || own[m] === c) continue; vis.add(m); q.push(m); if (vis.size > POCKET_MAX) { big = true; break; } }
+        for (const m of nbs(i)) { if (vis.has(m) || !land(own[m]) || own[m] === c) continue; vis.add(m); q.push(m); if (!wideLand(own[m])) sm++; if (sm > POCKET_MAX || vis.size > max) { big = true; break; } }
       }
       if(!big&&!hasCap) for(const j of vis)if(portOf.get(j)?.some(link=>link.to.cells.some(t=>!vis.has(t)&&own[t]===own[j]))){big=true;break}
-      if (!big && !hasCap && out.length+vis.size<=POCKET_MAX) for (const i of vis) { taken.add(i); out.push(i); }
+      if (!big && !hasCap && few + sm <= POCKET_MAX && out.length + vis.size <= max) { few += sm; for (const i of vis) { taken.add(i); out.push(i); } }
     }
     return out;
   }
@@ -6226,10 +6231,10 @@
   // ---------- отрезанные участки ----------
   // Захваченная (не родная) земля, которая потеряла связь с родной землёй страны и со своим портом на другом
   // конце морского пути, мигает 60 с. Не восстановили связь — участок до 50 клеток возвращается хозяевам земли.
-  // Родная земля: осколок до 15 клеток, окружённый чужими и потерявший связь со своими, через те же 60 с забирает
+  // Родная земля: осколок до 15 клеток (у больших стран до 30, см. homeCut), окружённый чужими и потерявший связь со своими, через те же 60 с забирает
   // тот, кто его окружил сильнее всех. У каждого исконного куска земли (материк, остров, Аляска, Калининград) самый большой
   // осколок — «сердце», он держится; держатся и участок со своей столицей, и связанный портом. Всё считается по времени ходов.
-  const CUT_MAX = 50, CUT_MS = 60000, HOME_CUT = 15;
+  const CUT_MAX = 50, CUT_MS = 60000, HOME_CUT = 15, homeCut = c => wideLand(c) ? WIDE_MAX : HOME_CUT;
   // в первом сезоне правило окружения родной земли действует с этого момента: сыгранные раньше ходы считаются по-старому
   const RING_T0 = (/^localhost$/.test(location.hostname) && window.__ringT0) || Date.UTC(2026, 11, 23, 14, 45);
   let ringRule = false, comp0 = null, comp0Cells = null;
@@ -6261,10 +6266,10 @@
     return false;
   }
   // правило включилось: проверяем все мелкие осколки, что уже есть на карте
-  function ringSweep() {
+  function ringSweep(only) {
     const seen = new Uint8Array(own.length);
     for (let s = 0; s < own.length; s++) {
-      if (seen[s] || !land(own[s])) continue;
+      if (seen[s] || !land(own[s]) || only && !only(own[s])) continue;
       const q = [s], c = own[s]; seen[s] = 1; for (let k = 0; k < q.length; k++) for (const m of nbs(q[k])) if (!seen[m] && own[m] === c) { seen[m] = 1; q.push(m); }
       if (q.length <= CUT_MAX) cutChk.add(s);
     }
@@ -6277,7 +6282,7 @@
   let cutChk = new Set(), cuts = new Map(), cutErasedN = 0;
   // участок страны c вокруг клеток seeds: {cells, safe} — safe, если есть родная клетка, свой порт за морем или участок больше 50
   function cutPiece(c, seeds) {
-    const seen = new Set(), q = []; let home = false;
+    const seen = new Set(), q = [], lim = homeCut(c); let home = false;
     for (const i of seeds) if (own[i] === c && !seen.has(i)) { seen.add(i); q.push(i); }
     if (ringRule && backBy[c]) return { cells: q, safe: true }; // страна возвращается: её высадки не трогаем
     for (let k = 0; k < q.length; k++) {
@@ -6286,28 +6291,28 @@
         if (!ringRule || (capOf[c] && capOf[c].core === i)) return { cells: q, safe: true };
         home = true;
       }
-      if (home && q.length > HOME_CUT) return { cells: q, safe: true };
+      if (home && q.length > lim) return { cells: q, safe: true };
       for (const l of portOf.get(i) || []) if (l.to.cells.some(j => own[j] === c && !seen.has(j))) return { cells: q, safe: true };
       if (q.length > CUT_MAX) return { cells: q, safe: true };
       for (const m of nbs(i)) if (own[m] === c && !seen.has(m)) { seen.add(m); q.push(m); }
     }
-    if (home && q.length) return { cells: q, safe: q.length > HOME_CUT || !ringOwner(c, q) || isHeart(c, q) };
+    if (home && q.length) return { cells: q, safe: q.length > lim || !ringOwner(c, q) || isHeart(c, q) };
     return { cells: q, safe: !q.length };
   }
-  // быстрый отсев: клетка держится за участок с родной землёй больше 15 клеток — считать дальше нечего
-  let stampA = null, stampN = 0; const stampQ = new Int32Array(HOME_CUT + 8);
+  // быстрый отсев: клетка держится за участок с родной землёй больше предела — считать дальше нечего
+  let stampA = null, stampN = 0; const stampQ = new Int32Array(WIDE_MAX + 8);
   function solid(c, m) {
     if (!stampA || stampA.length !== own.length) { stampA = new Uint32Array(own.length); stampN = 0; }
-    const g = ++stampN; let n = 1, home = false; stampQ[0] = m; stampA[m] = g;
+    const g = ++stampN, lim = homeCut(c); let n = 1, home = false; stampQ[0] = m; stampA[m] = g;
     for (let k = 0; k < n; k++) {
       const i = stampQ[k], x = i % COLS; if (orig[i] === c) home = true;
-      if (home && n > HOME_CUT) return true;
-      let j = x > 0 ? i - 1 : i + COLS - 1; if (own[j] === c && stampA[j] !== g && n <= HOME_CUT) { stampA[j] = g; stampQ[n++] = j; }
-      j = x < COLS - 1 ? i + 1 : i - COLS + 1; if (own[j] === c && stampA[j] !== g && n <= HOME_CUT) { stampA[j] = g; stampQ[n++] = j; }
-      j = i - COLS; if (j >= 0 && own[j] === c && stampA[j] !== g && n <= HOME_CUT) { stampA[j] = g; stampQ[n++] = j; }
-      j = i + COLS; if (j < own.length && own[j] === c && stampA[j] !== g && n <= HOME_CUT) { stampA[j] = g; stampQ[n++] = j; }
+      if (home && n > lim) return true;
+      let j = x > 0 ? i - 1 : i + COLS - 1; if (own[j] === c && stampA[j] !== g && n <= lim) { stampA[j] = g; stampQ[n++] = j; }
+      j = x < COLS - 1 ? i + 1 : i - COLS + 1; if (own[j] === c && stampA[j] !== g && n <= lim) { stampA[j] = g; stampQ[n++] = j; }
+      j = i - COLS; if (j >= 0 && own[j] === c && stampA[j] !== g && n <= lim) { stampA[j] = g; stampQ[n++] = j; }
+      j = i + COLS; if (j < own.length && own[j] === c && stampA[j] !== g && n <= lim) { stampA[j] = g; stampQ[n++] = j; }
     }
-    return home && n > HOME_CUT;
+    return home && n > lim;
   }
   function cutScan(t) {
     const all = [...cutChk].sort((a, b) => a - b); cutChk.clear();
@@ -6358,6 +6363,7 @@
   function dueTime(){
     let next=pctRule?Infinity:pctRuleAt();
     if(!ringRule)next=Math.min(next,ringRuleAt());
+    if(!wideRule)next=Math.min(next,wideRuleAt());
     if(!welAll)next=Math.min(next,welAllAt());
     for(const t of capitSince.values())next=Math.min(next,t+CAPIT_WAIT);
     for(let c=1;c<=N;c++)if(backBy[c])next=Math.min(next,backBy[c]);
@@ -6367,6 +6373,7 @@
   function settle(t){
     if(!welAll&&t>=welAllAt()){welAll=true;for(const p of players.values())if(!p.wel)p.wel={n:WEL_N,until:0}}
     if(!ringRule&&t>=ringRuleAt()){ringRule=true;ringSweep()}
+    if(!wideRule&&t>=wideRuleAt()){wideRule=true;ringSweep(wideLand)}
     if(!pctRule&&t>=pctRuleAt()){pctRule=true;for(let c=1;c<=N;c++)changed.add(c)}
     reconcile(t);
     cutSettle(t);
@@ -7531,7 +7538,7 @@
   }
   function rewind(){
     quietRun=true;playingBack=true;ckpts=[];dirReset();shields.clear();grantMap.clear();atkOrder=null;warOrder=null;atkCredit=new Float64Array(N+1);capHr=[];botT=new Float64Array(N+1);
-    mapFor(dir2());own=orig.slice();resetCore();indexCells();changed.clear();capitSince.clear();capitDone.clear();capTaker.clear();cuts.clear();cutChk.clear();pctRule=false;ringRule=false;welAll=false;spared.clear();
+    mapFor(dir2());own=orig.slice();resetCore();indexCells();changed.clear();capitSince.clear();capitDone.clear();capTaker.clear();cuts.clear();cutChk.clear();pctRule=false;ringRule=false;wideRule=false;welAll=false;spared.clear();
     activeDefense.clear();controlDirty.clear();lost=Array.from({length:N+1},()=>new Set());
     capFall.fill(0);cursor=recN=0;nextDef=stepMs;modelEdge=-1;defCredit=new Float64Array(N+1);
     players.clear();results.clear();statU.clear();xps.clear();paintsBy=[];wfeed=[];brk.clear();brkLast.clear();dmgSet.clear();
@@ -7686,7 +7693,7 @@
     const si=Int32Array.from(sp),sv=new Float64Array(sp.length);for(let q=0;q<sp.length;q++)sv[q]=since[sp[q]];
     return {t,cursor,recN,nextDef,modelEdge,own:own.slice(),core:core.slice(),si,sv,
       dm:[...dmgSet].map(i=>[i,dmg[i],dmgT[i],dmgBy[i]]),lost:lost.map(x=>[...x]),capFall:capFall.slice(),defCredit:defCredit.slice(),
-      fallAt:fallAt.slice(),backBy:backBy.slice(),pctRule,ringRule,welAll,spared:[...spared],changed:[...changed],capitSince:[...capitSince],capitDone:[...capitDone],
+      fallAt:fallAt.slice(),backBy:backBy.slice(),pctRule,ringRule,wideRule,welAll,spared:[...spared],changed:[...changed],capitSince:[...capitSince],capitDone:[...capitDone],
       capTaker:[...capTaker].map(([a,b])=>[a,{...b}]),activeDefense:[...activeDefense],controlDirty:[...controlDirty],
       players:structuredClone(players),paintsBy:paintsBy.slice(),caps:caps.map(z=>[z.by,z.hit,z.hold,z.atkT]),
       grants:[...grantMap],atk:atkOrder&&{...atkOrder},war:warOrder&&{...warOrder},atkCredit:atkCredit.slice(),shields:[...shields].map(([a,b])=>[a,b.slice()]),
@@ -7699,7 +7706,7 @@
     core.set(k.core);since.fill(0);for(let q=0;q<k.si.length;q++)since[k.si[q]]=k.sv[q];
     for(const i of dmgSet)dmg[i]=0;dmgSet.clear();for(const [i,a,b,c] of k.dm){dmg[i]=a;dmgT[i]=b;dmgBy[i]=c;dmgSet.add(i)}
     lost=k.lost.map(a=>new Set(a));capFall.set(k.capFall);defCredit=k.defCredit.slice();fallAt=k.fallAt.slice();backBy=k.backBy.slice();
-    changed=new Set(k.changed);pctRule=k.pctRule;ringRule=k.ringRule;welAll=k.welAll;spared=new Set(k.spared);
+    changed=new Set(k.changed);pctRule=k.pctRule;ringRule=k.ringRule;wideRule=!!k.wideRule;welAll=k.welAll;spared=new Set(k.spared);
     capitSince.clear();for(const [a,b] of k.capitSince)capitSince.set(a,b);
     capitDone.clear();for(const [a,b] of k.capitDone)capitDone.set(a,b);
     capTaker.clear();for(const [a,b] of k.capTaker)capTaker.set(a,{...b});
@@ -8475,7 +8482,7 @@
   function rulesView(){
     const sections=[
       [T('Первые три действия'),[T('Выбери страну и подтверди решение. Она останется твоей до конца семидневного сезона.'),T('Нажми «К фронту». Точка обозначает доступную цель рядом с твоей землёй или у связанного порта. На мелком масштабе касание сначала приближает карту.'),T('В режиме «Быстрый ход» нажми на клетку для удара. Обычный удар тратит один заряд. Для проверки цели включи «Осмотр» клавишей I. Выбранная бомба срабатывает сразу при нажатии на цель в обоих режимах. Для отмены нажми кнопку бомбы ещё раз или Esc.')]],
-      [T('Земля, города и порты'),[T('Обычная занятая клетка выдерживает один удар. На родине или после суток непрерывного владения нужно два. Для города нужно три, для столицы пять. Урон общий и исчезает спустя минуту без попаданий.'),T('Маленькие страны крепче у себя дома. Если на старте у страны меньше 20 клеток, её родная земля, города и столица держат втрое больше ударов, от 20 до 49 клеток — вдвое. Захваченная ими земля остаётся обычной.'),T('Большие страны, наоборот, слабее. Если на старте у страны 10 000 клеток или больше (Россия, Канада, США, Китай), обычная клетка её земли берётся с одного удара. Города и столицы держатся как у всех: три и пять ударов.'),T('Для переправы удерживай хотя бы одну клетку порта. Нажми на порт в режиме осмотра, чтобы перейти к другому берегу.'),T('Бомба бьёт по чужим клеткам в квадрате 3×3 в связанной части суши. Центр должен касаться твоей земли стороной. Свои клетки не страдают.'),T('Серая земля вне игры: её нельзя закрасить. Со второго сезона это и арктические острова России, Канады и Норвегии.'),T('Окружение до 15 клеток переходит к тебе после захвата. Столица или выход к своим через порт спасает участок. Море и серая земля замыкают контур.'),T('Захваченный участок, отрезанный от родной земли и от своего порта за морем, мигает красным, над ним идёт отсчёт. Не пробьёшься к нему за 60 секунд — участок до 50 клеток вернётся хозяевам земли. Родной осколок до 15 клеток, который окружили чужие, через 60 секунд заберёт тот, кто окружил его сильнее всех. Держатся самый большой осколок каждого твоего острова или материка, участок со столицей и участок, связанный своим портом.')]],
+      [T('Земля, города и порты'),[T('Обычная занятая клетка выдерживает один удар. На родине или после суток непрерывного владения нужно два. Для города нужно три, для столицы пять. Урон общий и исчезает спустя минуту без попаданий.'),T('Маленькие страны крепче у себя дома. Если на старте у страны меньше 20 клеток, её родная земля, города и столица держат втрое больше ударов, от 20 до 49 клеток — вдвое. Захваченная ими земля остаётся обычной.'),T('Большие страны, наоборот, слабее. Если на старте у страны 10 000 клеток или больше (Россия, Канада, США, Китай), обычная клетка её земли берётся с одного удара. Города и столицы держатся как у всех: три и пять ударов.'),T('Для переправы удерживай хотя бы одну клетку порта. Нажми на порт в режиме осмотра, чтобы перейти к другому берегу.'),T('Бомба бьёт по чужим клеткам в квадрате 3×3 в связанной части суши. Центр должен касаться твоей земли стороной. Свои клетки не страдают.'),T('Серая земля вне игры: её нельзя закрасить. Со второго сезона это и арктические острова России, Канады и Норвегии.'),T('Окружение до 15 клеток переходит к тебе после захвата, а на земле больших стран — до 30. Большие: Россия, Канада, США, Китай, Австралия, Бразилия и Казахстан. Столица или выход к своим через порт спасает участок. Море и серая земля замыкают контур.'),T('Захваченный участок, отрезанный от родной земли и от своего порта за морем, мигает красным, над ним идёт отсчёт. Не пробьёшься к нему за 60 секунд — участок до 50 клеток вернётся хозяевам земли. Родной осколок до 15 клеток (у больших стран до 30), который окружили чужие, через 60 секунд заберёт тот, кто окружил его сильнее всех. Держатся самый большой осколок каждого твоего острова или материка, участок со столицей и участок, связанный своим портом.')]],
       [T('Звания'),[T('Звания за игру — Ефрейтор, Сержант, Лейтенант, Полковник и Генерал — даются за опыт за последние 30 дней: 300, 1 000, 2 200, 3 800 и 5 500. Они дают запас энергии, быстрый заряд, бомбы, метки союзникам и кнопку «Сбор!». Подробно — в «Бустах».'),T('Донатные звания — Сторонник, Знаменосец, Покровитель, Меценат и Основатель — действуют 30 дней. Бонусы к энергии и бомбам не складываются со званием за игру: действует больший. Оформление (цвет вспышки, девиз, салют, титры) складывается.'),T('Генералы сезона попадают в титры таймлапса отдельной строкой.')]],
       [T('Штурм и помощь отстающим'),[T('Каждый день с 20:00 до 20:30 по Москве (17:00–17:30 UTC) идёт штурм: опыт за закраски удваивается сверх дневного лимита, а все клетки вдвое слабее — карта двигается быстрее всего. За час до начала появляется отсчёт.'),T('Страна, у которой осталась половина родной земли или меньше, держится крепче: её родные клетки ×1,5, а если осталась четверть — ×2. Вместе с бонусом маленьких стран — не больше ×3. Помощь получают только страны, за которые в последние 12 часов кто-то играл. Большим странам (от 10 000 клеток на старте) она не положена.')]],
       [T('Столицы и защита'),[T('Возьми город и строго больше половины домашних клеток его зоны 7×7 одной командой. Пока столица под твоим контролем, её боты остановлены. Каждая из первых трёх столиц ускоряет зарядку на 10% от базовой скорости.'),T('Если захватчик потеряет контроль, защитники возобновят работу. Выход к океану даёт защитникам 10%. Каспий не считается.'),LIVE?T('В общей игре боты только отбивают свою землю. Они активнее вечером по местному времени.'):T('В локальной игре боты могут расширяться. После долгого отсутствия моделируется до 20 минут пропущенных ходов.')]],
@@ -8675,6 +8682,8 @@
   });
 
   if (/^(localhost|127\.0\.0\.1)(:|$)/.test(location.host)) window.__v2 = {
+    // большие страны для котлов до 30 клеток: включено ли правило и кто в списке
+    wide: () => ({ on: wideRule, big: C.map((x, i) => x && wideLand(i) ? x.id : 0).filter(Boolean) }),
     state: () => ({ me: me && C[me] && C[me].id, cells: me ? cellsOf[me].length : 0, season, loading: liveLoading, pending, players: players.size, energy: st && st.energy && st.energy.n, bombs: st && st.bombs, net: netState }),
     cutOff: () => { cuts.clear(); cutChk.clear(); }, layers: o => { Object.assign(layers, o); vecDirty = cellsDirty = myDirty = true; return { ...layers }; },
     ownAll: () => Array.from(own),
