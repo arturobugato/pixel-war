@@ -1,21 +1,26 @@
 <!DOCTYPE html>
-<html lang="ru">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Пиксельная война</title>
-<meta name="pw-build" content="c5cb97ed">
-<meta name="description" content="Pixel War: a free browser game on a real world map. Pick a country, paint cells and push the front together with other players.">
-<meta property="og:title" content="Pixel War">
-<meta property="og:description" content="Pick a country and take over the world cell by cell with your friends. Free, right in your browser.">
+<title>Pixel War Game: Conquer the World Map as Your Country</title>
+<meta name="pw-build" content="b3aa4271">
+<meta name="description" content="Free online war game on a real world map. Pick one of 171 countries, paint its border forward pixel by pixel and fight beside other players. No download.">
+<link rel="canonical" href="https://pixelwargame.com/">
+<link rel="alternate" hreflang="en" href="https://pixelwargame.com/">
+<link rel="alternate" hreflang="ru" href="https://pixelwargame.com/ru/">
+<link rel="alternate" hreflang="x-default" href="https://pixelwargame.com/">
+<meta property="og:title" content="Pixel War Game: Conquer the World Map as Your Country">
+<meta property="og:description" content="Free online war game on a real world map. Pick one of 171 countries, paint its border forward pixel by pixel and fight beside other players. No download.">
 <meta property="og:type" content="website">
 <meta property="og:locale" content="en_US">
-<meta property="og:site_name" content="Pixel War">
-<meta property="og:image:width" content="1200">
-<meta property="og:image:height" content="630">
+<meta property="og:site_name" content="Pixel War Game">
 <meta property="og:url" content="https://pixelwargame.com/">
 <meta property="og:image" content="https://pixelwargame.com/og-en.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": ["VideoGame", "WebApplication"], "name": "Pixel War Game", "alternateName": ["Pixel War", "Пиксельная война"], "url": "https://pixelwargame.com/", "description": "Free online war game on a real world map. Pick one of 171 countries, paint its border forward pixel by pixel and fight beside other players. No download.", "image": "https://pixelwargame.com/og-en.jpg", "inLanguage": ["en", "ru"], "genre": ["Strategy", "War", "Multiplayer"], "playMode": "MultiPlayer", "applicationCategory": "GameApplication", "operatingSystem": "Any", "gamePlatform": "Web browser", "isAccessibleForFree": true, "offers": {"@type": "Offer", "price": "0", "priceCurrency": "EUR"}}</script>
 <link rel="icon" href="/favicon.ico?v=4" sizes="48x48">
 <link rel="icon" href="/icon.svg?v=4" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png?v=4">
@@ -47,6 +52,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visi
 #fx{touch-action:none;cursor:crosshair}
 #fx.drag{cursor:grabbing}
 #load{position:absolute;inset:0;display:grid;place-items:center;z-index:9;font-family:var(--disp);font-size:18px;color:var(--ink);letter-spacing:.06em}#load[hidden],#energy[hidden],#dock[hidden]{display:none}
+#hello{position:absolute;left:50%;bottom:calc(50% - 36px);transform:translateX(-50%);width:min(430px,calc(100% - 40px));padding:20px 22px 74px;text-align:center;z-index:8;pointer-events:none;background:#F6F7F3;border:1px solid var(--edge);border-radius:10px;box-shadow:0 3px 14px rgba(20,40,52,.16)}#hello h1{font-size:clamp(28px,7.4vw,38px);line-height:1.1;letter-spacing:.03em}#hello p{margin:8px auto 0;font-size:16.5px;line-height:1.4;color:var(--ink2);text-wrap:balance}#load:has(.retry)~#hello{display:none}
 #me{top:12px;left:12px;display:flex;gap:10px;align-items:center;padding:8px 14px 8px 10px;min-height:54px;text-align:left;max-width:min(340px,calc(100% - 90px))}
 #me[hidden]{display:none}
 #me .sw{flex:none;width:26px;height:26px;border-radius:2px;box-shadow:inset 0 0 0 2px rgba(29,34,36,.45)}
@@ -99,7 +105,7 @@ td.ff img,td.ff .chip{outline:2px solid #C9971E;outline-offset:1px}
 @media(max-width:1100px){#stage.picking #season{display:none}}
 </style>
 <canvas id="cells"></canvas><canvas id="vec"></canvas><canvas id="fx" aria-label="Игровое поле: нажми на клетку рядом со своей территорией, чтобы закрасить её"></canvas>
-<div id="load">Загружаю карту…</div>
+<div id="load">Загружаю карту…</div><div id="hello"><h1 data-en="Pixel War Game" data-ru="Пиксельная война">Pixel War Game</h1><p data-en="Pick a country and take the world map pixel by pixel." data-ru="Выбери страну и захвати карту мира клетка за клеткой.">Pick a country and take the world map pixel by pixel.</p></div><script>(function(){var l=window.PIXWAR_LANG||"";if(!l){try{l=localStorage.getItem("pixwar-lang")||""}catch(e){}if(l!=="ru"&&l!=="en")l=/^(ru|be|kk|ky|uz|tg|hy|az)\b/i.test((navigator.languages&&navigator.languages[0])||navigator.language||"")?"ru":"en"}document.querySelectorAll("#hello [data-"+l+"]").forEach(function(e){e.textContent=e.dataset[l]})})()</script><noscript><style>#load{display:none}#nojs{position:absolute;inset:0;overflow:auto;padding:24px;background:#EEF1EC;z-index:20}</style><div id="nojs"><p>Free online war game on a real world map. Pick one of 171 countries, paint its border forward pixel by pixel and fight beside other players. No download.</p><p>The game needs JavaScript. Turn it on and reload the page.</p><ul><li><a href="/about/">About</a></li><li><a href="/how-to-play/">How to play</a></li><li><a href="/season-1/">Season 1</a></li><li><a href="/ru/">Русский</a></li></ul></div></noscript>
 <button type="button" id="me" class="hud" hidden></button>
 <button type="button" id="mepr" class="hud" aria-label="Мой профиль" title="Мой профиль" hidden><img alt=""><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 13l.7-3L10.500 3.200l2.300 2.300L6 12.300z" fill="currentColor"/></svg></button>
 <button type="button" id="lvl" class="hud" data-open="prog" hidden><span class="lv"><i>ур.</i><b>1</b></span><span class="bar"><span class="fill"></span><em>Прогресс</em></span><span class="gain" aria-hidden="true"></span><span class="gf"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M3 8h18v4H3zM4.500 13.500h6.500V21H4.500zM13 13.500h6.500V21H13z"/><path fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" d="M12 8C9 8 6.500 6.800 6.500 4.800 6.500 2.500 10.500 2.300 12 8c1.500-5.700 5.500-5.500 5.500-3.200C17.500 6.800 15 8 12 8z"/></svg><span></span></span></button>
@@ -157,6 +163,8 @@ td.ff img,td.ff .chip{outline:2px solid #C9971E;outline-offset:1px}
     <button type="button" role="menuitem" data-open="legend">Условные знаки</button>
     <button type="button" role="menuitem" data-open="rules">Как играть</button>
     <button type="button" role="menuitem" data-x="send">Подарить ходы</button>
+    <a role="menuitem" href="/about/" data-p target="_blank" rel="noopener">Об игре</a>
+    <a role="menuitem" href="/season-1/" data-p target="_blank" rel="noopener">Итоги сезона 1</a>
     <a role="menuitem" href="terms/" target="_blank" rel="noopener">Условия и конфиденциальность</a>
     <button type="button" role="menuitem" id="pinm" aria-haspopup="dialog" hidden>Закрепить на телефоне</button>
     <div class="mh">Части света</div>
@@ -1143,7 +1151,7 @@ img.av{width:24px;height:24px;image-rendering:pixelated;border-radius:3px;vertic
 </style>
 <section class="startp" id="start" hidden aria-labelledby="sth">
   <button type="button" id="stgrip" aria-controls="picks" aria-expanded="false" aria-label="Развернуть список"></button>
-  <div class="sthd" id="sthd"><div class="brand"><i aria-hidden="true"></i>Пиксельная война</div>
+  <div class="sthd" id="sthd"><h1 class="brand"><i aria-hidden="true"></i>Пиксельная война</h1>
     <h2 id="sth">Выбери страну</h2>
     <p id="stlive" hidden></p>
     <p class="mute" id="stintro">Страна — твоя команда на весь сезон. Сила страны — её живые игроки: маленькая страна с активным сообществом обходит большую, но сонную.</p>
@@ -1497,7 +1505,7 @@ img.av{width:24px;height:24px;image-rendering:pixelated;border-radius:3px;vertic
 </style>
 <script src="config.js?v=e26c5d66"></script>
 <script src="fb.js?v=84046b16"></script>
-<script src="en.js?v=64a44d1b"></script>
+<script src="en.js?v=b9466c21"></script>
 <script src="news.js?v=5b2b701a"></script>
 <script src="qr.js?v=d894840b"></script>
 <script src="payments/catalog.js?v=7fdb5f25"></script>
@@ -1506,8 +1514,8 @@ img.av{width:24px;height:24px;image-rendering:pixelated;border-radius:3px;vertic
 <script src="store.js?v=29cbed17"></script>
 <script src="quiz.js?v=9518fc7f"></script>
 <script src="pen.js?v=b648e7cd"></script>
-<script src="results.js?v=0d3fdc8a"></script>
-<script src="game.js?v=99a5a07c"></script>
+<script src="results.js?v=ae481a03"></script>
+<script src="game.js?v=078c96a9"></script>
 <script defer src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{"token": "ed4d61533bcb4823b5f036ac5a02ff21"}'></script>
 </body>
 </html>

@@ -6,6 +6,7 @@
   const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   // ---------- язык: английский у всех, чей браузер не на русском (или выбран вручную в Штабе) ----------
   const LANG = (() => {
+    if (window.PIXWAR_LANG === 'ru') return 'ru'; // адрес /ru/
     try { const v = localStorage.getItem('pixwar-lang'); if (v === 'ru' || v === 'en') return v; } catch (e) { /* */ }
     const l = String((navigator.languages && navigator.languages[0]) || navigator.language || 'ru').toLowerCase();
     return /^(ru|be|kk|ky|uz|tg|hy|az)\b/.test(l) ? 'ru' : 'en';
@@ -29,8 +30,12 @@
     const tw = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
     for (let n = tw.nextNode(); n; n = tw.nextNode()) { const t = n.nodeValue.trim(); if (t && H[t]) n.nodeValue = n.nodeValue.replace(t, H[t]); }
     for (const el of document.querySelectorAll('[aria-label],[title],[placeholder]')) for (const a of ['aria-label', 'title', 'placeholder']) { const v = el.getAttribute(a); if (v && H[v]) el.setAttribute(a, H[v]); }
-    if (H[document.title.trim()]) document.title = H[document.title.trim()];
   }
+  document.title = LANG === 'en' ? 'Pixel War Game: Conquer the World Map as Your Country' : 'Пиксельная война: захвати карту мира за свою страну';
+  // страницы о игре: на языке игрока
+  for (const a of document.querySelectorAll('a[data-p]')) a.href = (LANG === 'ru' ? '/ru' : '') + a.getAttribute('href').replace(/^\/ru\//, '/');
+  // заставка с названием живёт только до первой загрузки карты
+  { const h = $('#hello'), l = $('#load'); if (h) new MutationObserver((m, o) => { if (l.hidden) { h.remove(); o.disconnect(); } }).observe(l, { attributes: true, attributeFilter: ['hidden'] }); }
   for (const lb of document.querySelectorAll('.langbtn')) { { lb.textContent = LANG === 'en' ? 'Русский' : 'English'; lb.lang = LANG === 'en' ? 'ru' : 'en'; } }
   document.addEventListener('click', e => { const b = e.target.closest('[data-lang]'); if (!b) return; const v = b.dataset.lang; setLang(v === 'toggle' ? (LANG === 'en' ? 'ru' : 'en') : v); });
   const KEY = 'pixwar-v2';
