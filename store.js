@@ -69,7 +69,7 @@ window.createPWStore=function(host){
   errors.tester=t('Оплата доступна только тестовому аккаунту.','Only the test account can make test payments.');
   errors.reconcile=t('Проверь предыдущий заказ в резерве.','Check your last order in Reserve.');
   errors.closed=t('Этот заказ уже закрыт. Проверь историю покупок.','That order is closed. Check your purchase history.');
-  const limitLabel=()=>!host.state().limitOn
+  const limitLabel=()=>host.state().noLim?t('Бомбы и энергию можно тратить без дневного лимита','No daily limit on using bombs and energy'):!host.state().limitOn
     ?t('Лимит взрывов скоро включится','The blast limit starts soon'):capText;
   const badge=`<svg viewBox="0 0 96 96" class="pw-crest" aria-hidden="true"><path fill="#927039" d="M22 10h52v10h9v42H73v9H63v9H53v8H43v-8H33v-9H23v-9H13V20h9z"/><path fill="#f3cf81" d="M19 11h58v8h7v36H74v10H64v9H54v7H42v-7H32v-9H22V55H12V19h7z"/><path fill="#163762" d="M24 17h48v8h6v25H68v10H58v8H38v-8H28V50H18V25h6z"/><path fill="#ffdf96" d="M43 24h10v9h9v-6h8v20H26V27h8v6h9zm-17 27h44v5H26z"/></svg>`;
   const button=(act,txt,cls='',off=false)=>`<button type="button" class="pw-btn ${cls}" data-pw="${act}" ${off||busy?'disabled':''}>${txt}</button>`;

@@ -157,9 +157,12 @@
   // города и столица держат свои 3 и 5, помощь отстающим им не положена. Остальным помощь идёт, только пока за страну играют люди
   // (последние 12 часов). Сыгранное до BIG_T0 считается по-старому.
   const BIG_N = 10000, BIG_T0 = (/^localhost$/.test(location.hostname) && window.__bigT0) || Date.UTC(2026, 11, 27, 4, 15);
+  // С EQ_T0 (Артур, 28.12) помощи отстающим нет ни у кого: родная клетка держит не больше 2 ударов, город 3, столица 5
+  // (маленькие страны — по smallMul, как раньше). С этого же времени нет дневных лимитов на предметы обоза и обычные бомбы.
+  const EQ_T0 = (/^localhost$/.test(location.hostname) && window.__eqT0) || Date.UTC(2026, 11, 28, 23, 10), eqOn = t => !LIVE || t >= EQ_T0;
   const bigOn = () => LIVE && worldNow() >= BIG_T0;
   const bigLand = c => (start0[c] || 0) >= BIG_N && bigOn();
-  const lagMul = c => { const n = start0[c] || 0; if (!n || bigOn() && (n >= BIG_N || !playerLand(c, seasonT()))) return 1; const left = homeN[c] / n; return left <= 0.25 ? 2 : left <= 0.5 ? 1.5 : 1; };
+  const lagMul = c => { const n = start0[c] || 0; if (!n || LIVE && eqOn(worldNow()) || bigOn() && (n >= BIG_N || !playerLand(c, seasonT()))) return 1; const left = homeN[c] / n; return left <= 0.25 ? 2 : left <= 0.5 ? 1.5 : 1; };
   const homeMul = c => Math.min(3, smallMul(c) * lagMul(c));
   // Ежедневный штурм: 20:00–20:30 по Москве (17:00–17:30 UTC) — клетки вдвое слабее, опыт ×2
   const STORM_AT = 17 * 36e5, STORM_LEN = 30 * 6e4;
@@ -473,6 +476,12 @@
   const POCKET_MAX = 15, WIDE_N = 5000, WIDE_MAX = 30, WIDE_T0 = (/^localhost$/.test(location.hostname) && window.__wideT0) || Date.UTC(2026, 11, 27, 21, 45);
   let wideRule = false;
   const wideRuleAt = () => LIVE && season ? Math.max(0, WIDE_T0 - season.start) : 0;
+  // Новые морские пути (Артур, 28.12): Каттегат и Большой Бельт, раньше Копенгаген был связан только со Швецией.
+  // Включаются с EQ_T0: сыгранное раньше считается без них.
+  const SEA_NEW = [['Каттегат', [216911, 216910, 215661, 215660, 216909, 218160, 218159, 218158], [214416, 214417, 213166, 215666, 213167, 215667, 216917, 214418], 0], ['Большой Бельт', [229411, 229410, 228160, 230661, 230660, 228159, 229409], [228163, 228164, 226913, 226914, 229414, 228165, 229415, 226915], 0]];
+  let seaRule = false;
+  const seaRuleAt = () => LIVE && season ? Math.max(0, EQ_T0 - season.start) : 0;
+  function seaSet(on) { if (on === seaRule) return; seaRule = on; if (!W || !orig) return; buildRoutes(); portIdx = null; landIdx = null; narrowMap = null; vecDirty = myDirty = true; }
   const wideLand = c => wideRule && (start0[c] || 0) >= WIDE_N;
   function pockets(c, painted) {
     const taken = new Set(), out = [], max = wideRule ? WIDE_MAX : POCKET_MAX; let few = 0;
@@ -1881,7 +1890,7 @@
   // откуда взять: предмет в обозе (сухпаёк, бомба) → купленный резерв → ничего (тогда покупка)
   function refFrom(kind){
     const k=kind==='energy'?'ration':'bomb';
-    if(B&&bagReady&&B.it[k]>0&&usedToday(k)<ITEMS[k].day)return 'item';
+    if(B&&bagReady&&B.it[k]>0&&!itemCap(k))return 'item';
     return store.canUse(kind)?'store':'';
   }
   function refCan(){return !!(st&&me&&!lapse&&!unl()&&!rushLeft()&&(LIVE?canWrite&&seasonActive()&&!liveLoading:!st.season.over))}
@@ -1895,7 +1904,7 @@
   function refBuy(kind){
     $('#refbox')?.remove();
     const en=kind==='energy',k=en?'ration':'bomb',it=ITEMS[k],d=today(),got=B&&B.buy.d===d?B.buy.n[k]||0:0,use=B?usedToday(k):0;
-    const why=!B||!bagReady?T('Обоз ещё загружается'):use>=it.day?T('Сегодня уже использовано ')+it.day+T(' из ')+it.day:got>=BUY_DAY?T('В лавке на сегодня всё'):B.coins<it.price?T('Не хватает жетонов: у тебя ')+B.coins:'';
+    const why=!B||!bagReady?T('Обоз ещё загружается'):itemCap(k)?T('Сегодня уже использовано ')+it.day+T(' из ')+it.day:got>=BUY_DAY?T('В лавке на сегодня всё'):B.coins<it.price?T('Не хватает жетонов: у тебя ')+B.coins:'';
     const el=document.createElement('div');el.id='refbox';el.setAttribute('role','dialog');el.setAttribute('aria-modal','true');el.setAttribute('aria-labelledby','refh');
     const row=(act,name,sub,price,off)=>'<button type="button" class="btn" data-ref="'+act+'"'+(off?' disabled':'')+'><span>'+esc(name)+'<small>'+esc(sub)+'</small></span><b>'+esc(price)+'</b></button>';
     let h='<div><h2 id="refh">'+(en?T('Энергия закончилась'):T('Бомб больше нет'))+'</h2><p>'+(en?T('Она восстановится и сама, но можно не ждать.'):T('Запасов нет. Можно взять новые.'))+'</p>'+
@@ -3989,7 +3998,7 @@
       active:!!(me&&st&&!st.season.over&&!lapse&&(!LIVE||(seasonActive()&&!liveLoading&&canWrite))),
       player:LIVE?players.get(myPid):st, country:C[me], world:W, orig,own, cols:COLS, rows:ROWS,
       page:panel, inventory:storeRemaining(), max:maxE, interval:regenMs,
-      isCapital:i=>capCoreSet.has(i), unlim:unl(), limitOn:bombLimitOn(Date.now()), lost:!!me&&homeN[me]<start0[me], capital:!!me&&!!capOf[me]&&capOf[me].zone.some(i=>own[i]!==me), territory:me?cellsOf[me].length:0}),
+      isCapital:i=>capCoreSet.has(i), unlim:unl(), limitOn:bombLimitOn(Date.now())&&!eqOn(Date.now()),noLim:eqOn(Date.now()), lost:!!me&&homeN[me]<start0[me], capital:!!me&&!!capOf[me]&&capOf[me].zone.some(i=>own[i]!==me), territory:me?cellsOf[me].length:0}),
     rerender:()=>{if(panel==='sup'||panel==='prog')renderPanel();if(st)renderEnergy();renderLevel()},
     open:()=>{if(panel!=='sup')openPanel('sup');else renderPanel()},
     // изменилась книга покупок: пересчитать карту с первого затронутого момента (как при опоздавшем ходе)
@@ -4043,7 +4052,7 @@
   const LIM_T0=(/^localhost$/.test(location.hostname)&&window.__limT0)||Date.UTC(2026,11,24,3,5);
   const bombLimitOn=t=>!LIVE||season?.shopRules===1||t>=LIM_T0;
   function bombLimit(p,t){
-    if(!bombLimitOn(t))return false;
+    if(!bombLimitOn(t)||eqOn(t))return false;
     return p?.storeDay===Shop.iso(t)&&(p.storeCount||0)>=Shop.LIMIT;
   }
   // С PAID_T0 лимит касается только обычных бомб: купленные взрываются сверх него и в счёт не идут.
@@ -4088,7 +4097,7 @@
     let h = T('<p class="donlead">Донат помогает игре жить. Оплата пока не подключена: здесь витрина с ценами, кнопки заработают, когда игра переедет на свой сайт.</p>');
     h += T('<div class="box"><h3>Жетоны</h3><p class="mute" style="margin:0 0 4px;font-size:13px">Жетоны тратятся в лавке обоза на бомбы, сухпайки, марш-броски и щиты.</p>') +
       COIN_PACKS.map(([n, pr, note]) => '<div class="item">' + ICON.coins + '<div><b>' + fmt(n) + T(' жетонов</b>') + (note ? '<span class="mute">' + note + '</span>' : '') + '</div><button type="button" class="btn money" disabled>' + eur(pr) + SOON + '</button></div>').join('') + '</div>';
-    h += T('<div class="box"><h3>Предметы</h3><p class="mute" style="margin:0 0 4px;font-size:13px">Попадают сразу в ранец. Применять можно с тем же дневным лимитом.</p>') +
+    h += T('<div class="box"><h3>Предметы</h3><p class="mute" style="margin:0 0 4px;font-size:13px">Попадают сразу в ранец. Применять можно без дневного лимита.</p>') +
       ITEM_KEYS.map(k => '<div class="item">' + ICON[k] + '<div><b>' + esc(ITEMS[k].n) + ' × ' + MONEY_ITEMS[k][0] + '</b><span>' + esc(ITEMS[k].d) + '</span></div><button type="button" class="btn money" disabled>' + eur(MONEY_ITEMS[k][1]) + SOON + '</button></div>').join('') + '</div>';
     h += donBox(true);
     return h;
@@ -4956,7 +4965,7 @@
   function useItem(k) {
     if (!B || !ITEMS[k] || B.it[k] < 1 || !me || !st) return;
     if (LIVE && (!canWrite || !seasonActive() || liveLoading)) { toast(T('Общая карта пока недоступна'), true); return; }
-    const used = usedToday(k); if (used >= ITEMS[k].day) { toast(T('На сегодня лимит: ') + ITEMS[k].day + T(' в день'), true); return; }
+    if (itemCap(k)) { toast(T('На сегодня лимит: ') + ITEMS[k].day + T(' в день'), true); return; }
     if (k === 'shield') { shieldArmed = true; bombArmed = false; panel = null; renderPanel(); renderBomb(); cv.fx.style.cursor = 'cell'; toast(T('Нажми на клетку своей страны — щит встанет на 3×3 вокруг неё'), false, 4000); return; }
     if (k === 'ration') { tickEnergy(); if (st.energy.n >= maxE()) { toast(T('Запас энергии и так полный'), true); return; } }
     if (k === 'bomb' && st.bombs >= 10) { toast(T('Бомб уже 10 — больше не помещается'), true); return; }
@@ -4998,6 +5007,7 @@
     applyItem('shield', j);
   }
   // сколько раз предмет уже применён сегодня (лимит считает журнал сезона)
+  const itemCap = k => !eqOn(Date.now()) && usedToday(k) >= ITEMS[k].day;
   function usedToday(k) {
     const d = today();
     if (LIVE) { const p = players.get(myPid); return p && p.itemDay === d && p.itemN ? p.itemN[k] || 0 : 0; }
@@ -5079,12 +5089,12 @@
   function kitView() {
     let h = T('<div class="box"><h3>Ранец</h3>');
     for (const k of ITEM_KEYS) {
-      const n = B.it[k], used = usedToday(k), lim = ITEMS[k].day;
-      const off = !n || used >= lim || !me || (LIVE && !canWrite);
-      h += '<div class="item">' + ICON[k] + '<div><b>' + esc(ITEMS[k].n) + (n ? ' × ' + n : '') + '</b><span>' + esc(ITEMS[k].d) + T('</span><span class="mute">Сегодня применено: ') + used + T(' из ') + lim + '</span></div><div class="ibtns"><button type="button" class="btn" data-bag="use" data-k="' + k + '"' + (off ? ' disabled' : '') + '>'+T('Применить')+'</button></div></div>';
+      const n = B.it[k], used = usedToday(k), free = eqOn(Date.now());
+      const off = !n || itemCap(k) || !me || (LIVE && !canWrite);
+      h += '<div class="item">' + ICON[k] + '<div><b>' + esc(ITEMS[k].n) + (n ? ' × ' + n : '') + '</b><span>' + esc(ITEMS[k].d) + T('</span><span class="mute">Сегодня применено: ') + used + (free ? '' : T(' из ') + ITEMS[k].day) + '</span></div><div class="ibtns"><button type="button" class="btn" data-bag="use" data-k="' + k + '"' + (off ? ' disabled' : '') + '>'+T('Применить')+'</button></div></div>';
     }
     const ml = marchLeft(); if (ml > 0) h += T('<p style="margin:8px 0 0"><b>Марш-бросок</b> действует ещё ') + fmtLeft(ml) + '.</p>';
-    return h + T('<p class="mute" style="margin:8px 0 0;font-size:12.5px">Предметы попадают в ранец из ящиков, лавки и доната. Бомба, сухпаёк, марш-бросок и щит меняют общую карту, поэтому на них есть дневной лимит.</p></div><button type="button" class="btn" data-open="sup">Все цены — во вкладке «Донат»</button>');
+    return h + T('<p class="mute" style="margin:8px 0 0;font-size:12.5px">Предметы попадают в ранец из ящиков, лавки и доната. Применять их можно без дневного лимита.</p></div><button type="button" class="btn" data-open="sup">Все цены — во вкладке «Донат»</button>');
   }
   function shopView() {
     const d = today(), bn = B.buy.d === d ? B.buy.n : {};
@@ -6252,7 +6262,7 @@
   function buildRoutes(){
     routes=[]; portOf.clear();
     const endpoint=cells=>{const [x,y]=xyOf(cells[0]);return {cells,x:x+S/2,y:y+S/2}};
-    for(const [n,left,right,small] of W.pathsV2){
+    for(const [n,left,right,small] of seaRule?W.pathsV2.concat(SEA_NEW):W.pathsV2){
       if(orig[left[0]]===GRAY||orig[right[0]]===GRAY)continue;
       const a=endpoint(left), b=endpoint(right), r={n:LANG==='en'&&EN.strait&&EN.strait[n]||n,a,b,small}; routes.push(r);
       for(const [from,to] of [[a,b],[b,a]])for(const i of from.cells){
@@ -6605,6 +6615,7 @@
     let next=pctRule?Infinity:pctRuleAt();
     if(!ringRule)next=Math.min(next,ringRuleAt());
     if(!wideRule)next=Math.min(next,wideRuleAt());
+    if(!seaRule)next=Math.min(next,seaRuleAt());
     if(!welAll)next=Math.min(next,welAllAt());
     for(const t of capitSince.values())next=Math.min(next,t+CAPIT_WAIT);
     for(let c=1;c<=N;c++)if(backBy[c])next=Math.min(next,backBy[c]);
@@ -6614,6 +6625,7 @@
   function settle(t){
     if(!welAll&&t>=welAllAt()){welAll=true;for(const p of players.values())if(!p.wel)p.wel={n:WEL_N,until:0}}
     if(!ringRule&&t>=ringRuleAt()){ringRule=true;ringSweep()}
+    if(!seaRule&&t>=seaRuleAt())seaSet(true);
     if(!wideRule&&t>=wideRuleAt()){wideRule=true;ringSweep(wideLand)}
     if(!pctRule&&t>=pctRuleAt()){pctRule=true;for(let c=1;c<=N;c++)changed.add(c)}
     reconcile(t);
@@ -7909,7 +7921,7 @@
   function acceptItem(p,e,t){
     const k=e.k,key=dayUTC(t);if(!ITEMS[k])return T('Неизвестный предмет');
     if(p.itemDay!==key){p.itemDay=key;p.itemN={}}
-    const n=p.itemN[k]||0;if(n>=ITEMS[k].day)return T('На сегодня лимит: ')+ITEMS[k].day;
+    const n=p.itemN[k]||0;if(n>=ITEMS[k].day&&!eqOn(t))return T('На сегодня лимит: ')+ITEMS[k].day;
     charge(p,t);
     if(k==='bomb'){if(p.bombs>=10)return T('Бомб уже 10');p.bombs++;if(dir2())p.ib=(p.ib||0)+1}
     else if(k==='ration'){const top=capacity(p,t);if(p.energy.n>=top)return T('Запас энергии и так полный');p.energy.n=Math.min(top,p.energy.n+10)}
@@ -7919,7 +7931,7 @@
   }
   function rewind(){
     quietRun=true;playingBack=true;ckpts=[];dirReset();shields.clear();grantMap.clear();atkOrder=null;warOrder=null;atkCredit=new Float64Array(N+1);capHr=[];botT=new Float64Array(N+1);
-    mapFor(dir2());own=orig.slice();resetCore();indexCells();changed.clear();capitSince.clear();capitDone.clear();capTaker.clear();cuts.clear();cutChk.clear();pctRule=false;ringRule=false;wideRule=false;welAll=false;spared.clear();
+    mapFor(dir2());own=orig.slice();resetCore();indexCells();changed.clear();capitSince.clear();capitDone.clear();capTaker.clear();cuts.clear();cutChk.clear();pctRule=false;ringRule=false;wideRule=false;seaSet(false);welAll=false;spared.clear();
     activeDefense.clear();controlDirty.clear();lost=Array.from({length:N+1},()=>new Set());
     capFall.fill(0);cursor=recN=0;nextDef=stepMs;modelEdge=-1;defCredit=new Float64Array(N+1);
     players.clear();results.clear();statU.clear();xps.clear();paintsBy=[];wfeed=[];brk.clear();brkLast.clear();dmgSet.clear();
@@ -8074,7 +8086,7 @@
     const si=Int32Array.from(sp),sv=new Float64Array(sp.length);for(let q=0;q<sp.length;q++)sv[q]=since[sp[q]];
     return {t,cursor,recN,nextDef,modelEdge,own:own.slice(),core:core.slice(),si,sv,
       dm:[...dmgSet].map(i=>[i,dmg[i],dmgT[i],dmgBy[i]]),lost:lost.map(x=>[...x]),capFall:capFall.slice(),defCredit:defCredit.slice(),
-      fallAt:fallAt.slice(),backBy:backBy.slice(),pctRule,ringRule,wideRule,welAll,spared:[...spared],changed:[...changed],capitSince:[...capitSince],capitDone:[...capitDone],
+      fallAt:fallAt.slice(),backBy:backBy.slice(),pctRule,ringRule,wideRule,seaRule,welAll,spared:[...spared],changed:[...changed],capitSince:[...capitSince],capitDone:[...capitDone],
       capTaker:[...capTaker].map(([a,b])=>[a,{...b}]),activeDefense:[...activeDefense],controlDirty:[...controlDirty],
       players:structuredClone(players),paintsBy:paintsBy.slice(),caps:caps.map(z=>[z.by,z.hit,z.hold,z.atkT]),
       grants:[...grantMap],atk:atkOrder&&{...atkOrder},war:warOrder&&{...warOrder},atkCredit:atkCredit.slice(),shields:[...shields].map(([a,b])=>[a,b.slice()]),
@@ -8087,7 +8099,7 @@
     core.set(k.core);since.fill(0);for(let q=0;q<k.si.length;q++)since[k.si[q]]=k.sv[q];
     for(const i of dmgSet)dmg[i]=0;dmgSet.clear();for(const [i,a,b,c] of k.dm){dmg[i]=a;dmgT[i]=b;dmgBy[i]=c;dmgSet.add(i)}
     lost=k.lost.map(a=>new Set(a));capFall.set(k.capFall);defCredit=k.defCredit.slice();fallAt=k.fallAt.slice();backBy=k.backBy.slice();
-    changed=new Set(k.changed);pctRule=k.pctRule;ringRule=k.ringRule;wideRule=!!k.wideRule;welAll=k.welAll;spared=new Set(k.spared);
+    changed=new Set(k.changed);pctRule=k.pctRule;ringRule=k.ringRule;wideRule=!!k.wideRule;seaSet(!!k.seaRule);welAll=k.welAll;spared=new Set(k.spared);
     capitSince.clear();for(const [a,b] of k.capitSince)capitSince.set(a,b);
     capitDone.clear();for(const [a,b] of k.capitDone)capitDone.set(a,b);
     capTaker.clear();for(const [a,b] of k.capTaker)capTaker.set(a,{...b});
@@ -8865,13 +8877,13 @@
       [T('Первые три действия'),[T('Выбери страну и подтверди решение. Она останется твоей до конца семидневного сезона.'),T('Нажми «К фронту». Точка обозначает доступную цель рядом с твоей землёй или у связанного порта. На мелком масштабе касание сначала приближает карту.'),T('В режиме «Быстрый ход» нажми на клетку для удара. Обычный удар тратит один заряд. Для проверки цели включи «Осмотр» клавишей I. Выбранная бомба срабатывает сразу при нажатии на цель в обоих режимах. Для отмены нажми кнопку бомбы ещё раз или Esc.')]],
       [T('Земля, города и порты'),[T('Обычная занятая клетка выдерживает один удар. На родине или после суток непрерывного владения нужно два. Для города нужно три, для столицы пять. Урон общий и исчезает спустя минуту без попаданий.'),T('Маленькие страны крепче у себя дома. Если на старте у страны меньше 20 клеток, её родная земля, города и столица держат втрое больше ударов, от 20 до 49 клеток — вдвое. Захваченная ими земля остаётся обычной.'),T('Большие страны, наоборот, слабее. Если на старте у страны 10 000 клеток или больше (Россия, Канада, США, Китай), обычная клетка её земли берётся с одного удара. Города и столицы держатся как у всех: три и пять ударов.'),T('Для переправы удерживай хотя бы одну клетку порта. Нажми на порт в режиме осмотра, чтобы перейти к другому берегу.'),T('Бомба бьёт по чужим клеткам в квадрате 3×3 в связанной части суши. Центр должен касаться твоей земли стороной. Свои клетки не страдают.'),T('Серая земля вне игры: её нельзя закрасить. Со второго сезона это и арктические острова России, Канады и Норвегии.'),T('Окружение до 15 клеток переходит к тебе после захвата, а на земле больших стран — до 30. Большие: Россия, Канада, США, Китай, Австралия, Бразилия и Казахстан. Столица или выход к своим через порт спасает участок. Море и серая земля замыкают контур.'),T('Захваченный участок, отрезанный от родной земли и от своего порта за морем, мигает красным, над ним идёт отсчёт. Не пробьёшься к нему за 60 секунд — участок до 50 клеток вернётся хозяевам земли. Родной осколок до 15 клеток (у больших стран до 30), который окружили чужие, через 60 секунд заберёт тот, кто окружил его сильнее всех. Держатся самый большой осколок каждого твоего острова или материка, участок со столицей и участок, связанный своим портом.')]],
       [T('Звания'),[T('Звания за игру — Ефрейтор, Сержант, Лейтенант, Полковник и Генерал — даются за опыт за последние 30 дней: 300, 1 000, 2 200, 3 800 и 5 500. Они дают запас энергии, быстрый заряд, бомбы, метки союзникам и кнопку «Сбор!». Подробно — в «Бустах».'),T('Донатные звания — Сторонник, Знаменосец, Покровитель, Меценат и Основатель — действуют 30 дней. Бонусы к энергии и бомбам не складываются со званием за игру: действует больший. Оформление (цвет вспышки, девиз, салют, титры) складывается.'),T('Генералы сезона попадают в титры таймлапса отдельной строкой.')]],
-      [T('Штурм и помощь отстающим'),[T('Каждый день с 20:00 до 20:30 по Москве (17:00–17:30 UTC) идёт штурм: опыт за закраски удваивается сверх дневного лимита, а все клетки вдвое слабее — карта двигается быстрее всего. За час до начала появляется отсчёт.'),T('Страна, у которой осталась половина родной земли или меньше, держится крепче: её родные клетки ×1,5, а если осталась четверть — ×2. Вместе с бонусом маленьких стран — не больше ×3. Помощь получают только страны, за которые в последние 12 часов кто-то играл. Большим странам (от 10 000 клеток на старте) она не положена.')]],
+      [T('Штурм'),[T('Каждый день с 20:00 до 20:30 по Москве (17:00–17:30 UTC) идёт штурм: опыт за закраски удваивается сверх дневного лимита, а все клетки вдвое слабее — карта двигается быстрее всего. За час до начала появляется отсчёт.')]],
       [T('Столицы и защита'),[T('Возьми город и строго больше половины домашних клеток его зоны 7×7 одной командой. Пока столица под твоим контролем, её боты остановлены. Каждая из первых трёх столиц ускоряет зарядку на 10% от базовой скорости.'),T('Если захватчик потеряет контроль, защитники возобновят работу. Выход к океану даёт защитникам 10%. Каспий не считается.'),LIVE?T('В общей игре боты только отбивают свою землю. Они активнее вечером по местному времени.'):T('В локальной игре боты могут расширяться. После долгого отсутствия моделируется до 20 минут пропущенных ходов.')]],
       [T('Набеги и события'),[T('Столица соседа рядом с тобой иногда слабеет на 5 минут: это «Операция». Дорога и сама столица отмечены синим и берутся с одного удара, у города останется половина прочности. Возьми город и больше половины зоны — получишь ящик, жетоны и +40 опыта.'),T('Соседи помнят обиды. Отнял у бота 25 клеток — через 10–20 минут он придёт мстить, в полтора раза сильнее обычного. А набеги целятся туда, где твоя граница тоньше всего. Всё это делают только страны, за которые последние 12 часов никто не играл.'),T('Раз в 10–15 минут, пока кто-то играет, рядом с игроками случается большое событие: десант, метеорит, золотая лихорадка, охота или война ботов. О начале предупреждаем за минуту.'),T('Десант: враг высаживается в тылу твоей страны. Выбей его за 5 минут — получишь +20 опыта и ящик. Не успеешь — он пробьёт коридор к своим и останется.'),T('Иногда только тебе приходит событие с выбором: история с риском или вопрос по географии. Первое на 3–7-й минуте игры, дальше раз в 15–30 минут, до восьми в день. Шансы видны заранее. Можно выиграть заряды, бомбу, щит или быструю энергию, а можно их потерять. Не ответишь за 30 секунд — ничего не изменится.'),T('До двух раз в день решает вся страна: 60 секунд на голосование, победит вариант с большинством голосов. При удаче страна забирает землю соседа, при провале теряет до 15% своей. Столицу так не потерять, а потерянные клетки 10 минут берутся с одного удара. Голосуют те, кто взял 20 клеток за сезон.'),T('Купленные бомбы и бомбы из обоза в событиях не отнимаются.'),T('Не заходил три часа — первые 10 минут после первого удара идёт «Реванш»: опыт вдвойне, до 150 сверху в день.'),T('Когда ты играешь, соседи-боты иногда нападают. За 30 секунд до удара появляется предупреждение, участок отмечен на карте. Каждый игрок может укрепить несколько клеток. А если вместе взять место сбора врага до удара, набега не будет.'),T('Набег идёт около минуты и берёт не больше 5% земли страны, а городов и столицу не трогает. Потом боты выдыхаются, и две минуты их граница вдвое слабее: верни своё и бей в ответ. Отбитый набег даёт опыт и жетоны каждому участнику, а каждый третий подряд — ещё и ящик.'),T('Чем больше игроков бьётся рядом, тем сильнее набег. У большой страны может быть до восьми фронтов сразу. Если у союзников набег, а у тебя тихо, плашка внизу покажет, где нужна помощь.'),T('Между набегами случаются события: бунт у соседа, караван с грузом, просьба о помощи, наёмники. Без тебя соседи-боты на твою страну не нападают.'),T('Иногда события запускает создатель игры: метеорит, охота на лидера, золотая лихорадка, бесконечный заряд для всех. За минуту до начала появится предупреждение с отсчётом.'),T('Каждые 15 минут игры подряд дают минуту бесконечного заряда: энергия не тратится, экран в золотой рамке.')].concat(dirOn()?[]:T('Это включится 24 декабря в 23:30 по Москве (20:30 UTC).'))],
       [T('Натиск, сила дня и походы'),[T('Натиск: бери клетки без пауз дольше 10 секунд, и множитель опыта и жетонов растёт: ×1,5 с 10 клеток, ×2 с 20, ×3 с 35 и ×5 с 60. Пауза снижает его на ступень. Опыта сверху — до 150 в день, жетонов за захваты — до 30 вместо 20.'),T('Одно из трёх: за первые 40 клеток за день игра предлагает три силы, ты выбираешь одну. Она действует до 00:00 UTC. Один выбор в день.'),T('Поход: выбери далёкий город и дойди до него за отведённое время. На каждой четверти можно забрать награду или идти дальше за двойной. Не успел — накопленное сгорает. До трёх походов в день.'),T('Альбом трофеев: возьми любой город на родной земле страны и получишь её карточку, всего их 50. Собранный набор даёт титул и рамку в профиле, 15 жетонов и редкий ящик.')]],
       [T('Падение и возвращение'),[T('Если дома не осталось земли, на стартовой территории можно высадиться без соседства. Страна капитулирует, когда у неё остаётся меньше 7% от стартового размера: например, меньше 40 клеток из 569 у Ирака. На спасение есть 32 секунды: отбей землю, чтобы снова стало не меньше. Если своей земли дома нет совсем, а за рубежом 1–20 клеток, отсчёт тоже идёт: верни домашнюю клетку или набери 21.'),T('После потери всей земли или капитуляции команда выбывает на 12 часов. Затем у неё есть 2 часа на возвращение. Нужно удержать 20 клеток или исходный размер, если он меньше. При 20 и менее сохрани хотя бы одну дома. После возвращения правило 7% не действует, пока страна снова не вырастет выше этого порога.'),T('Повторная потеря всех клеток в этом окне не сбрасывает таймер. При неудаче пауза повторится. В паузу можно сменить команду и затем вернуться кнопкой под названием страны.')]],
       [T('Итоги и ресурсы'),[T('Побеждает страна с наибольшей территорией. «Экспансия» учитывает чужую землю, «Прорыв» — относительный прирост от базы не меньше 200 клеток.'),T('Базовый заряд восстанавливается за ')+(LIVE?15:8)+T(' с. Лимиты — 30 зарядов, двойная скорость и 10 бомб. Новый день начинается в 00:00 UTC.')+(LIVE?T(' Новичок получает +100 энергии: они тратятся первыми. Потом 4 часа базовый запас копится на 300% быстрее.'):''),LIVE?T('В личном зачёте каждый переход земли даёт очко, повторно за ту же клетку — через 5 минут. Бонус за команду требует очков. Метки «Атака» и «Защита» ставят только Генералы, метка видна союзникам час.'):T('Локальная тренировка включает бесконечные ресурсы до отключения. Её результаты не попадают в общий рейтинг.')]],
-      [T('Обоз: жетоны, ящики, задания'),[T('Жетоны дают за вход раз в день (+3), задания дня (+7…13), каждые 15 взятых клеток (+1, до 20 в день), последний удар по столице (+17), ордена и места в тройке сезона.'),T('Ящики: обычный — каждый день за вход, редкий — за все три задания дня, генеральский — за каждые 7 дней подряд и место в тройке игроков сезона. В ящиках жетоны и предметы.'),T('Предметы: бомба, сухпаёк (+10 энергии до полного запаса), марш-бросок (час заряды в 1,5 раза быстрее, вместе с бонусами не больше ×2) и щит (клетки 3×3 своей страны 10 минут крепче на 1 удар). Каждый можно применить не больше 2–3 раз в день.'),T('В лавке предметы продаются за жетоны — не больше 3 штук каждого в день. Ордена дают за достижения в три степени: бронза, серебро, золото.'),T('Каждый день при входе приходит «Донесение»: итоги вчерашнего дня, звание, серия и новые задания. «Послужной список» в обозе показывает, сколько ты брал клеток по дням.')]],
+      [T('Обоз: жетоны, ящики, задания'),[T('Жетоны дают за вход раз в день (+3), задания дня (+7…13), каждые 15 взятых клеток (+1, до 20 в день), последний удар по столице (+17), ордена и места в тройке сезона.'),T('Ящики: обычный — каждый день за вход, редкий — за все три задания дня, генеральский — за каждые 7 дней подряд и место в тройке игроков сезона. В ящиках жетоны и предметы.'),T('Предметы: бомба, сухпаёк (+10 энергии до полного запаса), марш-бросок (час заряды в 1,5 раза быстрее, вместе с бонусами не больше ×2) и щит (клетки 3×3 своей страны 10 минут крепче на 1 удар). Применять можно сколько угодно раз в день.'),T('В лавке предметы продаются за жетоны — не больше 3 штук каждого в день. Ордена дают за достижения в три степени: бронза, серебро, золото.'),T('Каждый день при входе приходит «Донесение»: итоги вчерашнего дня, звание, серия и новые задания. «Послужной список» в обозе показывает, сколько ты брал клеток по дням.')]],
       [T('Клавиши и повтор'),[T('J — к фронту, I — осмотр, H — домой, B — бомба, M — метка, F — фокус. Стрелки перемещают выбор. Enter подтверждает ход, Esc отменяет.'),T('В повторе стрелки влево и вправо идут по одной закраске, пробел включает паузу. Для выхода из режима без кнопок нажми на карту.'),T('Координаты клетки X:Y видны в строке у края экрана: на компьютере — клетка под курсором, на телефоне — в перекрестье по центру. Кнопка рядом копирует их для союзников, лупа переносит карту к присланным координатам.')]]
     ];
     return sections.map(([title,items],j)=>'<details class="rl" '+(!j?'open':'')+'><summary>'+title+'</summary><ul class="rules">'+items.map(t=>'<li>'+t+'</li>').join('')+'</ul></details>').join('');
