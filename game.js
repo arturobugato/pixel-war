@@ -1700,7 +1700,7 @@
       (L.length ? '<ul class="glog secl">' + L.map(m => '<li><time>' + hm(m.t) + '</time><span><b>' + esc(m.c ? (C.find(v => v && v.id === m.c) || {}).n || m.c : publicName(m.u) || T('Игрок')) + '</b>' + (m.n ? ' · +' + m.n : '') + (m.x ? ' · «' + esc(msgText(m.x)) + '»' : '') + (m.r ? '<em>' + esc(T('Ответ: ')) + '«' + esc(m.r) + '»</em>' : '') + '</span></li>').join('') + '</ul>' : '') + '</div>';
   }
   // ---------- сообщения странам: пишет любой игрок любой стране, видят её игроки; хранятся сутки ----------
-  const LAND_GAP = 600000, LAND_KEEP = 864e5; let landMsgs = [], landUnsub = null, landShow = [], landT = 0;
+  const LAND_GAP = 30000, LAND_KEEP = 864e5; let landMsgs = [], landUnsub = null, landShow = [], landT = 0;
   function landWatch() {
     if (landUnsub) try { landUnsub(); } catch (e) { /* */ } landUnsub = null; if (!LIVE || !db) return;
     try { landUnsub = db.doc('game/msgV1').onSnapshot(d => { const l = d.exists && d.data() && d.data().l; landMsgs = (Array.isArray(l) ? l : []).filter(m => m && typeof m.x === 'string' && typeof m.c === 'string' && m.t > 0 && (m.s === 1 || typeof m.u === 'string' && m.u)); landShow = landShow.filter(q => landMsgs.some(m => m.i === q.i)); const b = $('#landbox'); if (b) b.outerHTML = landBoxHtml(); if (landT) landDraw(); }, () => {}); } catch (e) { /* */ }
@@ -1718,7 +1718,7 @@
   }
   function landDraw() {
     const el = $('#lmsg'); if (!landShow.length) { landClose(); return; }
-    el.innerHTML = '<div class="lmh">' + flagImg(me, 12) + '<b>' + esc(T('Сообщение твоей стране')) + '</b><button type="button" data-l="x" aria-label="' + esc(T('Закрыть')) + '">×</button></div>' + landShow.map(m => '<div class="lmi"><p class="lmf">' + landFrom(m) + '<time>' + landAt(m.t) + '</time></p><p class="lmx">' + esc(m.x) + '</p>' + (m.s ? '' : '<p class="lmb"><button type="button" data-l="re" data-u="' + esc(m.u) + '">' + esc(T('Ответить его стране')) + '</button><button type="button" data-l="mute" data-u="' + esc(m.u) + '">' + esc(T('Не показывать сообщения этого игрока')) + '</button></p>') + '</div>').join('');
+    el.innerHTML = '<div class="lmh">' + flagImg(me, 12) + '<b>' + esc(T('Сообщение твоей стране')) + '</b><button type="button" data-l="x" aria-label="' + esc(T('Закрыть')) + '">×</button></div>' + landShow.map((m, k) => { const q = v => v ? v.s === 1 ? 's' : v.u : '', same = q(landShow[k - 1]) === q(m), more = q(landShow[k + 1]) === q(m); return '<div class="lmi' + (same ? ' lms' : '') + '">' + (same ? '' : '<p class="lmf">' + landFrom(m) + '<time>' + landAt(m.t) + '</time></p>') + '<p class="lmx">' + esc(m.x) + '</p>' + (m.s || more ? '' : '<p class="lmb"><button type="button" data-l="re" data-u="' + esc(m.u) + '">' + esc(T('Ответить его стране')) + '</button><button type="button" data-l="mute" data-u="' + esc(m.u) + '">' + esc(T('Не показывать сообщения этого игрока')) + '</button></p>') + '</div>'; }).join('');
     el.hidden = false;
   }
   function landClose() { const el = $('#lmsg'); if (landShow.length && B) { B.lm = Math.max(B.lm, ...landShow.map(m => m.t)); bagTouch(); } landShow = []; landT = 0; el.hidden = true; }
@@ -1731,7 +1731,7 @@
   });
   // блок в «Бустах»: написать и перечитать последние
   function landBoxHtml() {
-    const L = landMine().slice(-5).reverse();
+    const L = landMine().slice(-15).reverse();
     return '<div class="box" id="landbox"><h3>' + esc(T('Сообщение стране')) + '</h3><p class="mute" style="margin:0 0 6px">' + esc(T('Напиши сразу всем игрокам любой страны: позови в союз, предложи мир или договорись, куда бить.')) + '</p><button type="button" class="btn" data-x="landsend">' + esc(T('Написать стране')) + '</button>' +
       (L.length ? '<p class="sdl2">' + esc(T('Твоей стране за сутки')) + '</p>' + L.map(m => '<div class="lmi"><p class="lmf">' + landFrom(m) + '<time>' + landAt(m.t) + '</time></p><p class="lmx">' + esc(m.x) + '</p></div>').join('') : '') + '</div>';
   }
@@ -1745,12 +1745,14 @@
     el.id = 'sendbox'; el.className = 'land'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-labelledby', 'sdh');
     el.innerHTML = '<div class="pinc"><button type="button" class="sdx" data-s="x" aria-label="' + esc(T('Закрыть')) + '">×</button><h2 id="sdh">' + esc(T('Сообщение стране')) + '</h2><div class="sdb"></div></div>'; const box = el.querySelector('.sdb');
     const wait = () => amOwner ? 0 : Math.max(0, LAND_GAP - (Date.now() - Math.max(0, ...landMsgs.filter(m => m.u === uid).map(m => m.t))));
-    const err = t => { const z = el.querySelector('.sde'); if (z) { z.textContent = t; z.hidden = !t; } }, slow = ms => T('Следующее сообщение можно отправить через ') + Math.max(1, Math.ceil(ms / 60000)) + T(' мин');
+    const err = t => { const z = el.querySelector('.sde'); if (z) { z.textContent = t; z.hidden = !t; } }, slow = ms => T('Следующее сообщение можно отправить через ') + Math.max(1, Math.ceil(ms / 1000)) + T(' с');
     const draw = () => {
       if (sent) { box.innerHTML = '<div class="sdok"><span class="gfi" aria-hidden="true">' + SEC_SVG + '</span><p class="gfs">' + flagImg(c, 14) + ' ' + esc(T('Отправлено стране ') + C[c].n) + '</p><p class="sdm">' + esc(T('Кто в игре, увидит сразу, остальные при входе в течение суток.')) + '</p></div><div class="pnb"><button type="button" class="btn gold" data-s="x">' + esc(T('Готово')) + '</button></div>'; return; }
-      box.innerHTML = '<label class="sdl" for="ldc">' + esc(T('Какой стране')) + '</label><select id="ldc">' + list.map(v => '<option value="' + v + '"' + (v === c ? ' selected' : '') + '>' + esc(C[v].n + (v === me ? T(' (твоя)') : '') + ' · ' + T('игроков: ') + (cnt.get(v) || 0)) + '</option>').join('') + '</select><label class="sdl" for="ldx">' + esc(T('Сообщение')) + '</label><textarea id="ldx" rows="3" maxlength="' + SEC_MAX + '" placeholder="' + esc(T('До 160 знаков')) + '">' + esc(x) + '</textarea><p class="sde" role="alert" hidden></p><p class="sdm">' + esc(amOwner ? T('Подпись будет «Тайный источник».') : T('Игроки страны увидят твой ник. Одно сообщение в 10 минут, без ссылок и контактов.')) + '</p><div class="pnb"><button type="button" class="btn gold" data-s="go">' + esc(T('Отправить')) + '</button></div>';
+      box.innerHTML = '<label class="sdl" for="ldc">' + esc(T('Какой стране')) + '</label><select id="ldc">' + list.map(v => '<option value="' + v + '"' + (v === c ? ' selected' : '') + '>' + esc(C[v].n + (v === me ? T(' (твоя)') : '') + ' · ' + T('игроков: ') + (cnt.get(v) || 0)) + '</option>').join('') + '</select><label class="sdl" for="ldx">' + esc(T('Сообщение')) + '</label><textarea id="ldx" rows="3" maxlength="' + SEC_MAX + '" placeholder="' + esc(T('До 160 знаков')) + '">' + esc(x) + '</textarea><p class="sde" role="alert" hidden></p><p class="sdm">' + esc(amOwner ? T('Подпись будет «Тайный источник».') : T('Игроки страны увидят твой ник. Одно сообщение в 30 секунд, без ссылок и контактов.')) + '</p><div class="pnb"><button type="button" class="btn gold" data-s="go">' + esc(T('Отправить')) + '</button></div>'; tick();
     };
-    const close = () => { el.remove(); if (back && back.isConnected && back.focus) back.focus({ preventScroll: true }); };
+    // пока не прошло 30 секунд, на кнопке идёт отсчёт
+    const tick = () => { const g = el.querySelector('[data-s=go]'), w = wait(); if (!g || busy) return; g.disabled = w > 0; const t = T('Отправить') + (w > 0 ? ' · ' + Math.ceil(w / 1000) + T(' с') : ''); if (g.textContent !== t) g.textContent = t; }, tmr = setInterval(tick, 250);
+    const close = () => { clearInterval(tmr); el.remove(); if (back && back.isConnected && back.focus) back.focus({ preventScroll: true }); };
     el.addEventListener('input', e => { if (e.target.id === 'ldx') { x = e.target.value; sid = ''; err(''); } }); el.addEventListener('change', e => { if (e.target.id === 'ldc') { c = +e.target.value; sid = ''; } });
     el.addEventListener('click', async e => {
       if (e.target === el) return close(); const b = e.target.closest('[data-s]'); if (!b || b.disabled) return; if (b.dataset.s === 'x') return close(); if (busy) return;
