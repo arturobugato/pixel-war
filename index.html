@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Pixel War Game: Conquer the World Map as Your Country</title>
-<meta name="pw-build" content="b93b62e8">
+<meta name="pw-build" content="19528c15">
 <meta name="description" content="Free online war game on a real world map. Pick one of 171 countries, paint its border forward pixel by pixel and fight beside other players. No download.">
 <link rel="canonical" href="https://pixelwargame.com/">
 <link rel="alternate" hreflang="en" href="https://pixelwargame.com/">
@@ -164,6 +164,8 @@ td.ff img,td.ff .chip{outline:2px solid #C9971E;outline-offset:1px}
     <button type="button" role="menuitem" data-open="rules">Как играть</button>
     <button type="button" role="menuitem" data-x="send">Подарить ходы</button>
     <button type="button" role="menuitem" data-x="landsend">Сообщение стране</button>
+    <button type="button" role="menuitem" data-fun="mr">Поход</button>
+    <button type="button" role="menuitem" data-fun="al">Альбом трофеев</button>
     <a role="menuitem" href="/about/" data-p target="_blank" rel="noopener">Об игре</a>
     <a role="menuitem" href="/season-1/" data-p target="_blank" rel="noopener">Итоги сезона 1</a>
     <a role="menuitem" href="terms/" target="_blank" rel="noopener">Условия и конфиденциальность</a>
@@ -1070,6 +1072,8 @@ img.av{width:24px;height:24px;image-rendering:pixelated;border-radius:3px;vertic
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><filter id="inkf" x="-5%" y="-10%" width="110%" height="120%"><feTurbulence type="fractalNoise" baseFrequency=".85" numOctaves="2" seed="7" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="2.2" xChannelSelector="R" yChannelSelector="G"/></filter></svg>
 <div id="stamp" hidden aria-hidden="true"></div>
 <div id="cstamp" hidden aria-live="polite"></div>
+<div id="cbo" hidden aria-hidden="true"><b class="cx"></b><span><i class="cn"></i><small class="cs"></small></span><i class="cl"><i class="cb"></i></i></div>
+<div id="trof" hidden role="status"></div>
 <details id="legend" class="hud" hidden><summary>Условные знаки</summary><div class="lg" id="lgbody"></div></details>
 <div id="sheetno" class="hud"></div>
 <div id="coord" class="hud" hidden><div id="xyshow"><button type="button" id="xyv" aria-label="Скопировать координаты">—</button><button type="button" id="xycopy" aria-label="Скопировать координаты"><svg viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/></svg></button><button type="button" id="xygo" aria-label="Перейти по координатам"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg></button></div><form id="xyform" hidden><input id="xyin" inputmode="decimal" autocomplete="off" spellcheck="false" placeholder="X:Y" aria-label="Координаты X:Y"><button type="submit">Перейти</button><button type="button" id="xyx" aria-label="Отмена">×</button></form></div>
@@ -1413,6 +1417,23 @@ img.av{width:24px;height:24px;image-rendering:pixelated;border-radius:3px;vertic
   #stage.hasraid #toast,#stage.hasraid #onb{bottom:calc(146px + env(safe-area-inset-bottom) + var(--rh,0px))}
 }
 /* ---------- события с выбором ---------- */
+#cbo{position:absolute;z-index:5;left:50%;top:158px;transform:translateX(-50%);display:flex;align-items:center;gap:9px;min-width:150px;padding:6px 12px 9px 9px;border:2px solid var(--fc,#B06A00);border-radius:12px;background:var(--panel);box-shadow:0 4px 16px rgba(20,40,52,.28);pointer-events:none;overflow:hidden;font-family:var(--ui)}
+#cbo .cx{font:800 27px/1 var(--ui);color:var(--fc,#B06A00);font-variant-numeric:tabular-nums;min-width:44px;text-align:center}#cbo span{display:flex;flex-direction:column;gap:1px}#cbo .cn{font:700 13px/1.2 var(--ui);font-style:normal;color:var(--ink);white-space:nowrap}#cbo small{font-size:12px;line-height:1.2;color:var(--muted);white-space:nowrap}
+#cbo .cl{position:absolute;left:0;right:0;bottom:0;height:5px;background:rgba(20,40,52,.12)}#cbo .cb{display:block;height:100%;background:var(--fc,#B06A00);transition:width .2s linear}
+#cbo[data-l="0"]{--fc:#6B7780}#cbo[data-l="1"]{--fc:#B07A00}#cbo[data-l="2"]{--fc:#C65A00}#cbo[data-l="3"]{--fc:#C2331C}#cbo[data-l="4"]{--fc:#B3121F;background:#FFF1D6}
+#cbo.low .cb{animation:cbl .35s steps(2) infinite}@keyframes cbl{50%{opacity:.25}}#cbo.up .cx{animation:cbu .42s cubic-bezier(.2,1.5,.4,1)}@keyframes cbu{0%{transform:scale(.6)}45%{transform:scale(1.5)}100%{transform:none}}
+#stage.onfire::after{content:"";position:absolute;inset:0;z-index:4;pointer-events:none;box-shadow:inset 0 0 0 4px rgba(255,110,20,.85),inset 0 0 70px 14px rgba(255,120,20,.5);animation:onf .9s ease-in-out infinite alternate}@keyframes onf{to{opacity:.55}}
+#stage:has(#lapsebar:not([hidden])) :is(#cbo,#trof),#stage.picking :is(#cbo,#trof),#stage.clean :is(#cbo,#trof){display:none}
+#trof{position:absolute;z-index:7;left:50%;top:210px;transform:translateX(-50%);width:min(330px,calc(100% - 24px));border:2.5px solid var(--ink);border-radius:10px;background:#FBF8EE;box-shadow:0 8px 26px rgba(20,40,52,.35);overflow:hidden;pointer-events:none;font-family:var(--ui)}#trof img{display:block;width:100%;image-rendering:pixelated;border-bottom:2px solid var(--ink)}#trof span{display:flex;flex-direction:column;padding:7px 12px 9px}#trof small{font-size:12.5px;color:#7A4E00;font-weight:600}#trof b{font:700 17px/1.2 var(--ui)}#trof.in{animation:tro .4s cubic-bezier(.2,1.3,.4,1) both}@keyframes tro{from{opacity:0;transform:translate(-50%,-26px)}}
+#evc.lp{--ec:#8A5A00}#evc.lm{--ec:#2F7D4F}#evc .evp3 button{min-height:54px}#evc .evp3 .pki{display:grid;place-items:center;flex:none;width:30px;height:30px;border-radius:7px;background:#8A5A00;color:#fff}#evc .evp3 .pki svg{width:19px;height:19px}#evc.loc .evb{display:none}#evc.loc .evw{flex-direction:row}#evc.loc .evw button{flex:1}
+.pkl{list-style:none;margin:0 0 8px;padding:0;display:flex;flex-direction:column;gap:7px}.pkl li{display:flex;gap:10px;align-items:center}.pkl b{display:block;font-size:14.5px}.pkl small{display:block;font-size:13px;color:var(--muted);line-height:1.3}.pkl .pki{flex:none;display:grid;place-items:center;width:34px;height:34px;border-radius:7px;background:#8A5A00;color:#fff}.pkl svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+#giftbox.fun{align-items:center}#giftbox.fun .pinc{position:relative;padding:18px 16px 16px;max-height:calc(100dvh - 24px);overflow:auto}#giftbox.fun .fnx{position:absolute;right:6px;top:6px;width:44px;height:44px;border:0;background:none;font:400 27px/1 var(--ui);color:var(--ink);cursor:pointer;z-index:1}#giftbox.fun h2{padding-right:44px}
+#giftbox .mrl{display:flex;flex-direction:column;gap:8px;margin:12px 0 8px}#giftbox .mrl button{display:grid;grid-template-columns:1fr auto;gap:2px 10px;align-items:center;min-height:58px;padding:9px 12px;border:2px solid var(--ink);border-radius:8px;background:#fff;color:var(--ink);font:500 14px/1.3 var(--ui);text-align:left;cursor:pointer}#giftbox .mrl button:hover,#giftbox .mrl button:focus-visible{background:#F3E7C6}#giftbox .mrl .mrn{display:flex;align-items:center;gap:8px;min-width:0}#giftbox .mrl b{font:700 17px/1.2 var(--ui)}#giftbox .mrl em{grid-column:1/-1;font-style:normal;font-weight:700;color:#7A4E00}#giftbox .mrl img{border-radius:1px}
+#giftbox.album .pinc{width:min(560px,100%)}#giftbox .aln{margin:8px 0;font-size:15px}#giftbox .aln b{font:800 24px/1 var(--ui);color:#7A4E00}#giftbox .als{display:flex;flex-direction:column;gap:14px}#giftbox .als section{border-top:1.5px dashed rgba(29,34,36,.3);padding-top:10px}#giftbox .als h3{display:flex;justify-content:space-between;margin:0;font:700 16px/1.2 var(--ui)}#giftbox .als h3 i{font-style:normal;color:#7A4E00;font-variant-numeric:tabular-nums}#giftbox .als small{display:block;text-align:left;font-size:13px;color:var(--muted)}#giftbox .mrl small{font-size:13px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#giftbox .als .ok h3,#giftbox .als .ok small{color:#1E6B40}#giftbox .alg{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:7px}#giftbox .alg figure{margin:0;border:1.5px solid var(--ink);border-radius:5px;overflow:hidden;background:#fff}#giftbox .alg img{display:block;width:100%;border-radius:0;image-rendering:pixelated}#giftbox .alg figcaption{display:flex;align-items:center;gap:6px;padding:4px 7px 5px;font-size:12.5px;line-height:1.2}#giftbox .alg figcaption img{width:auto;flex:none}#giftbox .alg .no>img{filter:grayscale(1) contrast(.5) brightness(1.25)}#giftbox .alg .no{border-style:dashed;opacity:.75}
+#pcard .alfr{box-shadow:inset 0 0 0 3px #FBF8EE,inset 0 0 0 6px #D79A1E,0 0 0 4px #F2B632,0 14px 34px rgba(29,34,36,.35)!important}#pcard .altt{background:#FFF1D0;font-weight:700}
+#nyx{position:absolute;inset:0;z-index:8;pointer-events:none;transition:opacity 1.2s}#nyx.out{opacity:0}#nyx canvas{position:absolute;inset:0;width:100%;height:100%}#nyx p{position:absolute;left:50%;top:34%;transform:translate(-50%,-50%);margin:0;padding:14px 26px 16px;background:#B8322A;color:#FFF6DC;border:3px solid #FFF6DC;outline:3px solid #B8322A;text-align:center;width:max-content;max-width:calc(100% - 40px)}#nyx b{display:block;font:400 clamp(26px,6vw,46px)/1.1 var(--disp);letter-spacing:.03em;text-transform:uppercase}#nyx span{font-size:16px}
+@media(max-width:760px){#cbo{left:auto;right:9px;top:238px;transform:none;min-width:0;padding:5px 9px 8px 6px;gap:6px}#cbo .cx{font-size:22px;min-width:36px}#cbo small{font-size:11.5px}#trof{top:292px}}
+@media(prefers-reduced-motion:reduce){#cbo.low .cb,#cbo.up .cx,#stage.onfire::after,#trof.in{animation:none}}
 #evc{position:absolute;z-index:6;left:50%;bottom:calc(84px + var(--rh,0px));transform:translateX(-50%);width:min(420px,calc(100% - 24px));padding:10px 12px 12px;background:var(--panel);border:2px solid var(--ec,#2457A6);border-radius:12px;box-shadow:0 6px 22px rgba(20,40,52,.32);font-family:var(--ui);color:var(--ink);overflow:hidden;animation:evin .32s cubic-bezier(.2,1.1,.4,1) both}
 #evc[hidden]{display:none}#evc.vote{--ec:#6F4397}#evc.res.good{--ec:#2F7D4F}#evc.res.bad{--ec:#B8322A}
 @keyframes evin{from{opacity:0;transform:translate(-50%,16px)}to{opacity:1;transform:translate(-50%,0)}}
@@ -1512,8 +1533,8 @@ img.av{width:24px;height:24px;image-rendering:pixelated;border-radius:3px;vertic
 </style>
 <script src="config.js?v=e26c5d66"></script>
 <script src="fb.js?v=84046b16"></script>
-<script src="en.js?v=71778fc7"></script>
-<script src="news.js?v=c113c41c"></script>
+<script src="en.js?v=218f6f25"></script>
+<script src="news.js?v=cc07d5cc"></script>
 <script src="qr.js?v=d894840b"></script>
 <script src="payments/catalog.js?v=7fdb5f25"></script>
 <script src="sights.js?v=8d943fd1"></script>
@@ -1521,8 +1542,8 @@ img.av{width:24px;height:24px;image-rendering:pixelated;border-radius:3px;vertic
 <script src="store.js?v=8339ca21"></script>
 <script src="quiz.js?v=9518fc7f"></script>
 <script src="pen.js?v=b648e7cd"></script>
-<script src="results.js?v=04db45c3"></script>
-<script src="game.js?v=5417d496"></script>
+<script src="results.js?v=1c24c49b"></script>
+<script src="game.js?v=e217cd73"></script>
 <script defer src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{"token": "ed4d61533bcb4823b5f036ac5a02ff21"}'></script>
 </body>
 </html>
