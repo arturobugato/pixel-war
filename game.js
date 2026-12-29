@@ -8125,11 +8125,17 @@
       pendingDay=true;submit('day',{}).finally(()=>{pendingDay=false})
     }
   }
+  // При первой загрузке журнала ходы складываются подряд и сортируются один раз: вставка по одному при 200 тысячах ходов занимала до 8 секунд.
+  let seqBulk=false;
+  function addTurns(docs){
+    seqBulk=!cursor;try{for(const doc of docs)loadTurn(doc)}finally{if(seqBulk){seqBulk=false;seq.sort(turnOrder)}}
+  }
   function addEvent(e){
     if(ledger.has(e.id)||!Number.isSafeInteger(e.t)||e.t<0||e.t>=closedAt||
       !['hit','area','join','switch','day','grant','gift','atk','item','war','rev','dir','send','god'].includes(e.op)||typeof e.u!=='string'||!e.u||e.pid!==safeId(e.u)||
       (e.op==='grant'||e.op==='gift'||e.op==='send'?typeof e.g!=='string'||!e.g||e.op!=='grant'&&!Number.isInteger(e.n):e.op!=='day'&&e.op!=='war'&&e.op!=='god'&&!((e.op==='rev'||e.op==='switch')&&e.c===0)&&(!Number.isInteger(e.c)||e.c<1||e.c>N)))return;
     ledger.set(e.id,e);
+    if(seqBulk){seq.push(e);return}
     if(!seq.length||turnOrder(seq[seq.length-1],e)<0)seq.push(e);
     else{
       let lo=0,hi=seq.length;
@@ -8392,7 +8398,7 @@
       // готовый снимок и итоги закончившегося сезона нужны раньше расчёта, иначе карта посчитается дважды
       if(liveLoading&&!booting&&(bootWait||Date.now()>=season.start+SEASON&&!hall.has('s'+season.n))&&Date.now()-enterAt<9000){setTimeout(()=>receive(qs),100);return}
       if(booting){for(const doc of qs.docs||[])loadTurn(doc);return} // ход пришёл во время первого расчёта: он сам до него дойдёт
-      if(liveLoading&&Array.isArray(qs.docs)){for(const doc of qs.docs)loadTurn(doc)}
+      if(liveLoading&&Array.isArray(qs.docs))addTurns(qs.docs);
       else for(const ch of qs.docChanges())if(ch.type!=='removed'&&!ch.doc.metadata?.hasPendingWrites)loadTurn(ch.doc);
       const first=liveLoading;clearTimeout(loadTimer);const n=players.size;
       if(first){
