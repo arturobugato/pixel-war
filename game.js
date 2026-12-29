@@ -1708,6 +1708,43 @@
     return '<div class="box god" id="secbox"><h3>' + esc(T('Тайный источник')) + '</h3><p class="mute gd2">' + esc(T('Подари игроку ходы с текстом. Он увидит подпись «Тайный источник», а ответ придёт только тебе.')) + '</p><button type="button" class="btn gold" data-x="secsend">' + esc(T('Написать игроку')) + '</button> <button type="button" class="btn" data-x="landsend">' + esc(T('Написать стране')) + '</button>' +
       (L.length ? '<ul class="glog secl">' + L.map(m => '<li><time>' + hm(m.t) + '</time><span><b>' + esc(m.c ? (C.find(v => v && v.id === m.c) || {}).n || m.c : publicName(m.u) || T('Игрок')) + '</b>' + (m.n ? ' · +' + m.n : '') + (m.x ? ' · «' + esc(msgText(m.x)) + '»' : '') + (m.r ? '<em>' + esc(T('Ответ: ')) + '«' + esc(m.r) + '»</em>' : '') + '</span></li>').join('') + '</ul>' : '') + '</div>';
   }
+  // ---------- счёт ранца на сервере (Артур, 29.12): предмет применяется только с номером, который выдал сервер ----------
+  // Номера и время их выдачи лежат в game/itemsV1s<сезон>, пишет их только сервер. Ход принимается, если такой номер есть,
+  // ещё не потрачен и ход не раньше выдачи больше чем на 10 минут (часы у игроков бывают неточные).
+  const PASS_T0 = (/^localhost$/.test(location.hostname) && window.__passT0) || Date.UTC(2026, 11, 29, 16, 50), passOn = t => LIVE && t >= PASS_T0;
+  let passU = {}, passUnsub = null, passReady = false, itemBusy = ''; const passWait = new Map();
+  const passList = (u, k) => { const m = passU[u]; return m ? m[ITEM_KEYS.indexOf(k)] || [] : []; };
+  function passWatch() {
+    if (passUnsub) try { passUnsub(); } catch (e) { /* */ } passUnsub = null; passU = {}; passReady = false; passWait.clear(); if (!LIVE || !db || !season) return; const st0 = season.start;
+    try {
+      passUnsub = db.doc('game/itemsV1s' + season.n).onSnapshot(d => {
+        if (!season || season.start !== st0) return; const v = d.exists && d.data(), u = {};
+        if (v && v.s === st0 && v.u) for (const x in v.u) u[x] = v.u[x].map(z => z ? String(z).split(' ').map(q => parseInt(q, 36)) : []);
+        // свой номер мог прийти в ответе сервера раньше документа
+        for (const x in passU) { const a = passU[x], b = u[x] || (u[x] = [[], [], [], []]); for (let q = 0; q < 4; q++) if (a[q].length > b[q].length) b[q] = a[q]; }
+        passU = u; passReady = true; passCheck();
+      }, () => { passReady = true; });
+    } catch (e) { passReady = true; }
+  }
+  // ход пришёл раньше номера: когда номер появился, карта пересчитывается с этого места
+  function passCheck() {
+    if (liveLoading || sealed) return; let from = Infinity;
+    for (const w of passWait.values()) { const L = passList(w.u, w.k); if (w.o <= L.length && season.start + w.t >= season.start + L[w.o - 1] * 1000 - 6e5) from = Math.min(from, w.t); }
+    if (from < Infinity) { dirtyFrom = Math.min(dirtyFrom, from); applyStream(); }
+  }
+  function passOk(p, e, t) {
+    if (!passOn(t)) return true; const o = e.a | 0, L = passList(e.u, e.k), used = p.itU && p.itU[e.k] || 0;
+    if (o > used && o <= L.length && e.t >= L[o - 1] * 1000 - 6e5) { passWait.delete(e.id); return true; }
+    if (o > used) passWait.set(e.id, { t: e.t, u: e.u, k: e.k, o }); return false;
+  }
+  // номер на одно применение: непотраченный с прошлого раза или новый от сервера
+  async function itemPass(k) {
+    if (!passOn(Date.now())) return 0;
+    const p = players.get(myPid), used = p && p.itU && p.itU[k] || 0; if (passList(uid, k).length > used) return used + 1;
+    const j = await store.post('bag', { k, o: used, b: { c: B.coins, it: B.it, ch: B.ch } }); if (!j || !(j.o > used)) throw Error('net');
+    const m = passU[uid] || (passU[uid] = [[], [], [], []]), L = m[ITEM_KEYS.indexOf(k)]; while (L.length < j.o) L.push(j.s); return used + 1 <= j.o ? j.o : 0;
+  }
+  const passFault = e => ({ login: T('Нужен вход через Google или Discord'), bag: T('Сервер пока не подтвердил этот предмет: за сутки в ранце появилось слишком много. Попробуй завтра'), empty: T('Этого предмета нет в ранце'), season: T('Общая карта пока недоступна') })[e && e.message] || T('Сервер не ответил, предмет остался в ранце. Попробуй ещё раз');
   // ---------- сообщения странам: пишет любой игрок любой стране, видят её игроки; хранятся сутки ----------
   const LAND_GAP = 30000, LAND_KEEP = 864e5; let landMsgs = [], landUnsub = null, landShow = [], landT = 0;
   function landWatch() {
@@ -4975,15 +5012,18 @@
     applyItem(k, -1);
   }
   function applyItem(k, i) {
-    B.it[k]--; bagTouch();
     if (LIVE) {
-      submit('item', { k, i: i >= 0 ? i : 0, c: me }).then(ok => {
-        if (ok === true) itemDone(k);
-        else { B.it[k]++; bagTouch(); if (ok == null) toast(T('Не получилось — предмет вернулся в обоз'), true); }
-        renderEnergy(); req();
-      });
+      if (itemBusy) return; itemBusy = k; if (panel === 'bag') renderPanel();
+      itemPass(k).then(a => {
+        if (!B || B.it[k] < 1) return null; B.it[k]--; bagTouch();
+        return submit('item', { k, i: i >= 0 ? i : 0, c: me, ...(a ? { a } : {}) }).then(ok => {
+          if (ok === true) itemDone(k);
+          else { B.it[k]++; bagTouch(); if (ok == null) toast(T('Не получилось — предмет вернулся в обоз'), true); }
+        });
+      }).catch(e => toast(passFault(e), true, 5000)).then(() => { itemBusy = ''; if (panel === 'bag') renderPanel(); renderEnergy(); req(); });
       return;
     }
+    B.it[k]--; bagTouch();
     // локальная игра: действие сразу
     const d = today(); if (st.itemDay !== d) { st.itemDay = d; st.itemN = {}; }
     st.itemN[k] = (st.itemN[k] || 0) + 1;
@@ -5092,7 +5132,7 @@
     let h = T('<div class="box"><h3>Ранец</h3>');
     for (const k of ITEM_KEYS) {
       const n = B.it[k], used = usedToday(k), free = eqOn(Date.now());
-      const off = !n || itemCap(k) || !me || (LIVE && !canWrite);
+      const off = !n || !!itemBusy || itemCap(k) || !me || (LIVE && !canWrite);
       h += '<div class="item">' + ICON[k] + '<div><b>' + esc(ITEMS[k].n) + (n ? ' × ' + n : '') + '</b><span>' + esc(ITEMS[k].d) + T('</span><span class="mute">Сегодня применено: ') + used + (free ? '' : T(' из ') + ITEMS[k].day) + '</span></div><div class="ibtns"><button type="button" class="btn" data-bag="use" data-k="' + k + '"' + (off ? ' disabled' : '') + '>'+T('Применить')+'</button></div></div>';
     }
     const ml = marchLeft(); if (ml > 0) h += T('<p style="margin:8px 0 0"><b>Марш-бросок</b> действует ещё ') + fmtLeft(ml) + '.</p>';
@@ -7984,11 +8024,13 @@
     const k=e.k,key=dayUTC(t);if(!ITEMS[k])return T('Неизвестный предмет');
     if(p.itemDay!==key){p.itemDay=key;p.itemN={}}
     const n=p.itemN[k]||0;if(n>=ITEMS[k].day&&!eqOn(t))return T('На сегодня лимит: ')+ITEMS[k].day;
+    if(!passOk(p,e,t))return T('Сервер не подтвердил предмет');
     charge(p,t);
     if(k==='bomb'){if(p.bombs>=10)return T('Бомб уже 10');p.bombs++;if(dir2())p.ib=(p.ib||0)+1}
     else if(k==='ration'){const top=capacity(p,t);if(p.energy.n>=top)return T('Запас энергии и так полный');p.energy.n=Math.min(top,p.energy.n+10)}
     else if(k==='march')p.march=Math.max(p.march||0,t)+MARCH_MS;
     else{const j=e.i;if(!Number.isInteger(j)||j<0||j>=own.length||own[j]!==p.ci)return T('Щит ставится на клетку своей страны');putShield(j,p.ci,e.t)}
+    if(e.a&&passOn(t))p.itU={...(p.itU||{}),[k]:e.a|0};
     p.itemN[k]=n+1;return true;
   }
   function rewind(){
@@ -8226,7 +8268,7 @@
       case 'rev':return [e.t,9,e.c,e.m|0];
       case 'god':return [e.t,14,e.k,e.c|0,Number.isInteger(e.i)?e.i:-1,e.a|0,e.m|0].concat(e.x||e.y?[e.x||'',e.y||'']:[]);
       case 'war':return [e.t,8,e.on?1:0,e.lv|0,e.p?1:0,e.m|0];
-      case 'item':return [e.t,7,e.c,ITEM_KEYS.indexOf(e.k),e.i|0];
+      case 'item':return e.a?[e.t,7,e.c,ITEM_KEYS.indexOf(e.k),e.i|0,e.a|0]:[e.t,7,e.c,ITEM_KEYS.indexOf(e.k),e.i|0];
       case 'dir':return e.k?[e.t,12,e.c,e.k|0,e.i|0]:[e.t,12,e.c,0];
     }
     const o={...e};delete o.pid;delete o.u;delete o.id;return o;
@@ -8250,7 +8292,7 @@
       case 9:return {op:'rev',t,c:a[2]|0,m:a[3]|0,u,pid};
       case 8:return {op:'war',t,on:a[2]===1,lv:a[3]|0,p:a[4]===1,m:a[5]|0,u,pid};
       case 12:return {op:'dir',t,c:a[2]|0,k:Math.max(0,Math.min(3,a[3]|0)),i:a[4]|0,u,pid};
-      case 7:return {op:'item',t,c:a[2],k:ITEM_KEYS[a[3]]||'',i:a[4]|0,u,pid};
+      case 7:return {op:'item',t,c:a[2],k:ITEM_KEYS[a[3]]||'',i:a[4]|0,...(a[5]?{a:a[5]|0}:{}),u,pid};
     }
     return null;
   }
@@ -8453,13 +8495,14 @@
     resetUI();me=0;historyItems=[];marks.clear();flashes=[];snaps.length=0;lostRecent=[];lossLog=[];awayChecked=false;
     clearTarget();closeStart();hideHUD();panel=null;renderPanel();$('#over').hidden=true;loadLocal();showLoad(T('Загружаю журнал сезона…'));
     clearTimeout(loadTimer);loadTimer=setTimeout(()=>{if(epoch===sessionKey&&liveLoading)onDbErr()},20000);
-    preFin=null;booting=false;recWait=[];bootWait=bootLoad(d).catch(()=>{}).then(()=>{bootWait=null});
+    passWatch();preFin=null;booting=false;recWait=[];bootWait=bootLoad(d).catch(()=>{}).then(()=>{bootWait=null});
     const turns=db.collection(sPath()+'/turns');
     const receive=async qs=>{
       if(epoch!==sessionKey||sealed||qs.metadata?.fromCache||qs.metadata?.hasPendingWrites)return;
       // первый пересчёт ждёт донатные звания: от них зависят запас и заряд
       if(liveLoading&&!supReady){supWait.push(()=>receive(qs));return}
       if(liveLoading&&!store.ready()){store.whenReady(()=>receive(qs));return}
+      if(liveLoading&&!passReady&&Date.now()>=PASS_T0&&Date.now()-enterAt<8000){setTimeout(()=>receive(qs),100);return}
       // состав, выбранный до старта, должен быть на месте раньше первого пересчёта: без него чужие ходы сыплются
       if(liveLoading&&!rosterSeen&&Date.now()-enterAt<8000){setTimeout(()=>receive(qs),120);return}
       // готовый снимок и итоги закончившегося сезона нужны раньше расчёта, иначе карта посчитается дважды
@@ -9276,6 +9319,7 @@
     crate: (k, f) => f ? crateFall(k) : (B.ch[k]++, bagTouch(), crateArrive(k, null)), bagSet: o => { Object.assign(B, o); bagTouch(); },
     folkDbg: () => ({ cur: musCur, t: mus && mus.currentTime, src: mus && mus.src, paused: !mus || mus.paused, folk: FOLK }), musNext,
     bagGet: () => B,
+    submitRaw: e => { const { op, ...f } = e; submit(op, f); const r = seq[seq.length - 1]; for (let k = seq.length - 1; k >= 0 && k > seq.length - 6; k--) if (seq[k].op === op && seq[k].pid === myPid) return results.get(seq[k].id); return r && r.op; },
     asMe: id => { setMe(C.findIndex(x => x && x.id === id), true); $('#start').hidden = true; stage.classList.remove('picking'); showHUD(); },
     reb: () => ({ ...structuredClone(reb), names: reb.list.map(q => C[q[0]].n), was: reb.last ? reb.last.list.map(q => C[q[0]].n + ' ' + q[1]) : [], from: reb.last ? reb.last.from.map(q => C[q[0]].n + ' −' + q[1]) : [] }), fallenN: () => fallenList().length,
     bagInfo: () => B && { cer: B.cer, sord: B.sord, rw: B.rw, ch: B.ch, coins: B.coins, szn: B.szn },
