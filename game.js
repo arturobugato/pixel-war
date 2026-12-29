@@ -314,10 +314,38 @@
     if (!land(v)) return v === GRAY ? 'gray' : 'sea';
     if (v === c) return 'own';
     if (!cellsOf[c].length) { const o = outOf(c); if (o && o.out) return 'out'; }
-    if (!homeN[c] && core[j] === c) return '';
+    if (!homeN[c] && core[j] === c && !dropOn()) return '';
     for (const n of nbs(j)) if (own[n] === c) return '';
     const pl = portOf.get(j); if (pl) for (const x of pl) if (ownsAny(c, x.to.cells)) return '';
     return 'far';
+  }
+  // ---------- высадка домой (Артур, 29.12): раз в 10 минут на всю страну, сразу 3×3, две минуты клетки держат на удар больше ----------
+  // Только для ходов игроков: боты больше не ставят точки на потерянной родине, им нужна общая граница.
+  const DROP_T0 = (/^localhost$/.test(location.hostname) && window.__dropT0) || Date.UTC(2026, 11, 29, 19, 20), DROP_GAP = 6e5, DROP_HOLD = 12e4; let dropAt = new Map();
+  const dropOn = () => LIVE && !!season && worldNow() >= DROP_T0;
+  const dropLeft = c => dropAt.has(c) ? Math.max(0, dropAt.get(c) + DROP_GAP - seasonT()) : 0;
+  // можно ли игроку ходить в клетку: обычное правило соседства или высадка
+  function mayPaint(c, j) { const w = canPaint(c, j); return w !== 'far' || !dropOn() || homeN[c] || core[j] !== c ? w : cityHP.has(j) ? 'city' : dropLeft(c) > 0 ? 'wait' : ''; }
+  const dropMs = c => { const x = Math.max(0, Math.ceil(dropLeft(c) / 1000)); return Math.floor(x / 60) + ':' + String(x % 60).padStart(2, '0'); };
+  const dropWhy = (c, w) => w === 'wait' ? T('Высадка домой раз в 10 минут. Следующая через ') + dropMs(c) : w === 'city' ? T('В город сразу не высадиться. Выбери родную клетку рядом с ним') : '';
+  function dropHome(c, j, actor) {
+    const x = j % COLS, y = Math.floor(j / COLS), t = seasonT(), taken = [], from = {}; strikeU = actor;
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const i = cellIndex(x + dx, y + dy); if (i >= 0 && core[i] === c && land(own[i]) && own[i] !== c && !cityHP.has(i)) taken.push(i); }
+    for (const i of taken) { from[own[i]] = (from[own[i]] || 0) + 1; setCell(i, c, 'live'); }
+    for (const [i, q] of shields) if (q[1] <= t) shields.delete(i);
+    for (const i of taken) shields.set(i, [c, t + DROP_HOLD]);
+    dropAt.set(c, t); const hr = Math.floor(t / 36e5); capHr[hr] = (capHr[hr] || 0) + taken.length; vecDirty = true; reconcile(seasonT());
+    return { list: taken.slice(), hits: [], taken, pocket: [], from, drop: true };
+  }
+  // плашка и подсветка: когда высадка снова открыта, родные клетки загораются
+  let dropSeen = '';
+  function dropRow() {
+    if (!me || !dropOn() || !seasonActive() || homeN[me] || outOf(me)?.out) return []; const left = dropLeft(me), z = capOf[me];
+    return [{ k: 'god', gd: 1, id: 'dr', ph: left ? 'wait' : 'on', ic: 'g:reb', fl: flagImg(me, 18), b: T('Высадка домой'), p: left ? T('раз в 10 минут на всю страну') : T('нажми на любую родную клетку: возьмёшь участок 3×3'), at: 0, tx: left ? dropMs(me) : T('можно'), i: z ? z.core : -1 }];
+  }
+  function dropTick() {
+    const k = !me || !dropOn() || homeN[me] || outOf(me)?.out ? '' : dropLeft(me) ? 'w' : 'r'; if (k === dropSeen) return; const was = dropSeen; dropSeen = k; myDirty = true; vecDirty = true; req();
+    if (k === 'r' && !document.hidden && !liveLoading && !lapse) { toast(was === 'w' ? T('Высадка домой снова открыта') : T('Родной земли не осталось. Можно высадиться домой: нажми на любую родную клетку'), false, 5000); }
   }
   // ---------- онлайн: живые игроки по местному времени ----------
   const DAY = [0.32, 0.22, 0.16, 0.12, 0.12, 0.15, 0.24, 0.38, 0.5, 0.56, 0.6, 0.64, 0.68, 0.68, 0.66, 0.66, 0.7, 0.78, 0.88, 0.96, 1, 0.96, 0.8, 0.55];
@@ -1457,7 +1485,7 @@
     for (const r of routes) for (const [p, q] of [[r.a, r.b], [r.b, r.a]]) if (ownsAny(me, p.cells)) for (const n of q.cells) if (land(own[n]) && own[n] !== me && !seen.has(n)) { seen.add(n); myFront.push(n); }
     // родной земли не осталось — точки на всей исконной земле: туда можно высадиться
     const ou = outOf(me);
-    if (!homeN[me] && !(ou && ou.out)) for (let i = 0; i < core.length; i++) if (core[i] === me && own[i] !== me && !seen.has(i)) { seen.add(i); myFront.push(i); }
+    if (!homeN[me] && !(ou && ou.out) && !(dropOn() && dropLeft(me))) for (let i = 0; i < core.length; i++) if (core[i] === me && own[i] !== me && !seen.has(i) && !(dropOn() && cityHP.has(i))) { seen.add(i); myFront.push(i); }
   }
   function drawFx(t) {
     const g = cx.fx, kk = k() * dpr, kp = k(), cp = S * kp;
@@ -1512,7 +1540,7 @@
     drawSparks(g);
     // наведённая клетка (и площадь бомбы)
     if (!targetCell && hover >= 0) {
-      const [x, y] = xyOf(hover), why = me ? canPaint(me, hover) : 'nome';
+      const [x, y] = xyOf(hover), why = me ? bombArmed ? canPaint(me, hover) : mayPaint(me, hover) : 'nome';
       const ok = why === 'nome' ? land(own[hover]) : why === '' && (bombArmed ? (availableBombs() > 0 || unl()) : true);
       g.lineWidth = 2.2 / kk; g.strokeStyle = ok ? '#2457A6' : '#B8322A';
       if(bombArmed){for(const i of splash(hover,me)){const [u,v]=xyOf(i);g.strokeRect(u,v,S,S)}} else g.strokeRect(x, y, S, S);
@@ -1607,13 +1635,13 @@
     if (i !== hover) { hover = i; req(); }
     const tip = $('#tip');
     if (i < 0 || !land(own[i])) { tip.hidden = true; return; }
-    const v = own[i], why = me ? canPaint(me, i) : 'nome', was = orig[i];
+    const v = own[i], why = me ? bombArmed ? canPaint(me, i) : mayPaint(me, i) : 'nome', was = orig[i];
     tip.innerHTML = '<b>' + flagImg(v, 11) + esc(C[v].n) + '</b>' + (v === me ? T(' · твоя') : '') + ' <span class="xyt">' + xyOfCell(i) + '</span><br><span style="color:var(--muted)">' + (LIVE ? (playersNow(v) > (v === me ? 1 : 0) ? T('игроков сейчас: ') + playersNow(v) + T(' · ботов: ') : T('ботов: ')) + botsNow(v, Date.now()) : T('ботов: ') + online(v, Date.now())) + T(' · клеток: ') + fmt(cellsOf[v].length) + (coastN[v] > 0 ? T(' · выход к морю') : '') + '</span>' +
       (was!==v?T('<br>Родина · ')+esc(C[was].n)+(cityHP.has(i)||bigLand(v)?'':fortified(i)?T(' · укреплено'):T(' · укрепление через ')+durTxt(HOLD-(seasonT()-since[i]))):'') +
       (hpOf(i) > 1 || dmgOf(i) ? T('<br>прочность ') + (hpOf(i) - dmgOf(i)) + T(' из ') + hpOf(i) + ' · ' + (shieldHP(i) ? T('щит · ') : '') + (cityHP.get(i) === HP_CAP ? T('столица') : cityHP.has(i) ? T('город') : fortified(i)?T('укрепление'):T('родина')) + (dmgOf(i) ? T(' · <span style="color:var(--muted)">восстановится через ') + Math.max(1, Math.ceil((HP_REST - (Date.now() - dmgT[i])) / 1000)) + T(' с</span>') : '') : '') +
       (portOf.has(i) ? T('<br>⚓ порт: ') + [...new Set(portOf.get(i).map(x => x.r.n || T('морской путь')))].map(esc).join(', ') : '') +
       (capZone.has(i) ? '<br>' + (capZone.get(i).core === i ? T('Город-столица ') : T('Зона столицы ')) + esc(capZone.get(i).n) + T(' · у врагов ') + capZone.get(i).foe + T(' из ') + capZone.get(i).zone.length + (capZone.get(i).by ? T(' — <span style="color:var(--foe)">пала, держит ') + esc(C[capZone.get(i).by].n) + '</span>' : '') : '') +
-      '<br>' + (why === 'nome' ? T('<span style="color:var(--gold)">нажми — посмотреть страну</span>') : why === '' ? '<span style="color:var(--gold)">' + (bombArmed ? (splash(i,me).length?T('нажми для удара 3×3'):T('нужна сухопутная граница')) : lookMode?T('нажми для осмотра'): hpOf(i) - dmgOf(i) > 1 ? T('нажми — ударить') : T('нажми — закрасить')) + '</span>' : esc(WHY[why] || ''));
+      '<br>' + (why === 'nome' ? T('<span style="color:var(--gold)">нажми — посмотреть страну</span>') : why === '' ? '<span style="color:var(--gold)">' + (bombArmed ? (splash(i,me).length?T('нажми для удара 3×3'):T('нужна сухопутная граница')) : lookMode?T('нажми для осмотра'): hpOf(i) - dmgOf(i) > 1 ? T('нажми — ударить') : T('нажми — закрасить')) + '</span>' : esc(WHY[why] || dropWhy(me, why)));
     tip.hidden = false;
     tip.style.left = Math.min(innerWidth - 270, e.clientX + 16) + 'px'; tip.style.top = Math.min(innerHeight - tip.offsetHeight - 8, e.clientY + 18) + 'px';
   }
@@ -1746,7 +1774,7 @@
   }
   const passFault = e => ({ login: T('Нужен вход через Google или Discord'), bag: T('Сервер пока не подтвердил этот предмет: за сутки в ранце появилось слишком много. Попробуй завтра'), empty: T('Этого предмета нет в ранце'), season: T('Общая карта пока недоступна') })[e && e.message] || T('Сервер не ответил, предмет остался в ранце. Попробуй ещё раз');
   // ---------- сообщения странам: пишет любой игрок любой стране, видят её игроки; хранятся сутки ----------
-  const LAND_GAP = 30000, LAND_KEEP = 864e5; let landMsgs = [], landUnsub = null, landShow = [], landT = 0;
+  const LAND_GAP = 30000, LAND_KEEP = 864e5; let landMsgs = [], landUnsub = null, landShow = [], landT = 0, landVis = 0, landOld = 0;
   function landWatch() {
     if (landUnsub) try { landUnsub(); } catch (e) { /* */ } landUnsub = null; if (!LIVE || !db) return;
     try { landUnsub = db.doc('game/msgV1').onSnapshot(d => { const l = d.exists && d.data() && d.data().l; landMsgs = (Array.isArray(l) ? l : []).filter(m => m && typeof m.x === 'string' && typeof m.c === 'string' && m.t > 0 && (m.s === 1 || typeof m.u === 'string' && m.u)); landShow = landShow.filter(q => landMsgs.some(m => m.i === q.i)); const b = $('#landbox'); if (b) b.outerHTML = landBoxHtml(); if (landT) landDraw(); }, () => {}); } catch (e) { /* */ }
@@ -1757,18 +1785,22 @@
   const landAt = t => new Date(t).toLocaleTimeString(LOC, { hour: '2-digit', minute: '2-digit' });
   // карточка на карте: новые сообщения моей стране, бою не мешает
   function landNote() {
-    if (!me || !B || !bagReady || liveLoading || lapse || document.hidden || !$('#away').hidden || crBusy()) return;
-    const p = players.get(myPid), L = landMine().filter(m => m.t > B.lm && m.u !== uid && !(p && m.t < p.t) && !landShow.some(q => q.i === m.i)); if (!L.length) return;
+    if (!me || !B || !bagReady || liveLoading || lapse || document.hidden || crBusy()) return;
+    const p = players.get(myPid), top = Math.max(B.lm, ...landShow.map(q => q.t)), L = landMine().filter(m => m.t > top && m.u !== uid && !(p && m.t < p.t)); if (!L.length) return;
     if (L.some(m => !m.s && !names.get(m.u)) && Date.now() - L[L.length - 1].t < 6000) return;
-    landShow = landShow.concat(L).slice(-3); landT = Date.now(); landDraw(); try { SFX.card(0); } catch (e) { /* */ }
+    landShow = landShow.concat(L); landOld += Math.max(0, landShow.length - 3); landShow = landShow.slice(-3); landT = Date.now(); landVis = 0; landDraw(); try { SFX.card(0); } catch (e) { /* */ }
   }
   function landDraw() {
     const el = $('#lmsg'); if (!landShow.length) { landClose(); return; }
-    el.innerHTML = '<div class="lmh">' + flagImg(me, 12) + '<b>' + esc(T('Сообщение твоей стране')) + '</b><button type="button" data-l="x" aria-label="' + esc(T('Закрыть')) + '">×</button></div>' + landShow.map((m, k) => { const q = v => v ? v.s === 1 ? 's' : v.u : '', same = q(landShow[k - 1]) === q(m), more = q(landShow[k + 1]) === q(m); return '<div class="lmi' + (same ? ' lms' : '') + '">' + (same ? '' : '<p class="lmf">' + landFrom(m) + '<time>' + landAt(m.t) + '</time></p>') + '<p class="lmx">' + esc(m.x) + '</p>' + (m.s || more ? '' : '<p class="lmb"><button type="button" data-l="re" data-u="' + esc(m.u) + '">' + esc(T('Ответить его стране')) + '</button><button type="button" data-l="mute" data-u="' + esc(m.u) + '">' + esc(T('Не показывать сообщения этого игрока')) + '</button></p>') + '</div>'; }).join('');
+    el.innerHTML = '<div class="lmh">' + flagImg(me, 12) + '<b>' + esc(T('Сообщение твоей стране')) + '</b><button type="button" data-l="x" aria-label="' + esc(T('Закрыть')) + '">×</button></div>' + landShow.map((m, k) => { const q = v => v ? v.s === 1 ? 's' : v.u : '', same = q(landShow[k - 1]) === q(m), more = q(landShow[k + 1]) === q(m); return '<div class="lmi' + (same ? ' lms' : '') + '">' + (same ? '' : '<p class="lmf">' + landFrom(m) + '<time>' + landAt(m.t) + '</time></p>') + '<p class="lmx">' + esc(m.x) + '</p>' + (m.s || more ? '' : '<p class="lmb"><button type="button" data-l="re" data-u="' + esc(m.u) + '">' + esc(T('Ответить его стране')) + '</button><button type="button" data-l="mute" data-u="' + esc(m.u) + '">' + esc(T('Не показывать сообщения этого игрока')) + '</button></p>') + '</div>'; }).join('') + (landOld ? '<p class="mute" style="margin:6px 0 0">' + esc(T('Раньше были ещё сообщения: ') + landOld + T('. Все за сутки в «Бустах»')) + '</p>' : '');
     el.hidden = false;
   }
-  function landClose() { const el = $('#lmsg'); if (landShow.length && B) { B.lm = Math.max(B.lm, ...landShow.map(m => m.t)); bagTouch(); } landShow = []; landT = 0; el.hidden = true; }
-  function landTick() { if (landT && (Date.now() - landT > 60000 || !me)) landClose(); landNote(); }
+  function landClose() { const el = $('#lmsg'); if (landShow.length && B) { B.lm = Math.max(B.lm, ...landShow.map(m => m.t)); bagTouch(); } landShow = []; landT = landOld = 0; el.hidden = true; }
+  // карточка уходит сама, только если её правда видели минуту: погасший экран, другое приложение и окна поверх не считаются
+  function landTick() {
+    const now = Date.now(), d = now - landT; if (landT) { landT = now; if (d < 5000 && !document.hidden && !crBusy() && $('#lmsg').offsetHeight) landVis += d; if (landVis > 60000) landClose(); else if (!me) { landShow = []; landT = 0; $('#lmsg').hidden = true; } }
+    landNote();
+  }
   $('#lmsg').addEventListener('click', e => {
     const b = e.target.closest('[data-l]'); if (!b) return; const k = b.dataset.l, u = b.dataset.u;
     if (k === 'x') landClose();
@@ -5413,7 +5445,7 @@
   function renderRaid() {
     const el = $('#raid'); if (!el) return;
     raidHello(); raidPay();
-    const s = rdFront(), t = LIVE && season ? timeNow() : 0, rows = crBusy() ? [] : (s ? rdRows(s, t).map(r => Object.assign(r, { id: r.k === 'ev' ? 'e' + s.key + '.' + s.ev.id : 'r' + s.key + '.' + s.id, ph: r.k, own: r.k === 'warn' || r.k === 'raid' })) : []).concat(evRow(t), revRow(t), rebRows(t), godRows(t, s), funRows());
+    const s = rdFront(), t = LIVE && season ? timeNow() : 0, rows = crBusy() ? [] : (s ? rdRows(s, t).map(r => Object.assign(r, { id: r.k === 'ev' ? 'e' + s.key + '.' + s.ev.id : 'r' + s.key + '.' + s.id, ph: r.k, own: r.k === 'warn' || r.k === 'raid' })) : []).concat(evRow(t), revRow(t), dropRow(), rebRows(t), godRows(t, s), funRows());
     const now = performance.now(), ids = new Set(rows.map(r => r.id)), onb = !$('#onb').hidden;
     if (rdHov && !ids.has(rdHov)) rdHov = ''; if (rdTap && (now > rdTapT || !ids.has(rdTap))) rdTap = '';
     // набег на свою страну раскрыт, пока игрок сам его не свернёт; прочее — первые пять секунд
@@ -5758,7 +5790,7 @@
       else if (g.st === 'end' && was === 'on' && g.k === 'met' && !metAt) metAt = { g, t: performance.now() };
     }
     if (godSays.length && !crBusy() && $('#away').hidden && !document.hidden) { const [id, s] = godSays.shift(); try { localStorage.setItem(key, String(id)); } catch (e) { /* */ } godSay(s); }
-    godPay(); nyPay(); pkTick(); rebTick();
+    godPay(); nyPay(); pkTick(); rebTick(); dropTick();
   }
   function godSay(s) {
     const el = document.createElement('div'), back = document.activeElement; el.id = 'giftbox'; el.className = 'say'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-labelledby', 'gfh');
@@ -6811,15 +6843,16 @@
   function battleResult(res,j,area){
     rushHit(res,j);
     penSound(!res.taken.length);
-    if(area)toast(T('Взято: ')+res.taken.length+T(' · повреждено: ')+res.hits.length);
+    if(res.drop){toast(T('Плацдарм дома: ')+cellsN(res.taken.length)+T(' · 2 минуты держат на удар больше'),false,4500);jingle('city-won')}
+    else if(area)toast(T('Взято: ')+res.taken.length+T(' · повреждено: ')+res.hits.length);
     else if(res.hits.length)toast(T('Осталось ударов: ')+(hpOf(j)-dmgOf(j))+T(' · восстановление через 60 с'));
     else if(!res.pocket.length)toast(T('Клетка перешла к тебе'));
   }
   function commitMove(j,area,signature){
     if(!LIVE&&st&&!st.season.over)settle(seasonT());
     if(!me||!st||lapse||st.season.over||seasonT()>=SEASON||LIVE&&(!canWrite||!seasonActive()||liveLoading))return toast(T('Ход сейчас недоступен'),true);
-    const why=canPaint(me,j);
-    if(why)return toast(T('Цель изменилась. Выбери клетку заново.'),true);
+    const why=area?canPaint(me,j):mayPaint(me,j);
+    if(why)return toast(dropWhy(me,why)||T('Цель изменилась. Выбери клетку заново.'),true);
     const list=area?splash(j,me):[j];
     if(!list.length||areaSignature(list)!==signature){inspectCell(j);return toast(T('Обстановка изменилась. Проверь цель ещё раз.'),true)}
     tickEnergy();
@@ -6857,9 +6890,9 @@
     if(k()*S<(pt==='mouse'?5:8)){gotoCell(j);return}
     if((lookMode&&!bombArmed)||(LIVE&&!canWrite)){inspectCell(j);return}
     if(targetCell)clearTarget(false);
-    const why=canPaint(me,j);
+    const why=bombArmed?canPaint(me,j):mayPaint(me,j);
     if(why==='out'){showOutPopup(me);return}
-    if(why){nope(j,px,py,NEAR[why]||WHY[why]||T('Своя клетка'));return}
+    if(why){nope(j,px,py,dropWhy(me,why)||NEAR[why]||WHY[why]||T('Своя клетка'));return}
     const list=bombArmed?splash(j,me):[j];
     if(!list.length){nope(j,px,py,T('Выбери чужую клетку у своей сухопутной границы'));return}
     commitMove(j,bombArmed,areaSignature(list));
@@ -7958,7 +7991,9 @@
       p.caps=capFall.reduce((n,v)=>n+(v===c),0);return true;
     }
     const j=e.i,area=e.op==='area';
-    if(c!==p.ci||!Number.isInteger(j)||j<0||j>=own.length||canPaint(c,j)||own[j]!==e.owner)return T('Цель уже изменилась');
+    const near=Number.isInteger(j)&&j>=0&&j<own.length?canPaint(c,j):'sea',dropW=near==='far'&&!area?mayPaint(c,j):near,isDrop=near==='far'&&!dropW;
+    if(c===p.ci&&dropW==='wait'&&own[j]===e.owner)return dropWhy(c,dropW);
+    if(c!==p.ci||dropW||own[j]!==e.owner)return T('Цель уже изменилась');
     if(area&&(!splash(j,c).length||areaSignature(splash(j,c))!==e.sig))return T('Область изменилась. Выбери её снова');
     const free=grantMap.get(e.pid)===true;
     if(area){
@@ -7981,9 +8016,9 @@
     }
     // вернулся после долгого отсутствия — десять минут реванша с первого удара
     if(dir2()){if(p.lh&&t-p.lh>=REV_GAP)p.rev=t+REV_MS;p.lh=t}
-    const E2=evOn(e.t),PL=E2?pkOf(p,t):null,res=strike(c,j,E2&&!area&&pkBefore(p,e,c,j,PL)||area,p.u,'live');
+    const E2=evOn(e.t),PL=E2&&!isDrop?pkOf(p,t):null,res=isDrop?dropHome(c,j,p.u):strike(c,j,E2&&!area&&pkBefore(p,e,c,j,PL)||area,p.u,'live');
     teamT[c]=e.t+1;if(dirOn()){p.lj=j;dTouch(p,c,e.t,j,res);godTouch(p,e.t,res)}
-    if(E2)pkAfter(p,e,c,j,res,PL);
+    if(E2&&!isDrop)pkAfter(p,e,c,j,res,PL);
     trackStats(p.stats,res,c);
     p.byCountry[c]=(p.byCountry[c]||0)+res.taken.length;
     if(!p.vs)p.vs={};for(const k in res.from)p.vs[k]=(p.vs[k]||0)+res.from[k];
@@ -8035,7 +8070,7 @@
   }
   function rewind(){
     quietRun=true;playingBack=true;ckpts=[];dirReset();shields.clear();grantMap.clear();atkOrder=null;warOrder=null;atkCredit=new Float64Array(N+1);capHr=[];botT=new Float64Array(N+1);
-    mapFor(dir2());own=orig.slice();resetCore();indexCells();changed.clear();capitSince.clear();capitDone.clear();capTaker.clear();cuts.clear();cutChk.clear();pctRule=false;ringRule=false;wideRule=false;seaSet(false);reb=rebNew();welAll=false;spared.clear();
+    mapFor(dir2());own=orig.slice();resetCore();indexCells();changed.clear();capitSince.clear();capitDone.clear();capTaker.clear();cuts.clear();cutChk.clear();pctRule=false;ringRule=false;wideRule=false;seaSet(false);reb=rebNew();dropAt=new Map();welAll=false;spared.clear();
     activeDefense.clear();controlDirty.clear();lost=Array.from({length:N+1},()=>new Set());
     capFall.fill(0);cursor=recN=0;nextDef=stepMs;modelEdge=-1;defCredit=new Float64Array(N+1);
     players.clear();results.clear();statU.clear();xps.clear();paintsBy=[];wfeed=[];brk.clear();brkLast.clear();dmgSet.clear();
@@ -8195,7 +8230,7 @@
       players:structuredClone(players),paintsBy:paintsBy.slice(),caps:caps.map(z=>[z.by,z.hit,z.hold,z.atkT]),
       grants:[...grantMap],atk:atkOrder&&{...atkOrder},war:warOrder&&{...warOrder},atkCredit:atkCredit.slice(),shields:[...shields].map(([a,b])=>[a,b.slice()]),
       cuts:[...cuts].map(([a,b])=>[a,{c:b.c,dl:b.dl,cells:b.cells.slice()}]),cutChk:[...cutChk],
-      wf:wfeed.map(e=>({...e})),brk:[...brk].map(([a,b])=>[a,b.slice()]),brkLast:[...brkLast],capHr:capHr.slice(),botT:botT.slice(),dir:dirSave(),reb:structuredClone(reb)};
+      wf:wfeed.map(e=>({...e})),brk:[...brk].map(([a,b])=>[a,b.slice()]),brkLast:[...brkLast],capHr:capHr.slice(),botT:botT.slice(),dir:dirSave(),reb:structuredClone(reb),drop:[...dropAt]};
   }
   function restoreCkpt(k){
     quietRun=true;playingBack=true;
@@ -8203,7 +8238,7 @@
     core.set(k.core);since.fill(0);for(let q=0;q<k.si.length;q++)since[k.si[q]]=k.sv[q];
     for(const i of dmgSet)dmg[i]=0;dmgSet.clear();for(const [i,a,b,c] of k.dm){dmg[i]=a;dmgT[i]=b;dmgBy[i]=c;dmgSet.add(i)}
     lost=k.lost.map(a=>new Set(a));capFall.set(k.capFall);defCredit=k.defCredit.slice();fallAt=k.fallAt.slice();backBy=k.backBy.slice();
-    changed=new Set(k.changed);pctRule=k.pctRule;ringRule=k.ringRule;wideRule=!!k.wideRule;seaSet(!!k.seaRule);reb=k.reb?structuredClone(k.reb):rebNew();welAll=k.welAll;spared=new Set(k.spared);
+    changed=new Set(k.changed);pctRule=k.pctRule;ringRule=k.ringRule;wideRule=!!k.wideRule;seaSet(!!k.seaRule);reb=k.reb?structuredClone(k.reb):rebNew();dropAt=new Map(k.drop||[]);welAll=k.welAll;spared=new Set(k.spared);
     capitSince.clear();for(const [a,b] of k.capitSince)capitSince.set(a,b);
     capitDone.clear();for(const [a,b] of k.capitDone)capitDone.set(a,b);
     capTaker.clear();for(const [a,b] of k.capTaker)capTaker.set(a,{...b});
@@ -8870,7 +8905,7 @@
   function onbStart() {
     if (onb || onbDone() || !me || !st || lapse || (LIVE && (!canWrite || !seasonActive()))) return;
     if (myDirty) buildMine();
-    const list = myFront.filter(i => !canPaint(me, i));
+    const list = myFront.filter(i => !mayPaint(me, i));
     if (!list.length) return;
     // первая цель — самая лёгкая клетка у границы: один удар — и она твоя
     list.sort((a, b) => (hpOf(a) - dmgOf(a)) - (hpOf(b) - dmgOf(b)) || a - b);
@@ -8894,7 +8929,7 @@
     const a = calmMotion ? 0.8 : 0.55 + 0.45 * Math.sin(t / 220);
     g.save();
     for (const i of myFront) {
-      if (!inView(i) || canPaint(me, i)) continue;
+      if (!inView(i) || mayPaint(me, i)) continue;
       const [x, y] = xyOf(i);
       g.fillStyle = 'rgba(255,214,90,' + (0.25 + 0.35 * a).toFixed(3) + ')'; g.fillRect(x, y, S, S);
       g.lineWidth = (1.5 + 2 * a) / kk; g.strokeStyle = 'rgba(214,150,20,' + (0.6 + 0.4 * a).toFixed(3) + ')'; g.strokeRect(x, y, S, S);
@@ -8905,7 +8940,7 @@
   function goFront(){
     if(!me||lapse)return;
     if(myDirty)buildMine();
-    const around=myFront.filter(i=>!canPaint(me,i)&&(!bombArmed||splash(i,me).length));
+    const around=myFront.filter(i=>!(bombArmed?canPaint(me,i):mayPaint(me,i))&&(!bombArmed||splash(i,me).length));
     if(!around.length){if(outOf(me)?.out||freeSwap())showOutPopup(me);else toast(bombArmed?T('У границы нет доступных целей для бомбы'):T('Нет доступных клеток'),true);return}
     const priority=j=>(orig[j]===me?100:0)+(capZone.has(j)?10:0)+(dmgOf(j)?5:0)-(hpOf(j)-dmgOf(j))+(nbs(j).some(i=>own[i]===me)?2:0);
     around.sort((a,b)=>priority(b)-priority(a)||a-b);
@@ -8926,7 +8961,7 @@
   function inspectCell(i){
     if(!me||i<0||i>=own.length||lapse)return;
     if(!$('#toast').classList.contains('bad'))$('#toast').hidden=true;
-    const v=own[i],area=bombArmed,why=canPaint(me,i),list=why?[]:area?splash(i,me):[i],z=capZone.get(i);
+    const v=own[i],area=bombArmed,why=area?canPaint(me,i):mayPaint(me,i),list=why?[]:area?splash(i,me):[i],z=capZone.get(i);
     if(area||(!lookMode&&(!LIVE||canWrite))){
       clearTarget(false);$('#tip').hidden=true;
       targetCell={i,list,sig:areaSignature(list),area,quick:true};
@@ -8935,7 +8970,7 @@
     const info=land(v)?[C[v].n,capCoreSet.has(i)?T('столица'):cityHP.has(i)?T('город'):fortified(i)?T('укреплено'):orig[i]===v?T('родина'):T('занята'), (hpOf(i)-dmgOf(i))+' / '+hpOf(i)]:[v===WATER?T('Море'):T('Вне игры')];
     const valid=list.length&&(!LIVE||canWrite&&seasonActive())&&!st.season.over;
     const desc=[];
-    if(why)desc.push(why==='own'?T('Твоя клетка'):WHY[why]);
+    if(why)desc.push(why==='own'?T('Твоя клетка'):dropWhy(me,why)||WHY[why]);
     if(land(v)){
       if(orig[i]!==v)desc.push(T('На старте — ')+C[orig[i]].n);
       if(z)desc.push(z.n+T(' · твоих ')+z.zone.filter(j=>own[j]===me).length+T(' из ')+z.zone.length+T(' · нужно ')+(Math.floor(z.zone.length/2)+1)+T(' и город'));
@@ -8965,7 +9000,7 @@
     else if(m)lines.push((m.out?T('Пауза '):T('Высадка '))+untilTxt(m.until));
     else if(capFall[me])lines.push(T('Столица пала'));
     else if(capOf[me]?.foe)lines.push(T('У столицы враг'));
-    else if(!homeN[me])lines.push(T('Доступна высадка домой'));
+    else if(!homeN[me])lines.push(dropOn()&&dropLeft(me)?T('Высадка домой через ')+dropMs(me):T('Доступна высадка домой'));
     $('#linkState').textContent=lines.join(' · ');
     $('#linkState').classList.toggle('danger',lines.length>1||LIVE&&!navigator.onLine);
     const fs=!!m&&(m.out||LIVE&&freeSwap());$('#orders').hidden=!(fs||h!==me);
@@ -9020,9 +9055,10 @@
       [T('Штурм'),[T('Каждый день с 20:00 до 20:30 по Москве (17:00–17:30 UTC) идёт штурм: опыт за закраски удваивается сверх дневного лимита, а все клетки вдвое слабее — карта двигается быстрее всего. За час до начала появляется отсчёт.')]],
       [T('Столицы и защита'),[T('Возьми город и строго больше половины домашних клеток его зоны 7×7 одной командой. Пока столица под твоим контролем, её боты остановлены. Каждая из первых трёх столиц ускоряет зарядку на 10% от базовой скорости.'),T('Если захватчик потеряет контроль, защитники возобновят работу. Выход к океану даёт защитникам 10%. Каспий не считается.'),LIVE?T('В общей игре боты только отбивают свою землю. Они активнее вечером по местному времени.'):T('В локальной игре боты могут расширяться. После долгого отсутствия моделируется до 20 минут пропущенных ходов.')]],
       [T('Набеги и события'),[T('Столица соседа рядом с тобой иногда слабеет на 5 минут: это «Операция». Дорога и сама столица отмечены синим и берутся с одного удара, у города останется половина прочности. Возьми город и больше половины зоны — получишь ящик, жетоны и +40 опыта.'),T('Соседи помнят обиды. Отнял у бота 25 клеток — через 10–20 минут он придёт мстить, в полтора раза сильнее обычного. А набеги целятся туда, где твоя граница тоньше всего. Всё это делают только страны, за которые последние 12 часов никто не играл.'),T('Раз в 10–15 минут, пока кто-то играет, рядом с игроками случается большое событие: десант, метеорит, золотая лихорадка, охота или война ботов. О начале предупреждаем за минуту.'),T('Десант: враг высаживается в тылу твоей страны. Выбей его за 5 минут — получишь +20 опыта и ящик. Не успеешь — он пробьёт коридор к своим и останется.'),T('Иногда только тебе приходит событие с выбором: история с риском или вопрос по географии. Первое на 3–7-й минуте игры, дальше раз в 15–30 минут, до восьми в день. Шансы видны заранее. Можно выиграть заряды, бомбу, щит или быструю энергию, а можно их потерять. Не ответишь за 30 секунд — ничего не изменится.'),T('До двух раз в день решает вся страна: 60 секунд на голосование, победит вариант с большинством голосов. При удаче страна забирает землю соседа, при провале теряет до 15% своей. Столицу так не потерять, а потерянные клетки 10 минут берутся с одного удара. Голосуют те, кто взял 20 клеток за сезон.'),T('Купленные бомбы и бомбы из обоза в событиях не отнимаются.'),T('Не заходил три часа — первые 10 минут после первого удара идёт «Реванш»: опыт вдвойне, до 150 сверху в день.'),T('Когда ты играешь, соседи-боты иногда нападают. За 30 секунд до удара появляется предупреждение, участок отмечен на карте. Каждый игрок может укрепить несколько клеток. А если вместе взять место сбора врага до удара, набега не будет.'),T('Набег идёт около минуты и берёт не больше 5% земли страны, а городов и столицу не трогает. Потом боты выдыхаются, и две минуты их граница вдвое слабее: верни своё и бей в ответ. Отбитый набег даёт опыт и жетоны каждому участнику, а каждый третий подряд — ещё и ящик.'),T('Чем больше игроков бьётся рядом, тем сильнее набег. У большой страны может быть до восьми фронтов сразу. Если у союзников набег, а у тебя тихо, плашка внизу покажет, где нужна помощь.'),T('Между набегами случаются события: бунт у соседа, караван с грузом, просьба о помощи, наёмники. Без тебя соседи-боты на твою страну не нападают.'),T('Иногда события запускает создатель игры: метеорит, охота на лидера, золотая лихорадка, бесконечный заряд для всех. За минуту до начала появится предупреждение с отсчётом.'),T('Каждые 15 минут игры подряд дают минуту бесконечного заряда: энергия не тратится, экран в золотой рамке.')].concat(dirOn()?[]:T('Это включится 24 декабря в 23:30 по Москве (20:30 UTC).'))],
+      [T('Высадка домой'),[T('Если родной земли не осталось, но есть чужая, раз в 10 минут на всю страну можно высадиться домой: нажми на любую родную клетку, кроме города, и возьмёшь сразу участок 3×3. Две минуты он держит на удар больше. Боты высаживаться не умеют.')]],
       [T('Восстания и мятежи'),[T('Каждые 2 часа несколько павших стран возвращаются на карту с третью своей земли. За 10 минут игра показывает, кто готовится подняться.'),T('Первые 30 минут родные клетки повстанцев держат на удар больше. За вернувшуюся страну можно сразу играть.'),T('Одна страна теряет за восстание не больше 5% своей земли. Когда павших стран меньше 40, восстаний нет.'),'<button type="button" class="btn" data-x="lore">'+esc(T('Прочитать историю «Бунт белых пятен»'))+'</button>']],
       [T('Натиск, сила дня и походы'),[T('Натиск: бери клетки без пауз дольше 10 секунд, и множитель опыта и жетонов растёт: ×1,5 с 10 клеток, ×2 с 20, ×3 с 35 и ×5 с 60. Пауза снижает его на ступень. Опыта сверху — до 150 в день, жетонов за захваты — до 30 вместо 20.'),T('Одно из трёх: за первые 40 клеток за день игра предлагает три силы, ты выбираешь одну. Она действует до 00:00 UTC. Один выбор в день.'),T('Поход: выбери далёкий город и дойди до него за отведённое время. На каждой четверти можно забрать награду или идти дальше за двойной. Не успел — накопленное сгорает. До трёх походов в день.'),T('Альбом трофеев: возьми любой город на родной земле страны и получишь её карточку, всего их 50. Собранный набор даёт титул и рамку в профиле, 15 жетонов и редкий ящик.')]],
-      [T('Падение и возвращение'),[T('Если дома не осталось земли, на стартовой территории можно высадиться без соседства. Страна капитулирует, когда у неё остаётся меньше 7% от стартового размера: например, меньше 40 клеток из 569 у Ирака. На спасение есть 32 секунды: отбей землю, чтобы снова стало не меньше. Если своей земли дома нет совсем, а за рубежом 1–20 клеток, отсчёт тоже идёт: верни домашнюю клетку или набери 21.'),T('После потери всей земли или капитуляции команда выбывает на 12 часов. Затем у неё есть 2 часа на возвращение. Нужно удержать 20 клеток или исходный размер, если он меньше. При 20 и менее сохрани хотя бы одну дома. После возвращения правило 7% не действует, пока страна снова не вырастет выше этого порога.'),T('Повторная потеря всех клеток в этом окне не сбрасывает таймер. При неудаче пауза повторится. В паузу можно сменить команду и затем вернуться кнопкой под названием страны.')]],
+      [T('Падение и возвращение'),[T('Если дома не осталось земли, на стартовой территории можно высадиться без соседства раз в 10 минут. Страна капитулирует, когда у неё остаётся меньше 7% от стартового размера: например, меньше 40 клеток из 569 у Ирака. На спасение есть 32 секунды: отбей землю, чтобы снова стало не меньше. Если своей земли дома нет совсем, а за рубежом 1–20 клеток, отсчёт тоже идёт: верни домашнюю клетку или набери 21.'),T('После потери всей земли или капитуляции команда выбывает на 12 часов. Затем у неё есть 2 часа на возвращение. Нужно удержать 20 клеток или исходный размер, если он меньше. При 20 и менее сохрани хотя бы одну дома. После возвращения правило 7% не действует, пока страна снова не вырастет выше этого порога.'),T('Повторная потеря всех клеток в этом окне не сбрасывает таймер. При неудаче пауза повторится. В паузу можно сменить команду и затем вернуться кнопкой под названием страны.')]],
       [T('Итоги и ресурсы'),[T('Побеждает страна с наибольшей территорией. «Экспансия» учитывает чужую землю, «Прорыв» — относительный прирост от базы не меньше 200 клеток.'),T('Базовый заряд восстанавливается за ')+(LIVE?15:8)+T(' с. Лимиты — 30 зарядов, двойная скорость и 10 бомб. Новый день начинается в 00:00 UTC.')+(LIVE?T(' Новичок получает +100 энергии: они тратятся первыми. Потом 4 часа базовый запас копится на 300% быстрее.'):''),LIVE?T('В личном зачёте каждый переход земли даёт очко, повторно за ту же клетку — через 5 минут. Бонус за команду требует очков. Метки «Атака» и «Защита» ставят только Генералы, метка видна союзникам час.'):T('Локальная тренировка включает бесконечные ресурсы до отключения. Её результаты не попадают в общий рейтинг.')]],
       [T('Обоз: жетоны, ящики, задания'),[T('Жетоны дают за вход раз в день (+3), задания дня (+7…13), каждые 15 взятых клеток (+1, до 20 в день), последний удар по столице (+17), ордена и места в тройке сезона.'),T('Ящики: обычный — каждый день за вход, редкий — за все три задания дня, генеральский — за каждые 7 дней подряд и место в тройке игроков сезона. В ящиках жетоны и предметы.'),T('Предметы: бомба, сухпаёк (+10 энергии до полного запаса), марш-бросок (час заряды в 1,5 раза быстрее, вместе с бонусами не больше ×2) и щит (клетки 3×3 своей страны 10 минут крепче на 1 удар). Применять можно сколько угодно раз в день.'),T('В лавке предметы продаются за жетоны, сколько угодно раз в день. Ордена дают за достижения в три степени: бронза, серебро, золото.'),T('Каждый день при входе приходит «Донесение»: итоги вчерашнего дня, звание, серия и новые задания. «Послужной список» в обозе показывает, сколько ты брал клеток по дням.')]],
       [T('Клавиши и повтор'),[T('J — к фронту, I — осмотр, H — домой, B — бомба, M — метка, F — фокус. Стрелки перемещают выбор. Enter подтверждает ход, Esc отменяет.'),T('В повторе стрелки влево и вправо идут по одной закраске, пробел включает паузу. Для выхода из режима без кнопок нажми на карту.'),T('Координаты клетки X:Y видны в строке у края экрана: на компьютере — клетка под курсором, на телефоне — в перекрестье по центру. Кнопка рядом копирует их для союзников, лупа переносит карту к присланным координатам.')]]
