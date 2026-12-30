@@ -4702,7 +4702,7 @@
   // ---------- фоновая музыка: шесть треков и пять песен из роликов (8 Ливия, 9 Италия, 10 Монголия, 11 Швеция, 12 Греция) вперемешку; война и штурм её не переключают, их сигнал звучит поверх ----------
   const MUS_ALL = [1, 2, 3, 4, 6, 7, 8, 9, 10, 11, 12], MUS_N = MUS_ALL.length, MUS_VOL = 0.19;
   let musOn = true; try { musOn = localStorage.getItem('pixwar-music') !== '0'; } catch (e) { /* */ }
-  let mus = null, musG = null, musBag = [], musCur = 0, musBad = 0, touched = false;
+  let FILM = false, mus = null, musG = null, musBag = [], musCur = 0, musBad = 0, touched = false;
   // народные мелодии: звучат через раз с общими, у каждого — своей страны (файлы audio/f-*.mp3); m8…m12 — песня из общей очереди, которая у своей страны звучит чаще
   const FOLK = {}; for (const [t, ids] of Object.entries({
     'rus1 rus2': 'RUS BLR', ukr: 'UKR', arm: 'ARM', geo: 'GEO AZE', jpn: 'JPN', kor: 'KOR PRK', chn: 'CHN TWN', fra: 'FRA BEL LUX', deu: 'DEU AUT CHE NLD', 'ita m9': 'ITA', 'can1 can4 can2 can3': 'CAN', esp: 'ESP PRT',
@@ -4727,9 +4727,9 @@
   }
   function musVol(v, sec) { if (!musG) return; const t = AC.currentTime, g = musG.gain; g.cancelScheduledValues(t); g.setValueAtTime(Math.max(0.0001, g.value), t); g.linearRampToValueAtTime(v, t + sec); }
   function musNext() { if (!mus) return; musCur = musPick(); mus.src = 'audio/' + (typeof musCur === 'number' ? 'm' + musCur : musCur) + '.mp3'; musPlay(); }
-  function musPlay() { if (!mus || !musOn || !VOL.m || document.hidden) return; const p = mus.play(); if (p) p.catch(() => { /* браузер ждёт касания — попробуем на следующем */ }); }
+  function musPlay() { if (!mus || !musOn || !VOL.m || document.hidden || FILM) return; const p = mus.play(); if (p) p.catch(() => { /* браузер ждёт касания — попробуем на следующем */ }); }
   function musStart() {
-    if (!musOn || !VOL.m || !$('#load').hidden) return;
+    if (FILM || !musOn || !VOL.m || !$('#load').hidden) return;
     const a = ac0(); if (!a) return;
     if (!mus) {
       mus = new Audio(); mus.preload = 'auto'; musG = a.createGain(); musG.gain.value = 0.0001; a.createMediaElementSource(mus).connect(musG).connect(a.destination);
@@ -9263,13 +9263,13 @@
   const EU_KEY = 'pixwar-eu-1';
   const EU_IDS = 'ALB AUT BEL BGR BIH BLR CHE CYN CYP CZE DEU DNK ESP EST FIN FRA GBR GRC HRV HUN IRL ISL ITA LTU LUX LVA MDA MKD MNE NLD NOR POL PRT ROU SRB SVK SVN SWE UKR UNK RUS TUR GEO ARM AZE'.split(' ');
   const euSeen = () => { try { return localStorage.getItem(EU_KEY) === '1'; } catch (e) { return true; } }, euOn = () => LIVE && Date.now() < EU_T1 && !EUM, euOpen = () => LIVE && Date.now() < EU_T0;
-  let euT = 0, euL = {}, euUnsub = null, euV = '', euSel = '', euBusy = false, euErr = '';
+  let euT = 0, euLd = false, euL = {}, euUnsub = null, euV = '', euSel = '', euBusy = false, euErr = '';
   // места: {ISO3: [игрок, время]}; пишет только сервер, поэтому двое одну страну занять не могут
-  function euWatch() { if (euUnsub || !db || !euOn()) return; try { euUnsub = db.doc('game/euV1').onSnapshot(d => { const x = d.exists && d.data(); euL = x && x.l && typeof x.l === 'object' ? x.l : {}; if (euV) euDraw(); if (euWS) refreshNames(); euWinTick(); }, () => {}); } catch (e) { /* */ } }
+  function euWatch() { if (euUnsub || !db || !euOn()) return; try { euUnsub = db.doc('game/euV1').onSnapshot(d => { const x = d.exists && d.data(); euLd = true; euL = x && x.l && typeof x.l === 'object' ? x.l : {}; if (euV) euDraw(); if (euWS) refreshNames(); euWinTick(); }, () => {}); } catch (e) { /* */ } }
   const euMine = () => uid ? EU_IDS.find(c => euL[c] && euL[c][0] === uid) || '' : '', euName = c => { const k = cidOf(c); return k > 0 ? C[k].n : c; }, euFlag = (c, h) => { const k = cidOf(c); return k > 0 ? flagImg(k, h, 1) : ''; };
   const euLeft = ms => { const d = Math.floor(ms / 864e5), h = Math.floor(ms % 864e5 / 36e5); return d ? d + T(' д ') + h + T(' ч') : leftTxt(ms); };
   function euShow(auto) {
-    if (auto && !euInDone && euOn()) { euIntro(true); return; } // во время турнира и после него заставки нет: сразу итоги
+    if (auto && euOpen()) return; // во время турнира и после него заставки нет: сразу итоги
     if (!EUM && Date.now() >= EU_T0 && Date.now() < EU_T2) { if (!auto) location.search = ''; return; }
     const ov = $('#news'); if (!ov || Date.now() > EU_T1 && !euHall) return; closeMenus(); euV = EUM || Date.now() > EU_T1 ? 'end' : 'info'; euSel = euErr = ''; ov.innerHTML = '<div class="nwcard lore eu" role="dialog" aria-modal="true" aria-labelledby="nwh"></div>'; euDraw();
     ov.hidden = false; loreOpen = !!auto; try { localStorage.setItem(EU_KEY, '1'); } catch (e) { /* */ }
@@ -9303,7 +9303,7 @@
       '<video class="lrp" src="' + f + '.mp4" poster="' + f + '.jpg" width="720" height="600" autoplay muted loop playsinline aria-label="' + esc(T('Как пройдёт турнир: новая карта, выбор страны, три дня войны и победитель')) + '"></video>' +
       '<p>' + esc(T('Когда закончится второй сезон, война переедет в Европу. Три дня, новая карта, один победитель.')) + '</p>' +
       '<div class="lrb"><b>' + esc(d0.charAt(0).toUpperCase() + d0.slice(1)) + '</b><small>' + (Date.now() < EU_T0 ? esc(T('Начало через ')) + euLeft(EU_T0 - Date.now()) : esc(T('Турнир уже идёт'))) + esc(T('. Конец ')) + esc(d1) + '</small></div><div class="eubw">' + euBox() + '</div><ul>' +
-      [T('Один игрок на страну, всего 45 мест. Страна может быть любой, а твоя в мире останется за тобой.'), T('Победит тот, кто больше всех захватит. Стартовая земля не считается, шанс есть и у маленьких.'), T('Равный старт: у всех 50 ходов и 3 бомбы, одинаковый запас и скорость. Звания и серия дней не усиливают.'), T('Победителю: золотой кубок, особая рамка и карточка в профиль и место в зале славы. За второе и третье место серебряный и бронзовый кубок.'), T('Зрители угадывают победителя в первые сутки и получают 150 жетонов.'), T('Карта в 8 раз подробнее: 45 стран и 175 000 клеток.')].map(x => '<li>' + esc(x) + '</li>').join('') + '</ul><button type="button" class="textlink" data-eu="intro">' + esc(T('Посмотреть заставку ещё раз')) + '</button>' + ok;
+      [T('Один игрок на страну, всего 45 мест. Страна может быть любой, а твоя в мире останется за тобой.'), T('Победит тот, кто больше всех захватит. Стартовая земля не считается, шанс есть и у маленьких.'), T('Равный старт: у всех 50 ходов и 3 бомбы, одинаковый запас и скорость. Звания и серия дней не усиливают.'), T('Победителю: золотой кубок, особая рамка и карточка в профиль и место в зале славы. За второе и третье место серебряный и бронзовый кубок.'), T('Зрители угадывают победителя в первые сутки и получают 150 жетонов.'), T('Карта в 8 раз подробнее: 45 стран и 175 000 клеток.')].map(x => '<li>' + esc(x) + '</li>').join('') + '</ul><button type="button" class="textlink" data-eu="intro">' + esc(T('Смотреть трейлер')) + '</button>' + ok;
     const v = el.querySelector('video'); if (matchMedia('(prefers-reduced-motion: reduce)').matches) { v.autoplay = false; v.controls = true; v.pause(); } else { const q = v.play(); if (q) q.catch(() => { v.controls = true; }); }
   }
   async function euSend(act, c) {
@@ -9315,7 +9315,7 @@
   }
   $('#news').addEventListener('click', e => {
     const b = e.target.closest('[data-eu]'); if (!b || b.disabled) return; const a = b.dataset.eu;
-    if (a === 'intro') { closeNews(); euIntro(false); return; }
+    if (a === 'intro') { closeNews(); euFilm(false); return; }
     if (a === 'pick') { euV = 'pick'; euErr = ''; euDraw(); const el = document.querySelector('#news .nwcard.eu'); if (el) el.scrollTop = 0; } else if (a === 'back') { euV = 'info'; euSel = euErr = ''; const el = document.querySelector('#news .nwcard.eu'); if (el) { el.innerHTML = ''; el.scrollTop = 0; } euDraw(); }
     else if (a === 'sel') { euSel = b.dataset.c; euErr = ''; euDraw(); } else if (a === 'take' && euSel) euSend('take', euSel); else if (a === 'leave') euSend('leave', '');
   });
@@ -9332,20 +9332,20 @@
   let euInBusy = false;
   async function euIntro(lock) {
     if (euInBusy || OPN) return; euInBusy = true; const M = calm() ? null : await euInLoad(); euInBusy = false;
-    if (OPN || lock && (!$('#news').hidden || crBusy() || panel)) return;
+    if (OPN || lock && (!$('#news').hidden || crBusy() || panel)) return; if (!M) { euCount(lock); return; }
     const from = document.activeElement, el = document.createElement('div'), mine = euMine(), P = EU_POS.split(' ').map(q => { const m = q.slice(9).split(','); return { id: q.slice(0, 3), col: [0, 2, 4].map(k => parseInt(q.slice(3 + k, 5 + k), 16)), x: +m[0], y: +m[1] }; });
     const day = new Date(EU_T0).toLocaleString(LOC, { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
     el.id = 'euin'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-labelledby', 'euih');
     el.innerHTML = '<canvas class="iw" aria-hidden="true"></canvas><div class="ie" aria-hidden="true"><canvas></canvas>' + P.map((q, k) => '<i data-k="' + k + '" style="left:' + q.x + '%;top:' + q.y + '%">' + euFlag(q.id, 13) + '</i>').join('') + '</div><b class="ifl"></b><div class="ivg"></div>' +
       '<p class="icap"></p><div class="iln" hidden></div><div class="irays"></div>' +
       '<div class="ifin">' + cupSvg('icup') + '<h2 id="euih">' + esc(T('Битва за Европу').replace(/ (за|for) /, ' $1\u00a0')) + '</h2><p class="idt">' + esc(day.charAt(0).toUpperCase() + day.slice(1)) + '</p><p class="isub">' + esc(T('Один игрок на страну. Один победитель.')) + '</p></div>' +
-      '<div class="ibt"><button type="button" class="igo" data-in="pick">' + esc(mine ? T('Твоя страна: ') + euName(mine) : euOpen() ? T('Занять страну') : T('Смотреть')) + '</button><div><button type="button" data-in="info">' + esc(T('Правила')) + '</button><button type="button" data-in="close" disabled><span></span><i></i></button></div></div><canvas class="cfx" aria-hidden="true"></canvas>';
-    stage.appendChild(el); const q = c => el.querySelector(c), iw = q('.iw'), ie = q('.ie'), cap = q('.icap'), ln = q('.iln'), cl = q('[data-in=close]'), W0 = el.clientWidth, H0 = el.clientHeight, tall = H0 > W0 * 1.1;
+      trTop() + '<canvas class="cfx" aria-hidden="true"></canvas>';
+    stage.appendChild(el); const q = c => el.querySelector(c), iw = q('.iw'), ie = q('.ie'), cap = q('.icap'), ln = q('.iln'), cl = q('[data-tr=skip]'), W0 = el.clientWidth, H0 = el.clientHeight, tall = H0 > W0 * 1.1;
     // Европа на экране: ширина карты и место Праги
     const EW = tall ? Math.max(W0 * 1.42, H0 * 0.84) : Math.max(W0, H0 * 1.3), EH = EW * 582 / 694, ex = Math.min(0, Math.max(W0 - EW, W0 * (tall ? 0.44 : 0.5) - EW * 0.41)), ey = tall ? H0 * 0.44 - EH * 0.6 : Math.min(0, Math.max(H0 - EH, H0 * 0.47 - EH * 0.6)), PX = ex + EW * 0.4, PY = ey + EH * 0.605;
     ie.style.cssText = 'left:' + ex + 'px;top:' + ey + 'px;width:' + EW + 'px;height:' + EH + 'px';
     const o = OPN = { el, eu: 1 }, t0 = performance.now(), T1 = M ? EU_IN : { zoom: 0, map: 0, war: 0, gold: 0, end: 0, close: 6000 }, ease = x => x < 0.5 ? 2 * x * x : 1 - Math.pow(-2 * x + 2, 2) / 2, c01 = x => Math.max(0, Math.min(1, x));
-    let g = null, im = null, px = null, a0 = null, a = null, CO = 0, RO = 0, col = null, pale = null, hot = 0, dim = 0, litQ = [], litN = 0, warN = 0, coolQ = [], goldQ = [], goldN = 0, sec = -1; const got = new Int32Array(256), rgba = (r, g1, b) => (255 << 24 | b << 16 | g1 << 8 | r) >>> 0, NL = 80, NG = 34;
+    let g = null, im = null, px = null, a0 = null, a = null, CO = 0, RO = 0, col = null, pale = null, hot = 0, dim = 0, litQ = [], litN = 0, warN = 0, coolQ = [], goldQ = [], goldN = 0; const got = new Int32Array(256), rgba = (r, g1, b) => (255 << 24 | b << 16 | g1 << 8 | r) >>> 0, NL = 80, NG = 34;
     if (M) {
       // карта мира как сейчас в игре, только ночью
       iw.width = COLS; iw.height = ROWS; iw.style.width = COLS + 'px'; iw.style.height = ROWS + 'px'; const wg = iw.getContext('2d'), wi = wg.createImageData(COLS, ROWS), wp = new Uint32Array(wi.data.buffer), one = wg.createImageData(1, 1), tab = new Uint32Array(256);
@@ -9369,11 +9369,11 @@
     const say = t => { cap.textContent = t; cap.classList.remove('on'); void cap.offsetWidth; cap.classList.add('on'); };
     const ev = M ? [[120, () => say(T('Второй сезон подходит к концу'))], [700, () => SFX.roll()], [T1.zoom - 60, () => { el.classList.add('fl'); SFX.burst(); }], [T1.zoom + 40, () => { el.classList.add('eu'); say(T('Война переезжает в Европу')); }],
       [T1.map + 700, () => say(T('45 стран'))], [T1.map + 760, () => { ln.hidden = false; }], [T1.war - 150, () => { say(T('Три дня войны')); SFX.stamp(); ln.classList.add('w'); }], [T1.gold - 200, () => SFX.roll()], [T1.gold, () => { cap.classList.remove('on'); ln.hidden = true; el.classList.add('gd'); }]] : [];
-    const last = () => { el.classList.add('eu', 'gd', 'fin'); if (!M) el.classList.add('st'); SFX.stamp(); try { if (lock) localStorage.setItem(EU_KEY, '1'); } catch (e) { /* */ } euInDone = true; fxInit(q('.cfx')); fxBurst(W0 * 0.22, H0 * 0.26, ['#F2B632', '#FFE9A6', '#2457A6']); fxBurst(W0 * 0.78, H0 * 0.26, ['#F2B632', '#FFFFFF', '#2457A6']); fxConfetti(W0 < 700 ? 90 : 170, '#F2B632'); setTimeout(() => SFX.fanfare(), 260); setTimeout(() => { if (OPN === o) q('.igo').focus({ preventScroll: true }); }, 700); };
+    const last = () => { el.classList.add('eu', 'gd', 'fin'); if (!M) el.classList.add('st'); SFX.stamp(); try { if (lock) localStorage.setItem(EU_KEY, '1'); } catch (e) { /* */ } euInDone = true; fxInit(q('.cfx')); fxBurst(W0 * 0.22, H0 * 0.26, ['#F2B632', '#FFE9A6', '#2457A6']); fxBurst(W0 * 0.78, H0 * 0.26, ['#F2B632', '#FFFFFF', '#2457A6']); fxConfetti(W0 < 700 ? 90 : 170, '#F2B632'); setTimeout(() => SFX.fanfare(), 260); };
     ev.push([T1.end, last]); let k = 0;
-    const wait = lock ? T1.close : T1.end + 600, stop = go => { if (OPN !== o) return; OPN = null; fxStop(); document.removeEventListener('keydown', key, true); el.classList.add('out'); setTimeout(() => el.remove(), 320); if (from && from.isConnected && from.focus) from.focus({ preventScroll: true }); opnFlush(); if (go) { euShow(false); if (go === 'pick' && euOpen()) { euV = 'pick'; euDraw(); } } };
-    const key = e => { e.stopImmediatePropagation(); if (e.key === 'Escape') { e.preventDefault(); if (!cl.disabled) stop(); return; } if (e.key === 'Tab') { e.preventDefault(); const L = [...el.querySelectorAll('button')].filter(b => !b.disabled && el.classList.contains('fin')), i = L.indexOf(document.activeElement); if (L.length) L[(i + (e.shiftKey ? L.length - 1 : 1)) % L.length].focus(); } };
-    document.addEventListener('keydown', key, true); el.addEventListener('click', e => { e.stopPropagation(); const b = e.target.closest('[data-in]'); if (!b || b.disabled || !el.classList.contains('fin')) return; stop(b.dataset.in === 'close' ? '' : b.dataset.in); });
+    const wait = T1.end + 2600, stop = () => { if (OPN !== o) return; OPN = null; fxStop(); document.removeEventListener('keydown', key, true); el.classList.add('out'); setTimeout(() => el.remove(), 320); if (from && from.isConnected && from.focus) from.focus({ preventScroll: true }); opnFlush(); euCount(lock); }; ev.push([wait, stop]);
+    const key = e => { e.stopImmediatePropagation(); if (e.key === 'Tab') { e.preventDefault(); cl.focus(); } };
+    document.addEventListener('keydown', key, true); el.addEventListener('click', e => { e.stopPropagation(); if (e.target.closest('[data-tr=skip]')) stop(); }); const ti = setInterval(() => OPN === o ? trTick(el) : clearInterval(ti), 250); trTick(el);
     const top3 = () => { const L = []; for (let v = 1; v < 255; v++) if (got[v] > 0) L.push(v); L.sort((x, y) => got[y] - got[x]); return L.slice(0, 3); };
     const step = now => {
       if (OPN !== o) return; const ms = Math.max(0, now - t0); while (k < ev.length && ms >= ev[k][0]) ev[k++][1]();
@@ -9392,10 +9392,85 @@
         const g1 = Math.floor(c01((ms - T1.gold) / 620) * NG); for (; goldN < g1; goldN++) { for (const i of goldQ[goldN]) { const e = a[i + 1] !== a[i] || a[i + CO] !== a[i]; px[i] = a[i] === CZ ? (e ? rgba(166, 116, 20) : rgba(226, 164, 40)) : e ? rgba(52, 70, 112) : dim; } dirty = true; }
         if (dirty) g.putImageData(im, 0, 0);
       }
-      const left = Math.ceil((wait - ms) / 1000); if (left !== sec) { sec = left; cl.disabled = left > 0; cl.firstChild.textContent = left > 0 ? T('Закрыть через ') + left : T('Закрыть'); } cl.lastChild.style.transform = 'scaleX(' + c01((ms - T1.end) / (wait - T1.end)) + ')';
-      if (ms < Math.max(wait, T1.end) + 200 || k < ev.length) requestAnimationFrame(step);
+      if (k < ev.length) requestAnimationFrame(step);
     };
     requestAnimationFrame(() => { el.classList.add('in'); }); requestAnimationFrame(step);
+  }
+  // ---------- трейлер турнира при входе (Артур, 30.12): первый раз за день ролик, дальше заставка-карта, не чаще раза в час.
+  // Закрывает его только кнопка «Пропустить»; потом большой отсчёт, занятые места и напоминание о старте ----------
+  const TR_KEY = 'pixwar-eu-tr', TR_GAP = EU_LH && window.__trGap || 36e5, trRead = () => { try { return JSON.parse(localStorage.getItem(TR_KEY)) || {}; } catch (e) { return { t: Date.now() }; } }, trDay = () => new Date().toLocaleDateString('sv');
+  const trMark = d => { const q = trRead(); try { localStorage.setItem(TR_KEY, JSON.stringify({ t: Date.now(), d: d ? trDay() : q.d || '' })); localStorage.setItem(EU_KEY, '1'); } catch (e) { /* */ } };
+  const trTop = () => '<div class="trt"><span class="trc" role="timer" aria-label="' + esc(T('До начала турнира')) + '"></span><button type="button" data-tr="skip">' + esc(T('Пропустить')) + '</button></div>';
+  const trTxt = () => { const p = euwParts(); return (p[0] ? p[0] + T(' д ') : '') + two(p[1]) + ':' + two(p[2]) + ':' + two(p[3]); }, trHot = () => EU_T0 - Date.now() < 36e5;
+  const trTick = el => { const q = el.querySelector('.trc'), t = T('Старт через ') + trTxt(); if (q && q.textContent !== t) { q.textContent = t; q.classList.toggle('hot', trHot()); } };
+  // подписи к ролику по-русски: в самом ролике надписи английские
+  const TR_SUB = LANG === 'en' ? [] : [[0.4, 1.9, 'Старт 3 января'], [2, 3.9, 'Начинается битва за Европу'], [4, 5.9, '45 стран'], [6, 7.9, 'В каждой стране один игрок'], [8.5, 11.9, 'Страны заключают союзы'], [12.3, 13.9, 'Империи падают'], [17, 17.7, 'Три дня войны'], [17.7, 18.5, 'Один победитель'], [23.9, 25.5, '«Один из твоих союзников предатель»'], [25.6, 27, 'Не верь никому']];
+  const trSlow = () => { const c = navigator.connection; return !!c && (c.saveData || /2g|3g/.test(c.effectiveType || '')); };
+  function euFilm(auto) {
+    if (OPN) return; closeMenus(); const from = document.activeElement, el = document.createElement('div'), v = document.createElement('video'); el.id = 'eufm'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-label', T('Трейлер турнира'));
+    v.playsInline = true; v.setAttribute('playsinline', ''); v.preload = 'auto'; v.poster = 'eu-trailer.jpg'; v.src = 'eu-trailer.mp4'; v.volume = Math.max(0.2, volK('m')); v.disablePictureInPicture = true;
+    el.innerHTML = '<p class="trs" aria-hidden="true"></p>' + trTop() + '<button type="button" class="trv" data-tr="snd"></button>'; el.prepend(v); stage.appendChild(el); const o = OPN = { el, eu: 1 }, q = c => el.querySelector(c); let went = false, sub = '';
+    const snd = () => { const b = q('.trv'), h = (v.muted ? SND_OFF : SND_ON) + '<span>' + esc(v.muted ? T('Включить звук') : T('Выключить звук')) + '</span>'; b.innerHTML = h; b.classList.toggle('on', !v.muted); FILM = !v.muted; if (FILM) { if (mus) mus.pause(); } else musStart(); };
+    const stop = next => { if (OPN !== o) return; OPN = null; clearInterval(iv); clearTimeout(slow); document.removeEventListener('keydown', key, true); document.removeEventListener('visibilitychange', vis); v.pause(); v.removeAttribute('src'); v.load(); FILM = false; if (musOn && touched) { musStart(); if (mus) musVol(musLvl(), 1.5); } el.classList.add('out'); setTimeout(() => el.remove(), 320); if (from && from.isConnected && from.focus) from.focus({ preventScroll: true }); opnFlush(); if (next === 'map') euIntro(auto); else euCount(auto); };
+    const key = e => { e.stopImmediatePropagation(); if (e.key === 'Tab') { e.preventDefault(); const L = [...el.querySelectorAll('button')], i = L.indexOf(document.activeElement); L[(i + 1) % L.length].focus(); } }, vis = () => { if (document.hidden) v.pause(); else v.play().catch(() => {}); };
+    // нажатие на экран ничего не закрывает: только кнопки
+    el.addEventListener('click', e => { e.stopPropagation(); const b = e.target.closest('[data-tr]'); if (!b) return; if (b.dataset.tr === 'skip') stop(); else { v.muted = !v.muted; snd(); if (v.paused) v.play().catch(() => {}); } });
+    document.addEventListener('keydown', key, true); document.addEventListener('visibilitychange', vis);
+    v.addEventListener('playing', () => { went = true; el.classList.add('ok'); }); v.addEventListener('ended', () => stop()); v.addEventListener('error', () => { if (v.getAttribute('src')) stop('map'); });
+    // ролик не пошёл за 7 секунд (слабая связь) — показываем лёгкую заставку
+    const slow = setTimeout(() => { if (!went) stop('map'); }, 7000), iv = setInterval(() => { trTick(el); const t = v.currentTime, z = TR_SUB.find(x => t >= x[0] && t < x[1]), n = z ? z[2] : ''; if (n !== sub) { sub = n; q('.trs').textContent = n; } }, 200);
+    v.muted = !(sndOn && touched); snd(); trTick(el); v.play().catch(() => { v.muted = true; snd(); v.play().catch(() => {}); }); requestAnimationFrame(() => el.classList.add('in')); q('[data-tr=skip]').focus({ preventScroll: true });
+  }
+  // большой отсчёт: сколько до старта, сколько мест занято, твоя страна, напоминание
+  function euCount(auto) {
+    if (!euOpen()) { if (!auto) euShow(false); return; } if ($('#eucd')) return; closeMenus(); euWatch(); const back = document.activeElement, el = document.createElement('div'), d0 = new Date(EU_T0).toLocaleString(LOC, { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }); let view = '', key0 = '', note = '', busy = false;
+    el.id = 'eucd'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-labelledby', 'cdh');
+    el.innerHTML = '<div class="cdc"><p class="cdk">' + esc(T('До начала турнира')) + '</p><h2 id="cdh">' + esc(T('Битва за Европу').replace(/ (за|for) /, ' $1\u00a0')) + '</h2><div class="ewc" role="timer" aria-label="' + esc(T('До начала турнира')) + '">' + '<div><b></b><span></span></div>'.repeat(4) + '</div><p class="cdd">' + esc(T('Старт: ') + d0) + '</p><div class="cds" hidden><i></i><b></b></div><div class="cdb"></div></div>';
+    const btn = (k, t, c) => '<button type="button" class="' + (c || '') + '" data-ect="' + k + '"' + (busy ? ' disabled' : '') + '>' + esc(t) + '</button>', lk = (h, t, x = '') => '<a class="btn2" href="' + h + '"' + x + '>' + esc(t) + '</a>';
+    const draw = () => {
+      if (!euOpen()) return close(); euwCount(el); const n = EU_IDS.filter(c => euL[c]).length, m = euMine(), sg = [n, m, view, note, busy, pushOn(), euLd].join('|'); if (sg === key0) return; key0 = sg;
+      const s_ = el.querySelector('.cds'); s_.hidden = !euLd; s_.firstChild.style.setProperty('--n', n / EU_IDS.length); s_.lastChild.textContent = T('Занято ') + n + T(' из ') + EU_IDS.length;
+      const f = document.activeElement && el.contains(document.activeElement) ? document.activeElement.dataset.ect : '', b = el.querySelector('.cdb');
+      if (view === 'rem') b.innerHTML = '<p class="cdr">' + esc(T('Как напомнить о старте?')) + '</p>' + (pushCan() ? btn('push', pushOn() ? T('Уведомление включено') : busy ? T('Включаю…') : T('Уведомление на это устройство'), pushOn() ? 'btn2 ok' : 'btn2') : '') +
+        lk('eu-start-' + (LANG === 'en' ? 'en' : 'ru') + '.ics', T('В календарь телефона')) + lk('https://calendar.google.com/calendar/render?action=TEMPLATE&text=' + encodeURIComponent(T('Битва за Европу начинается')) + '&dates=20270103T170000Z/20270103T180000Z&details=' + encodeURIComponent('https://pixelwargame.com/'), T('В Google Календарь'), ' target="_blank" rel="noopener"') + lk(DISC, T('Наш Discord: там объявим старт'), ' target="_blank" rel="noopener"') +
+        '<p class="cdn">' + esc(note || (pushCan() ? T('Уведомление придёт за час до старта и в момент старта.') : T('Календарь напомнит за сутки, за час и в момент старта.'))) + '</p>' + btn('back', T('Назад'), 'lnk');
+      else b.innerHTML = (m ? '<p class="cdm">' + euFlag(m, 26) + '<span>' + esc(T('Твоя страна: ')) + '<b>' + esc(euName(m)) + '</b></span></p>' + btn('rem', T('Напомнить о старте'), 'gold') : btn('pick', T('Занять страну'), 'gold') + btn('rem', T('Напомнить о старте'), 'btn2')) + btn('x', T('К карте'), m ? 'btn2' : 'lnk') + (m ? btn('film', T('Смотреть трейлер'), 'lnk') : '');
+      if (f) { const z = b.querySelector('[data-ect="' + f + '"]') || b.querySelector('button'); if (z) z.focus({ preventScroll: true }); }
+    };
+    const key = e => { if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); if (view) { view = note = ''; draw(); } else close(); } }, iv = setInterval(draw, 250); window.addEventListener('keydown', key, true);
+    const close = () => { clearInterval(iv); window.removeEventListener('keydown', key, true); el.remove(); if (back && back.isConnected && back.focus) back.focus({ preventScroll: true }); if (auto) { auto = false; setTimeout(newsAuto, 500); } };
+    el.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Tab') { const L = [...el.querySelectorAll('button:not([disabled]),a')], i = L.indexOf(document.activeElement); if (e.shiftKey ? i <= 0 : i === L.length - 1) { e.preventDefault(); L[e.shiftKey ? L.length - 1 : 0].focus(); } } });
+    el.addEventListener('click', async e => {
+      const b = e.target.closest('[data-ect]'); if (!b || b.disabled) return; const k = b.dataset.ect;
+      if (k === 'x') close(); else if (k === 'pick') { close(); euWin(); } else if (k === 'film') { close(); euFilm(false); } else if (k === 'rem') { view = 'rem'; draw(); } else if (k === 'back') { view = note = ''; draw(); }
+      else if (k === 'push') { busy = true; note = ''; draw(); note = await pushSet(!pushOn()); busy = false; draw(); }
+    });
+    document.body.appendChild(el); draw(); el.querySelector('.cdb button').focus({ preventScroll: true });
+  }
+  // напоминание на устройство: браузер даёт адрес, сервер зовёт за час и в момент старта
+  const DISC = 'https://discord.gg/kFRZ4fTa5q', PUSH_PUB = 'BHlOhBZ0zkjDqBGwBAyuo38QJECWGeUp4rUZ8VD2vIR3AvpOLcCIj_3x2WBwsGhURk-M1NnvsnlYRbadx486T5M', PUSH_KEY = 'pixwar-eu-push';
+  const pushCan = () => !!window.PIXWAR_SITE && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window && !!uid && !!store && !!store.post;
+  const pushOn = () => { try { return localStorage.getItem(PUSH_KEY) === uid && Notification.permission === 'granted'; } catch (e) { return false; } };
+  async function pushSet(on) {
+    const A = window.PIXWAR_AUTH; if (A && A.member && !A.member()) return T('Сначала войди в игру');
+    try {
+      if (on && await Notification.requestPermission() !== 'granted') return T('Браузер запретил уведомления. Разреши их в настройках сайта или возьми календарь.');
+      const r = await navigator.serviceWorker.register('/sw.js?l=' + LANG); await navigator.serviceWorker.ready; let b = await r.pushManager.getSubscription();
+      if (!on) { if (b) { await store.post('push', { act: 'off', e: b.endpoint }); await b.unsubscribe(); } localStorage.removeItem(PUSH_KEY); return T('Уведомление выключено.'); }
+      if (!b) b = await r.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: Uint8Array.from(atob(PUSH_PUB.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0)) });
+      await store.post('push', { act: 'on', e: b.endpoint, g: LANG === 'en' ? 'en' : 'ru' }); localStorage.setItem(PUSH_KEY, uid); store.post('push', { act: 'test', e: b.endpoint }).catch(() => {}); return T('Готово! Сейчас придёт пробное уведомление.');
+    } catch (e) { return T('Не получилось включить. Возьми календарь, он сработает точно.'); }
+  }
+  // при входе: пока игрок ещё не начал ходить; вкладку вернули через час — это тоже вход
+  let trHid = 0, trDone = false, trT = 0, trH = -1;
+  document.addEventListener('visibilitychange', () => { if (document.hidden) { trHid = Date.now(); return; } if (trHid && Date.now() - trHid >= TR_GAP) { trDone = false; trT = 0; trH = -1; } });
+  function euEnter(free) {
+    if (trDone || EUM || !euOpen() || !LIVE || !season || liveLoading || lapse || document.hidden || !(WAS_HERE || euSeen() || onbCount() >= 5)) return; const q = trRead(), now = Date.now(), old = euSeen();
+    if (q.t && now - q.t < TR_GAP) { trDone = true; return; }
+    // уже воюет: кто видел трейлер раньше, того не прерываем до следующего входа
+    if (trH < 0) trH = onbCount(); if (old && onbCount() > trH) { trDone = true; return; }
+    if (!free || !old && localLast > 0 && now - season.start - localLast < 6000) { trT = 0; return; } if (!trT) { trT = now; return; } if (now - trT < 700) return;
+    trDone = true; const film = q.d !== trDay() && !trSlow() && !calm(); trMark(film); if (film) euFilm(true); else euIntro(true);
   }
   // ---------- виджет турнира: отсчёт на экране, по нажатию карта Европы с занятыми странами и смена страны ----------
   const euwOn = () => LIVE && euOpen() && !EUM && !!season && !lapse && $('#start').hidden && $('#over').hidden;
@@ -9404,7 +9479,7 @@
     let el = $('#euw'); const on = euwOn(); if (stage.classList.contains('haseuw') !== on) stage.classList.toggle('haseuw', on);
     if (!on) { if (el) el.hidden = true; if (!euOpen() && $('#euwin')) $('#euwin').close2(); return; }
     if (!el) { el = document.createElement('button'); el.type = 'button'; el.id = 'euw'; el.innerHTML = '<span class="ewt">' + esc(T('Битва за Европу')) + '</span><b class="ewd"></b><span class="ews"></span>'; el.onclick = () => euWin(); stage.appendChild(el); }
-    el.hidden = false; const p = euwParts(), m = euMine(), t = (p[0] ? p[0] + T(' д ') : '') + two(p[1]) + ':' + two(p[2]) + ':' + two(p[3]), d = el.querySelector('.ewd'), q = el.querySelector('.ews'); if (d.textContent !== t) d.textContent = t;
+    el.hidden = false; const p = euwParts(), m = euMine(), t = (p[0] ? p[0] + T(' д ') : '') + two(p[1]) + ':' + two(p[2]) + ':' + two(p[3]), d = el.querySelector('.ewd'), q = el.querySelector('.ews'); if (d.textContent !== t) d.textContent = t; el.classList.toggle('hot', trHot());
     if (q.dataset.m !== (m || '-')) { q.dataset.m = m || '-'; q.className = 'ews' + (m ? '' : ' no'); q.innerHTML = m ? euFlag(m, 12) + '<i>' + esc(euName(m)) + '</i>' : '<i>' + esc(T('Выбери страну')) + '</i>'; el.setAttribute('aria-label', T('Битва за Европу') + '. ' + (m ? T('Твоя страна: ') + euName(m) : T('Выбери страну')) + '. ' + T('Открыть карту турнира')); }
     euWinTick();
   }
@@ -9415,7 +9490,7 @@
   }
   function euwCount(el) {
     const p = euwParts(), w = [T('день'), T('дня'), T('дней'), T('час'), T('часа'), T('часов'), T('минута'), T('минуты'), T('минут'), T('секунда'), T('секунды'), T('секунд')];
-    el.querySelectorAll('.ewc div').forEach((z, k) => { const n = k ? two(p[k]) : String(p[k]); if (z.firstChild.textContent !== n) { z.firstChild.textContent = n; z.lastChild.textContent = plural(p[k], w[k * 3], w[k * 3 + 1], w[k * 3 + 2]); } });
+    el.querySelector('.ewc').classList.toggle('hot', trHot()); el.querySelectorAll('.ewc div').forEach((z, k) => { const n = k ? two(p[k]) : String(p[k]); if (z.firstChild.textContent !== n) { z.firstChild.textContent = n; z.lastChild.textContent = plural(p[k], w[k * 3], w[k * 3 + 1], w[k * 3 + 2]); } });
   }
   // карта в рамке — настоящая карта турнира (europe-map.html). Ей говорим, кто где записан, она отвечает нажатиями
   const euwPost = m => { const f = $('#euwin iframe'); if (f && euWS && euWS.ready) f.contentWindow.postMessage({ pw: 1, ...m }, location.origin); };
@@ -9440,7 +9515,7 @@
     else if (c) h = row(euFlag(c, 24), m ? T('Сменить страну на') : T('Занять страну'), euName(c), '') + '<div class="ew2">' + btn('no', T('Отмена')) + btn('take', euBusy ? T('Занимаю…') : m ? T('Сменить') : T('Занять'), 'gold') + '</div>';
     else h = m ? row(euFlag(m, 24), T('Твоя страна'), euName(m), btn('list', T('Сменить'))) : row('', T('Страна ещё не выбрана'), T('Выбери на карте'), btn('list', T('Списком')));
     if (euWS.err) h += '<p class="ewe" role="alert">' + esc(euWS.err) + '</p>';
-    if (!c && !euWS.list) h += '<p class="ewn">' + esc(m ? T('Чтобы сменить страну, нажми на свободную. Под занятой написан ник игрока.') : T('Нажми на свободную страну, чтобы занять её. Под занятой написан ник игрока.')) + '</p><div class="ew2">' + btn('info', T('Правила турнира'), 'lnk') + btn('intro', T('Смотреть заставку'), 'lnk') + '</div>';
+    if (!c && !euWS.list) h += '<p class="ewn">' + esc(m ? T('Чтобы сменить страну, нажми на свободную. Под занятой написан ник игрока.') : T('Нажми на свободную страну, чтобы занять её. Под занятой написан ник игрока.')) + '</p><div class="ew2">' + btn('info', T('Правила турнира'), 'lnk') + btn('rem', T('Напомнить'), 'lnk') + btn('intro', T('Смотреть трейлер'), 'lnk') + '</div>';
     const f = document.activeElement && box.contains(document.activeElement) ? document.activeElement.dataset.ew : '', y = (box.querySelector('.ewl') || {}).scrollTop || 0; box.innerHTML = h; const l = box.querySelector('.ewl'); if (l) l.scrollTop = y; if (f) { const b = box.querySelector('[data-ew="' + f + '"]') || box.querySelector('button'); if (b) b.focus({ preventScroll: true }); }
     euWinPush();
   }
@@ -9466,7 +9541,7 @@
     el.addEventListener('click', e => {
       const b = e.target.closest('[data-ew]'); if (!b || b.disabled) return;
       const k = b.dataset.ew; if (k === 'x') close(); else if (k === 'in' || k === 'out') euwPost({ t: 'zoom', f: k === 'in' ? 1.6 : 0.625 }); else if (k === 'fit') euwPost({ t: 'fit' }); else if (k === 'no') { euWS.sel = ''; euWS.err = ''; } else if (k === 'list') { euWS.list = true; euWS.err = ''; } else if (k === 'map') euWS.list = false; else if (k === 'sel') { euWS.sel = b.dataset.c; euWS.list = false; euWinTick(); euwPost({ t: 'go', c: b.dataset.c }); }
-      else if (k === 'take' && euWS.sel) euWinSend('take', euWS.sel); else if (k === 'leave') euWinSend('leave', ''); else if (k === 'info') { close(); euShow(false); } else if (k === 'intro') { close(); euIntro(false); }
+      else if (k === 'take' && euWS.sel) euWinSend('take', euWS.sel); else if (k === 'leave') euWinSend('leave', ''); else if (k === 'info') { close(); euShow(false); } else if (k === 'intro') { close(); euFilm(false); } else if (k === 'rem') { close(); euCount(false); }
       euWinTick();
     });
   }
@@ -9555,10 +9630,8 @@
     euWatch(); const mb = $('#eumenu'); if (mb) mb.hidden = !(euOn() || EUM || euHall);
     if (EUM && me && !seenB() && !sealed && $('#news').hidden && $('#start').hidden && $('#away').hidden && $('#onb').hidden && !crBusy() && !panel) { seenB(1); euShow(false); return; }
     if (!EUM && euHall && Date.now() > EU_T1 && !seenE() && $('#news').hidden && $('#start').hidden && $('#away').hidden && !crBusy() && !CER && !panel) { seenE(1); euShow(false); return; }
-    if (euSeen() || !me || !WAS_HERE && onbCount() < 5 || !seasonActive() || !euOn() || document.hidden) { euT = 0; return; }
-    const free = $('#news').hidden && $('#start').hidden && $('#away').hidden && $('#onb').hidden && !crBusy() && !CR && !panel && !(typeof OPN !== 'undefined' && OPN);
-    if (free) euInLoad();
-    if (!free || season && localLast > 0 && Date.now() - season.start - localLast < 6000) { euT = 0; return; } if (!euT) euT = Date.now(); if (Date.now() - euT > 1500) euShow(true);
+    const free = $('#news').hidden && $('#start').hidden && $('#away').hidden && $('#onb').hidden && !crBusy() && !CR && !CER && !panel && !document.querySelector('#euwin,#eudone,#eucd,#giftbox,#sendbox,#quiz:not([hidden]),#eurem') && !(typeof OPN !== 'undefined' && OPN) && (!!me || !seasonActive());
+    if (free && euOpen() && !trDone) euInLoad(); euEnter(free);
   }
   function showNews(list) {
     const ov = $('#news'); if (!ov || !list.length) return;

@@ -1,0 +1,32 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//Pixel War//EN
+CALSCALE:GREGORIAN
+METHOD:PUBLISH
+BEGIN:VEVENT
+UID:battle-for-europe-1-ru@pixelwargame.com
+DTSTAMP:20261230T190000Z
+DTSTART:20270103T170000Z
+DTEND:20270103T180000Z
+SUMMARY:Битва за Европу начинается
+DESCRIPTION:Три дня войны на карте Европы. Захо
+ ди: https://pixelwargame.com/
+URL:https://pixelwargame.com/
+LOCATION:https://pixelwargame.com/
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:Битва за Европу начинается
+TRIGGER:-P1D
+END:VALARM
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:Битва за Европу начинается
+TRIGGER:-PT1H
+END:VALARM
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:Битва за Европу начинается
+TRIGGER:PT0M
+END:VALARM
+END:VEVENT
+END:VCALENDAR
