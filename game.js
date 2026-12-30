@@ -1878,7 +1878,7 @@
     land: () => landMsgs, mine: () => sentIds, sentMine: i => { sentIds = [...sentIds, i].slice(-60); try { localStorage.setItem('pixwar-sent', JSON.stringify(sentIds)); } catch (e) { /* */ } }, store: () => ({ ml: () => store.ml(), sec: () => store.sec() }),
     idOf: c => C[c] ? C[c].id : '', country: c => C[c] ? C[c].n : '', flag: (c, h) => c > 0 ? flagImg(c, h) : '', flagOf: u => { const p = players.get(safeId(u)); return p ? flagImg(p.ci, 13) : ''; }, whereOf: u => { const p = players.get(safeId(u)); return p && C[p.ci] ? C[p.ci].n : ''; },
     name: u => publicName(u), known: u => !!names.get(u) || isHiddenU(u), hidden: u => isHiddenU(u), fault: x => msgFault(x), joined: () => { const p = players.get(myPid); return p ? p.t : 0; }, movesTxt: n => plural(n, T('ход'), T('хода'), T('ходов')),
-    touch: () => { bagTouch(); mrSave(); }, stage: () => stage, busy: () => crBusy() || liveLoading || !!CR || !!panel || !(me || isObs()) || typeof OPN !== 'undefined' && !!OPN || !$('#away').hidden || !$('#onb').hidden, closeMenus: () => closeMenus(), toast, received: f => f().slice(-30),
+    touch: () => { bagTouch(); mrSave(); }, stage: () => stage, busy: () => crBusy() || liveLoading || !!CR || !!panel || !(me || isObs()) || typeof OPN !== 'undefined' && !!OPN || !$('#away').hidden || !$('#onb').hidden, closeMenus: () => closeMenus(), toast: (t, b, m) => toast(t, b, m, true), received: f => f().slice(-30),
     sfx: { card: q => SFX.card(q), stamp: () => SFX.stamp(), burst: () => SFX.pop(), tick: q => SFX.tick(q), wings: ms => SFX.wings(ms) }, post: b => store.post('mail', b), postSecret: b => store.post('secret', b), time: t => landAt(t),
     count: c => { let n = 0; for (const p of players.values()) if (!p.obs && p.ci === c) n++; return n; },
     countries: all => { const k = new Map(); for (const p of players.values()) if (!p.obs) k.set(p.ci, (k.get(p.ci) || 0) + 1); const L = all ? C.map((x, c) => x && cellsOf[c].length ? c : 0).filter(Boolean) : [...k.keys()].filter(c => C[c]); return L.sort((a, b) => (k.get(b) || 0) - (k.get(a) || 0) || C[a].n.localeCompare(C[b].n, LANG)); },
@@ -1994,7 +1994,11 @@
   }
   // ---------- ход игрока ----------
   let toastT = 0;
-  function toast(t, bad, ms) { const el = $('#toast'); el.textContent = t; el.classList.toggle('bad', !!bad); el.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => { el.hidden = true; }, ms || 2200); }
+  // Телефон (Артур, 30.12): белое окошко снизу над картой больше не всплывает. Остаётся ответ на нажатие внутри открытого окна
+  // (лавка, письма, настройки, меню) и предупреждение, что ходы не сохраняются (must).
+  const PHQ = matchMedia('(max-width:760px),(max-height:520px)'), PHN = () => PHQ.matches; let winTap = -1e9;
+  document.addEventListener('pointerdown', e => { const q = e.target; winTap = q && q.closest && !q.closest('canvas,#dock,.ctl>button,#energy,#lvl,#me,#mepr,#tactics,#euw,#eulead,#raid,#brk,#lmsg,#evc,#toast') ? performance.now() : -1e9; }, true);
+  function toast(t, bad, ms, must) { if (PHN() && !must && performance.now() - winTap > 4000) return; const el = $('#toast'); el.textContent = t; el.classList.toggle('bad', !!bad); el.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => { el.hidden = true; }, ms || 2200); }
   function renderBomb() { $('#bomb').setAttribute('aria-pressed', String(bombArmed)); cv.fx.style.cursor = bombArmed ? 'cell' : ''; renderEnergy(); req(); }
   // вид шкалы энергии: сегменты, полоса, кольцо или просто цифры — запоминается на устройстве
   const EMODES = [['seg', T('сегменты')], ['bar', T('полоса')], ['ring', T('кольцо')], ['num', T('цифры')]];
@@ -2271,7 +2275,7 @@
       const hold = []; for (let i = 0; i < own.length; i++) if (land(own[i]) && own[i] !== core[i]) hold.push(i, Math.max(0, Math.round(since[i])));
       const o = Object.assign({}, st || {}, { own: rle(own),  hold: b64(new Uint8Array(new Uint32Array(hold).buffer)), saved: Date.now(), log: b64(new Uint8Array(log.buffer, 0, logN * 4)), paintsBy });
       localStorage.setItem(KEY, JSON.stringify(o));
-    }catch{if(!saveFailed){saveFailed=true;toast(T('Устройство не сохранило игру. Проверь свободное место и доступ к хранилищу.'),true,7000)}}
+    }catch{if(!saveFailed){saveFailed=true;toast(T('Устройство не сохранило игру. Проверь свободное место и доступ к хранилищу.'),true,7000,true)}}
   }
   function restore() {
     let o = null;
@@ -2507,7 +2511,7 @@
     if (LIVE) { joinLive(c); return; }
     me = c; st = newState(C[c].id); myDirty = true;
     closeStart(); showHUD(); capTick(true); focusTick(true); renderFocusBtn(); renderAll(); centerOn(me); save();
-    if (onbDone()) eventNote(T('Нажми «К фронту», затем выбери клетку с точкой.'),capOf[c]?.core,true); else onbStart();
+    if (onbDone()) eventNote(PHN()?T('Нажми на клетку с точкой у своей границы.'):T('Нажми «К фронту», затем выбери клетку с точкой.'),capOf[c]?.core,true); else onbStart();
   }
   function showHUD() { $('#me').hidden = !me; $('#energy').hidden = !me || (LIVE && !canWrite); $('#dock').hidden = false; $('#legend').hidden = !me; $('#sheetno').hidden = false;tacticalStatus(); }
   // ---------- панели ----------
@@ -4247,7 +4251,7 @@
   // Купленное ложится в shopEffectsV1 — его читают все, поэтому карта у всех считается одинаково.
   const Shop=window.PWStore;
   const store=window.createPWStore({
-    lang:LANG, esc, toast, icons:()=>ICON, uid:()=>uid, lookIcon, openLook:()=>openLook(),
+    lang:LANG, esc, toast:(t,b,m)=>toast(t,b,m,true), icons:()=>ICON, uid:()=>uid, lookIcon, openLook:()=>openLook(),
     donInfo:k=>DON_PERKS[k].join(' · '), donPerks:k=>DON_PERKS[k], shop2:()=>SHOP2_T0, eum:()=>EUM, infLeft:()=>infLeft(), raid:()=>raidBox(), donStar:k=>'<span style="color:'+DONS[k].col+'" class="'+(k>=3?'stk':'')+'">'+STAR+'</span>',
     state:()=>({live:LIVE,me,uid,ready:bagReady,bag:B,st,season:LIVE?season:st?.season,
       active:!!(me&&st&&!st.season.over&&!lapse&&(!LIVE||(seasonActive()&&!liveLoading&&canWrite))),
@@ -5325,7 +5329,7 @@
     const n = quiz._t.state().a.length, el = $('#bd-quiz'); if (el) el.hidden = n >= 3;
     $('#qzbtn').classList.toggle('blink', !n && quizSeen !== today());
   }
-  document.addEventListener('click', e => { if (e.target.closest('[data-qz=open]')) { quizSeen = today(); try { localStorage.setItem('pixwar-quiz-seen', quizSeen); } catch (x) { /* */ } quizDot(); } });
+  document.addEventListener('click', e => { if (e.target.closest('[data-qz=open]')) { closeMenus(); quizSeen = today(); try { localStorage.setItem('pixwar-quiz-seen', quizSeen); } catch (x) { /* */ } quizDot(); } });
   setInterval(quizDot, 60000);
   function renderBagBadge() { quizDot(); const el = $('#bd-bag'), n = B ? B.ch.c + B.ch.r + B.ch.g + (B.ch.s || 0) : 0, b = $('#dock [data-open=bag]'); if (el) el.hidden = !n;
     if (!b) return; b.classList.toggle('hot', n > 0); let m = b.querySelector('.mcr');
@@ -8761,8 +8765,8 @@
     }catch{/* нет связи — проверим в следующий раз */}
   }
   function updPlace(){
-    const el=$('#upd'),wide=innerWidth>760,ref=$(wide?'#tactics':'#coord');let y=0;
-    for(const q of wide?['#me','#tactics']:['#me','#tactics','#coord','#storm']){const n=$(q);if(n&&!n.hidden){const r=n.getBoundingClientRect();if(r.height&&r.top<innerHeight/2)y=Math.max(y,r.bottom)}}
+    const el=$('#upd'),wide=innerWidth>760,ref=$(wide?'#tactics':'#me');let y=0;
+    for(const q of wide?['#me','#tactics']:['#me','#tactics','#euw','#storm']){const n=$(q);if(n&&!n.hidden){const r=n.getBoundingClientRect();if(r.height&&r.top<innerHeight/2)y=Math.max(y,r.bottom)}}
     if(ref)el.style.setProperty('--ut',Math.round(y+10-$('#stage').getBoundingClientRect().top)+'px');
   }
   function updShow(){
@@ -8779,7 +8783,7 @@
     if(updBusy)return;updBusy=true;b.disabled=true;b.textContent=T('Сохраняем…');
     try{bagSaveLocal();save()}catch{/* */}
     for(let k=0;k<40&&unsaved();k++){flushTurns();await new Promise(r=>setTimeout(r,200))}
-    if(unsaved()){updBusy=false;b.disabled=false;b.textContent=T('Обновить');toast(T('Последние ходы ещё не сохранились. Проверь связь и нажми ещё раз.'),true,5000);return}
+    if(unsaved()){updBusy=false;b.disabled=false;b.textContent=T('Обновить');toast(T('Последние ходы ещё не сохранились. Проверь связь и нажми ещё раз.'),true,5000,true);return}
     location.reload();
   }
   function flushTurns(){
@@ -8798,11 +8802,11 @@
   function onTurnErr(w,err){
     const c=err&&err.code;
     if(c==='revoked'||c==='not_granted'||((c==='invalid_argument'||c==='transform_error')&&!wroteOk)){
-      canWrite=false;dropUnsaved();toast(T('Режим просмотра: ходы не сохраняются'),true,5000);showHUD();return;
+      canWrite=false;dropUnsaved();toast(T('Режим просмотра: ходы не сохраняются'),true,5000,true);showHUD();return;
     }
-    if(c==='quota_exceeded')toast(T('База общей карты заполнена — новые ходы не сохраняются'),true,6000);
+    if(c==='quota_exceeded')toast(T('База общей карты заполнена — новые ходы не сохраняются'),true,6000,true);
     w.fails++;w.wait=Date.now()+Math.min(15000,1500*w.fails)+Math.random()*1500;
-    if(w.fails===3)toast(T('Связь с базой плохая — ходы отправятся, когда она вернётся'),true,5000);
+    if(w.fails===3)toast(T('Связь с базой плохая — ходы отправятся, когда она вернётся'),true,5000,true);
   }
   // запись не удалась окончательно — неотправленные ходы убираем из модели у себя
   function dropUnsaved(){
@@ -9139,7 +9143,7 @@
   let layers={names:true,caps:true,dots:true,ports:true,borders:true,damage:true,threat:false};
   const layerText={names:T('Названия и города'),caps:T('Зоны столиц'),dots:T('Доступные ходы'),ports:T('Морские пути'),borders:T('Стартовая граница'),damage:T('Повреждения клеток'),threat:T('Участки крупных потерь')};
   const holderAt=(p,a)=>a[p.core]!==p.ci&&p.zone.filter(i=>a[i]===a[p.core]).length*2>p.zone.length?a[p.core]:0;
-  try{const x=JSON.parse(localStorage.getItem('pw-options'));if(x){lookMode=x.inputMode==='inspect';for(const k in layers)layers[k]=x.layers?.[k]??layers[k]}}catch{}
+  try{const x=JSON.parse(localStorage.getItem('pw-options'));if(x){lookMode=x.inputMode==='inspect'&&!PHN();for(const k in layers)layers[k]=x.layers?.[k]??layers[k]}}catch{}
   function options(){try{localStorage.setItem('pw-options',JSON.stringify({inputMode:lookMode?'inspect':'quick',layers}))}catch{}}
   function resetUI(){
     clearTarget();historyItems=[];camStack=[];frontPos=compareId=0;changed.clear();capitSince.clear();capitDone.clear();capTaker.clear();
@@ -9161,7 +9165,7 @@
   const SVG_COPY = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/></svg>';
   let ping = null, xyHold = null, xyCell = -1, xyMouse = matchMedia('(hover: hover) and (pointer: fine)').matches;
   function xyTick() {
-    const box = $('#coord'); if (!box || !W) return;
+    const box = $('#coord'); if (!box || !W) return; if (PHN()) { box.hidden = true; stage.classList.remove('xyon'); return; }
     const on = !lapse && $('#start').hidden && !!me && S * k() >= 2.5;
     box.hidden = !on; stage.classList.toggle('xyon', on && !xyMouse);
     if (!on || box.classList.contains('edit')) return;
@@ -9681,7 +9685,7 @@
   function tacticalStatus(){
     const node=$('#tactics');
     node.hidden=!me||!!lapse||!st||!$('#start').hidden;
-    if(node.hidden)return;
+    if(node.hidden){stage.classList.remove('hasord');return}
     $('#inspect').setAttribute('aria-pressed',String(lookMode));
     $('#inspect').textContent=lookMode?T('Осмотр'):T('Быстрый ход');
     $('#goPrev').disabled=!camStack.length;
@@ -9699,6 +9703,7 @@
     const fs=!!m&&(m.out||LIVE&&freeSwap());$('#orders').hidden=!(fs||h!==me);
     const ord=h!==me&&!o?.out?T('<button data-x="goback">Вернуться · ')+esc(C[h].n)+'</button>':fs?T('<button data-x="swap">Сменить команду</button>'):o?T('Родина откроется ')+hhmm(o.until):'';
     if(!$('#orders').hidden&&$('#orders').innerHTML!==ord)$('#orders').innerHTML=ord;
+    stage.classList.toggle('hasord',!$('#orders').hidden);
   }
   function compareView(c){
     const p=compareId;
@@ -9742,7 +9747,7 @@
   }
   function rulesView(){
     const sections=[
-      [T('Первые три действия'),[T('Выбери страну и подтверди решение. Она останется твоей до конца семидневного сезона.'),T('Нажми «К фронту». Точками отмечены клетки, которые можно закрасить: они рядом с твоей землёй или на другом конце морского пути. Если карта далеко, первое нажатие её приблизит.'),T('В режиме «Быстрый ход» нажатие на клетку сразу бьёт по ней и стоит 1 энергию. Чтобы сначала посмотреть на клетку, включи «Осмотр» (клавиша I). Бомба в обоих режимах взрывается сразу, как нажмёшь на цель. Чтобы её отменить, нажми на кнопку бомбы ещё раз или Esc.')]],
+      [T('Первые три действия'),[T('Выбери страну и подтверди решение. Она останется твоей до конца семидневного сезона.'),PHN()?T('Нажми «Ко мне», и карта покажет твою страну. Точками отмечены клетки, которые можно закрасить: они рядом с твоей землёй или на другом конце морского пути.'):T('Нажми «К фронту». Точками отмечены клетки, которые можно закрасить: они рядом с твоей землёй или на другом конце морского пути. Если карта далеко, первое нажатие её приблизит.'),PHN()?T('Нажатие на клетку сразу бьёт по ней и стоит 1 энергию. Бомба взрывается сразу, как нажмёшь на цель. Чтобы её отменить, нажми на кнопку бомбы ещё раз.'):T('В режиме «Быстрый ход» нажатие на клетку сразу бьёт по ней и стоит 1 энергию. Чтобы сначала посмотреть на клетку, включи «Осмотр» (клавиша I). Бомба в обоих режимах взрывается сразу, как нажмёшь на цель. Чтобы её отменить, нажми на кнопку бомбы ещё раз или Esc.')]],
       [T('Земля, города и порты'),[T('Сколько ударов нужно, чтобы взять клетку: обычную захваченную — один, родную или ту, которую держат больше суток, — два, город — три, столицу — пять. Удары союзников складываются. Если минуту никто не бьёт, клетка восстанавливается.'),T('Маленькую страну труднее взять. Если на старте у неё меньше 20 клеток, на её родную землю, города и столицу нужно в 3 раза больше ударов, а если от 20 до 49 клеток, то в 2 раза. На земле, которую она захватила, всё как обычно.'),T('Большие страны, наоборот, слабее. У России, Канады, США, Китая и Казахстана обычная клетка земли берётся с одного удара. Города и столицы держатся как у всех: три и пять ударов.'),T('Чтобы переправиться через море, держи хотя бы одну клетку порта. Нажми на порт в режиме осмотра, и карта покажет другой берег.'),T('Бомба бьёт по чужим клеткам в квадрате 3×3, но не через воду. Клетка в центре должна стоять вплотную к твоей земле. Твои клетки не пострадают.'),T('Серая земля вне игры: её нельзя закрасить. Со второго сезона это и арктические острова России, Канады и Норвегии.'),T('Котёл: если окружить чужой участок до 15 клеток, он станет твоим. На земле больших стран — до 30 клеток: это Россия, Канада, США, Китай, Австралия, Бразилия и Казахстан. Участок не сдастся, если в нём есть столица или порт, через который он связан со своими. Море и серая земля тоже замыкают кольцо.'),T('Если захваченный участок отрезали от твоей страны, он мигает красным и над ним идёт отсчёт. У тебя 60 секунд, чтобы к нему пробиться. Не получилось — участок до 50 клеток достанется тому, кто его окружил, а если рядом стоят хозяева этой земли, вернётся им. Кусок твоей родной земли до 15 клеток (у больших стран до 30), который окружили враги, через 60 секунд заберёт тот, у кого вокруг больше всего клеток. Не пропадут самый большой кусок на каждом острове или материке, участок со столицей и участок, связанный со своими через порт.')]],
       [T('Безлимит и набеги'),[T('Купленный безлимит включаешь сам, по 10 минут. Если включить ещё раз, пока он идёт, время сложится. Бесплатную минуту безлимита по-прежнему дают за каждые 15 минут игры.'),T('Купленный набег: выбери страну, и через минуту боты её соседей отрежут край границы, от 20 до 60 клеток. Если она граничит с тобой, земля достанется твоей стране. Города и столицу боты не трогают.'),T('На одну страну набег можно купить раз в час. Страны меньше 150 клеток под защитой, в последние 6 часов сезона набегов нет. Если игроки страны в бою, набег приходит на их фронт, и его можно отбить за опыт.')]],
       [T('Звания'),[T('Звания за игру: Ефрейтор, Сержант, Лейтенант, Полковник и Генерал. Их дают за опыт, набранный за последние 30 дней: 300, 1 000, 2 200, 3 800 и 5 500. Чем выше звание, тем больше запас энергии и тем быстрее она копится. Ещё звания дают бомбы, метки для союзников и кнопку «Сбор!». Подробнее в «Бустах».'),T('Донатные звания: Сторонник, Знаменосец, Покровитель, Меценат и Основатель. Они действуют 30 дней. Их бонусы к энергии и бомбам прибавляются ко всему, что ты заработал игрой, даже если там уже максимум.'),T('Генералы сезона попадают в титры таймлапса отдельной строкой.')]],
