@@ -26,7 +26,7 @@
   function setLang(l) { try { localStorage.setItem('pixwar-lang', l); } catch (e) { /* */ } location.reload(); }
   // статичный текст страницы (кнопки, подсказки, заголовок) — по словарю EN.h
   if (LANG === 'en') {
-    const H = EN.h || {};
+    const H = Object.assign({}, EN.s, EN.h); // чего нет в словаре страницы, берётся из общего
     const tw = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
     for (let n = tw.nextNode(); n; n = tw.nextNode()) { const t = n.nodeValue.trim(); if (t && H[t]) n.nodeValue = n.nodeValue.replace(t, H[t]); }
     for (const el of document.querySelectorAll('[aria-label],[title],[placeholder]')) for (const a of ['aria-label', 'title', 'placeholder']) { const v = el.getAttribute(a); if (v && H[v]) el.setAttribute(a, H[v]); }
@@ -2386,7 +2386,7 @@
       if (sc && act.length) h += '<li class="sec">' + esc(T('Больше всего записалось')) + '</li>' + act.map(c => pickRow(c, t)).join('');
       else if (sc) h += '<li class="sec">' + esc(T('Больше всего записалось')) + '</li><li class="none">' + esc(T('Пока никто не записался — будь первым, и твоя страна окажется здесь.')) + '</li>';
       // восставшие страны: за них можно сразу играть
-      const up = LIVE && !sc && reb.last ? reb.last.list.map(q => q[0]).filter(c => cellsOf[c].length && !teamOf(c)).slice(0, 5) : [];
+      const up = LIVE && !sc && reb.last && !rebOver() ? reb.last.list.map(q => q[0]).filter(c => cellsOf[c].length && !teamOf(c)).slice(0, 5) : [];
       if (up.length) h += '<li class="sec">' + esc(T('Восстали и ждут игроков')) + '</li>' + up.map(c => pickRow(c, t)).join('');
       if (!sc && act.length) h += '<li class="sec">' + (LIVE ? T('Где играют сейчас') : T('Где сейчас активны боты')) + '</li>' + act.map(c => pickRow(c, t)).join('');
       else if (!sc && LIVE) h += T('<li class="sec">Где играют сейчас</li><li class="none">В этом сезоне ещё никто не выбрал страну — начни первым, и твоя страна окажется здесь.</li>');
@@ -2906,6 +2906,7 @@
     clearTimeout(namesT);
     const all = [...players.values()].filter(p=>!p.anon).map(p=>p.u), now = Date.now();
     for (const s of sups.values()) all.push(s.u);
+    for (const v of Object.values(euL)) if (Array.isArray(v)) all.push(v[0]); // кто занял страны в турнире
     for (const h of hall.values()) for (const r of h.pl) if (Array.isArray(r)) all.push(r[0]); if (BOSS()) all.push(BOSS());
     const lack = [...new Set(all.filter(u => typeof u === 'string' && u && !names.get(u)))], due = lack.filter(u => !(nameMiss.get(u)?.next > now)), ids = due.slice(0, 200);
     if (ids.length) {
@@ -2921,6 +2922,7 @@
         if (panel === 'rank' || panel === 'sup') renderPanel();
         if (panel === 'admin') adminNames();
         if (!$('#start').hidden) renderStartX();
+        if (euV === 'pick') euDraw();
       }
     }
     if (namesAgain || due.length > ids.length) { namesAgain = false; refreshNames(); return; }
@@ -4811,7 +4813,7 @@
   const CHUTE = '<svg class="chute" viewBox="0 0 220 150" aria-hidden="true"><path class="ln" d="M12 74L88 148M66 74L98 148M110 70V148M154 74L122 148M208 74L132 148"/><path class="cn" d="M8 76C8 30 52 4 110 4s102 26 102 72c-14-12-36-12-50 0-14-12-36-12-52 0-16-12-38-12-52 0-14-12-36-12-50 0z"/><path class="cs" d="M58 76C58 34 78 8 110 4c32 4 52 30 52 72-14-12-36-12-52 0-16-12-38-12-52 0z"/><path class="ln" d="M58 76C58 34 78 8 110 4M162 76C162 34 142 8 110 4M110 4v72"/></svg>';
   let CR = null, ARR = null, crThen = null, arrT = [];
   // занят ли экран окном, поверх которого ящик показывать нельзя
-  const crBusy = () => !$('#chestov').hidden || !!document.querySelector('#namebox,#quiz,#pwbuy,#sndbox,#pinbox,#invbox,#giftbox,#sendbox,#dcbox,#mail') || !$('#news').hidden || !$('#cer').hidden || !$('#start').hidden || !$('#over').hidden;
+  const crBusy = () => !$('#chestov').hidden || !!document.querySelector('#namebox,#quiz,#pwbuy,#sndbox,#pinbox,#invbox,#giftbox,#sendbox,#dcbox,#mail,#euwin') || !$('#news').hidden || !$('#cer').hidden || !$('#start').hidden || !$('#over').hidden;
   // ящик спускается на парашюте поверх карты и ждёт, пока его вскроют; then — что показать после
   function crateArrive(k, then) {
     const ov = $('#chestov'), day = k === 'c';
@@ -6733,6 +6735,8 @@
   // Время — по общей сетке от REB_T0, выбор стран одинаков у всех. За 10 минут список уже известен. Первые 30 минут родные клетки
   // повстанцев держат на удар больше. Одна страна теряет за раз не больше 5% земли. Пока павших меньше REB_MIN, восстаний нет.
   const REB_LH = /^localhost$/.test(location.hostname), REB_T0 = REB_LH && window.__rebT0 || Date.UTC(2026, 11, 29, 16, 30), REB_STEP = REB_LH && window.__rebStep || 72e5, REB_WARN = REB_LH && window.__rebWarn || 6e5;
+  // 30.12 Артур отключил восстания: последнее прошло в 06:30 UTC, следующих нет и в новых сезонах
+  const REB_END = REB_LH && window.__rebEnd || Date.UTC(2026, 11, 30, 7, 20), rebOver = () => Date.now() >= REB_END;
   const REB_HOLD = 18e5, REB_M = 33, REB_LOSS = 0.05, REB_FIRST = 8, REB_NEXT = 5, REB_MIN = 40, REB_LATE = 72e5, REB_NO = 1e15;
   const rebNew = () => ({ n: 0, at: -1, st: '', list: [], hold: [], last: null });
   let reb = rebNew();
@@ -6760,7 +6764,7 @@
   }
   function rebStep(t) {
     if (!reb.st) {
-      if (reb.at > closedAt - REB_LATE) { reb.at = REB_NO; return; }
+      if (reb.at > closedAt - REB_LATE || season.start + reb.at >= REB_END) { reb.at = REB_NO; return; }
       const L = rebPick(); if (!L.length) { reb.at += REB_STEP; return; }
       reb.st = 'wait'; reb.list = L; return;
     }
@@ -9157,6 +9161,28 @@
     '<path class="lrl" d="M95 64l50 1 1 17 15 1-1 32-32 0-1 17-32-1z" pathLength="100" fill="none" stroke="#C2331C" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/><path class="lrl b" d="M223 33l50 0 0 17 16 1 0 32-50 0-1-17-15 0z" pathLength="100" fill="none" stroke="#C2331C" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>' +
     '<g transform="translate(150 118) rotate(38)"><path d="M0 0l16-6h92v12H16z" fill="#C2331C"/><path d="M0 0l16-6v12z" fill="#F0DDB8"/><path d="M0 0l6-2.200v4.400z" fill="#C2331C"/><path d="M16 0h92" stroke="#fff" stroke-opacity=".4" stroke-width="3"/><path d="M96-6h12v12H96z" fill="#1D2224"/></g>' +
     '<g transform="translate(292 146) rotate(-7)" fill="none" stroke="#5B3FA0" stroke-width="2.500"><rect x="-88" y="-24" width="176" height="48" fill="#F8F4E6" fill-opacity=".85"/><rect x="-83" y="-19" width="166" height="38" stroke-width="1.200"/><text x="0" y="-1" text-anchor="middle" font-size="17" letter-spacing="1.500" fill="#5B3FA0" stroke="none" font-family="var(--disp)">' + esc(T('УКАЗ № 149')) + '</text><text x="0" y="14" text-anchor="middle" font-size="11" fill="#5B3FA0" stroke="none" font-family="var(--ui)">' + esc(T('стереть с карты')) + '</text></g></svg>';
+  // чем кончилось: имена вернули, флаги едут в Европу. Показываем каждому один раз
+  const LORE2_KEY = 'pixwar-lore-2', lore2Seen = () => { try { return localStorage.getItem(LORE2_KEY) === '1'; } catch (e) { return true; } }, lore2Due = () => rebOver() && Date.now() < EU_T0 && !lore2Seen();
+  const LORE2_PIC = () => { const nm = id => esc((C.find(x => x && x.id === id) || { n: '' }).n.toUpperCase()), tx = (id, x, y, f, w) => '<text x="' + x + '" y="' + y + '" text-anchor="middle" font-size="' + f + '" textLength="' + w + '" lengthAdjust="spacingAndGlyphs" fill="#1D2224" font-family="var(--disp)">' + nm(id) + '</text>';
+    return '<svg class="lrp" viewBox="0 0 400 190" role="img" aria-label="' + esc(T('Та же карта: белых пятен больше нет, на их месте имена стран')) + '"><defs><pattern id="lrg2" width="16" height="16" patternUnits="userSpaceOnUse"><path d="M16 0H0V16" fill="none" stroke="#34687C" stroke-opacity=".16"/></pattern></defs><rect width="400" height="190" fill="#CFE0E4"/>' +
+      '<path d="M0 34h32v-16h48V2h96v16h32v16h48V18h64V2h80v60h-32v32h-32v16h-48v32h-32v16h-32v-16h-32v-16h-48v32h-32v16H96v-16H64v-32H32v-16H0z" fill="#E3CFA4"/><path d="M176 18h32v16h48V18h64V2h80v60h-32v32h-32v16h-48v32h-32v16h-32v-16h-16V94h-32z" fill="#C9A7B4"/><path d="M0 34h32v-16h48V2h32v64H80v32H32v-4H0z" fill="#B9CFA0"/>' +
+      '<g stroke="#1D2224" stroke-width="2"><path d="M96 66h48v16h16v32h-32v16H96z" fill="#F0B95A"/><path d="M224 34h48v16h16v32h-48V66h-16z" fill="#8FC3A0"/><path d="M304 34h32v32h-16v16h-16z" fill="#E79A8B"/><path d="M32 50h32v32H32z" fill="#A8A3D6"/></g><rect width="400" height="190" fill="url(#lrg2)"/>' +
+      tx('NPL', 127, 100, 15, 48) + tx('MLI', 254, 62, 14, 40) + tx('TCD', 319, 54, 11, 24) + tx('LAO', 48, 70, 10, 26) +
+      '<path class="lrl" d="M103 106l48-1" pathLength="100" fill="none" stroke="#C2331C" stroke-width="3" stroke-linecap="round"/><path class="lrl b" d="M234 68l41-1" pathLength="100" fill="none" stroke="#C2331C" stroke-width="3" stroke-linecap="round"/>' +
+      '<g transform="rotate(-3 110 162)"><rect x="18" y="145" width="164" height="32" fill="#F8F4E6" stroke="#1D2224" stroke-width="1.200"/><text x="100" y="166" text-anchor="middle" font-size="15" fill="#C2331C" font-family="var(--disp)">' + esc(T('Мы ещё здесь')) + '</text></g>' +
+      '<g transform="translate(292 146) rotate(-7)" fill="none" stroke="#1F6B4A" stroke-width="2.500"><rect x="-88" y="-24" width="176" height="48" fill="#F8F4E6" fill-opacity=".9"/><rect x="-83" y="-19" width="166" height="38" stroke-width="1.200"/><text x="0" y="-1" text-anchor="middle" font-size="17" letter-spacing="1.500" fill="#1F6B4A" stroke="none" font-family="var(--disp)">' + esc(T('УКАЗ № 150')) + '</text><text x="0" y="14" text-anchor="middle" font-size="11" fill="#1F6B4A" stroke="none" font-family="var(--ui)">' + esc(T('вернуть имена')) + '</text></g></svg>'; };
+  function lore2Show(auto) {
+    const ov = $('#news'); if (!ov) return;
+    ov.innerHTML = '<div class="nwcard lore" role="dialog" aria-modal="true" aria-labelledby="nwh"><p class="nwk">' + esc(T('Срочное сообщение')) + '</p><h2 id="nwh">' + esc(T('Имена вернули')) + '</h2>' + LORE2_PIC() +
+      '<p>' + esc(T('Указ № 149 стёр имена павших стран, и они восстали. За 14 часов на карту вернулась 41 страна.')) + '</p>' +
+      '<p>' + esc(T('Победители искали картографа, который вписал имена обратно. Нашли пустую типографию, карту со всеми 171 странами и записку: «Сотрёте снова, я снова напечатаю».')) + '</p>' +
+      '<p>' + esc(T('Карту не сожгли. Утром 30 декабря подписали Указ № 150: имён больше не стирать. Повстанцы добились своего и сложили оружие.')) + '</p>' +
+      '<p>' + esc(T('Но флаги с крыш не сняли. Сорок пять из них уже везут в Европу.')) + '</p>' +
+      '<div class="lrb"><b>' + esc(T('Восстания окончены')) + '</b><ul><li>' + esc(T('Павшие страны больше не возвращаются сами каждые 2 часа.')) + '</li><li>' + esc(T('Если твоя страна пала, можно высадиться дома: раз в 10 минут на всю страну.')) + '</li><li>' + esc(T('3 января начнётся «Битва за Европу».')) + '</li><li>' + esc(T('8 января, в третьем сезоне, на карту вернутся все страны.')) + '</li></ul></div>' +
+      '<button type="button" class="btn gold" data-x="newsok">' + esc(T('К карте')) + '</button></div>';
+    ov.hidden = false; loreOpen = !!auto; try { localStorage.setItem(LORE2_KEY, '1'); } catch (e) { /* */ } if (auto) jingle('city-won');
+    setTimeout(() => { const b = ov.querySelector('.btn'); if (b) b.focus({ preventScroll: true }); }, 50);
+  }
   function loreShow(auto) {
     const ov = $('#news'); if (!ov) return; const nx = REB_T0 > Date.now() ? REB_T0 : 0, hm = nx ? new Date(nx).toLocaleTimeString(LANG === 'en' ? 'en-GB' : 'ru-RU', { hour: '2-digit', minute: '2-digit' }) : '';
     ov.innerHTML = '<div class="nwcard lore" role="dialog" aria-modal="true" aria-labelledby="nwh"><p class="nwk">' + esc(T('Срочное сообщение')) + '</p><h2 id="nwh">' + esc(T('Бунт белых пятен')) + '</h2>' + LORE_PIC() +
@@ -9170,14 +9196,14 @@
   }
   // тем, кто уже выбрал страну; ждём, пока на экране не будет других окон
   function loreTick() {
-    if (loreSeen() || !me || !WAS_HERE && onbCount() < 5 || !rebCan() || !seasonActive() || Date.now() < REB_T0 - 72e5 || document.hidden) { loreT0 = 0; return; }
+    if (!lore2Due() || !me || !WAS_HERE || !rebCan() || !seasonActive() || document.hidden) { loreT0 = 0; return; }
     const free = $('#news').hidden && $('#start').hidden && $('#away').hidden && $('#onb').hidden && !crBusy() && !CR && !panel && !document.querySelector('#giftbox,#sendbox') && !(typeof OPN !== 'undefined' && OPN);
-    if (!free) { loreT0 = 0; return; } if (!loreT0) loreT0 = Date.now(); if (Date.now() - loreT0 > 1500) loreShow(true);
+    if (!free) { loreT0 = 0; return; } if (!loreT0) loreT0 = Date.now(); if (Date.now() - loreT0 > 1500) lore2Show(true);
   }
   function newsAuto() {
     if (!NEWS.length || lapse || CR) return;
     // сначала история о восстаниях, потом остальные новости
-    if (me && WAS_HERE && !loreSeen() && rebCan() && seasonActive()) { loreShow(true); return; }
+    if (me && WAS_HERE && lore2Due() && rebCan() && seasonActive()) { lore2Show(true); return; }
     const seen = newsSeen(), at = NEWS.findIndex(n => n.id === seen), fresh = (at < 0 ? NEWS.slice(0, 3) : NEWS.slice(0, at)).filter(n => !n.lore || !me);
     if (!fresh.length) { if (at !== 0) newsMark(); return; }
     if (!seen && !WAS_HERE) { newsMark(); return; }
@@ -9189,7 +9215,7 @@
   const euSeen = () => { try { return localStorage.getItem(EU_KEY) === '1'; } catch (e) { return true; } }, euOn = () => LIVE && Date.now() < EU_T1 && !EUM, euOpen = () => LIVE && Date.now() < EU_T0;
   let euT = 0, euL = {}, euUnsub = null, euV = '', euSel = '', euBusy = false, euErr = '';
   // места: {ISO3: [игрок, время]}; пишет только сервер, поэтому двое одну страну занять не могут
-  function euWatch() { if (euUnsub || !db || !euOn()) return; try { euUnsub = db.doc('game/euV1').onSnapshot(d => { const x = d.exists && d.data(); euL = x && x.l && typeof x.l === 'object' ? x.l : {}; if (euV) euDraw(); }, () => {}); } catch (e) { /* */ } }
+  function euWatch() { if (euUnsub || !db || !euOn()) return; try { euUnsub = db.doc('game/euV1').onSnapshot(d => { const x = d.exists && d.data(); euL = x && x.l && typeof x.l === 'object' ? x.l : {}; if (euV) euDraw(); if (euWS) refreshNames(); euWinTick(); }, () => {}); } catch (e) { /* */ } }
   const euMine = () => uid ? EU_IDS.find(c => euL[c] && euL[c][0] === uid) || '' : '', euName = c => { const k = cidOf(c); return k > 0 ? C[k].n : c; }, euFlag = (c, h) => { const k = cidOf(c); return k > 0 ? flagImg(k, h, 1) : ''; };
   const euLeft = ms => { const d = Math.floor(ms / 864e5), h = Math.floor(ms % 864e5 / 36e5); return d ? d + T(' д ') + h + T(' ч') : leftTxt(ms); };
   function euShow(auto) {
@@ -9214,7 +9240,7 @@
         (L.length ? euRows(L, 5) : '') + (EUM ? '<p class="eun"><a href="?world=1">' + esc(T('Карта мира и итоги второго сезона')) + '</a></p>' : '') + ok; return;
     }
     if (euV === 'pick') {
-      const m = euMine(), ac = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.c : '', y = el.scrollTop, L = EU_IDS.slice().sort((a, b) => euName(a).localeCompare(euName(b), LANG)); if (euSel && euL[euSel] && euSel !== m) { euErr = T('Эту страну только что заняли. Выбери другую'); euSel = ''; }
+      if (Object.values(euL).some(v => !names.get(v[0]))) setTimeout(refreshNames, 0); const m = euMine(), ac = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.c : '', y = el.scrollTop, L = EU_IDS.slice().sort((a, b) => euName(a).localeCompare(euName(b), LANG)); if (euSel && euL[euSel] && euSel !== m) { euErr = T('Эту страну только что заняли. Выбери другую'); euSel = ''; }
       el.innerHTML = '<p class="nwk">' + esc(T('Битва за Европу')) + '</p><h2 id="nwh">' + esc(T('Займи страну')) + '</h2><p class="eun">' + esc(T('Один игрок на страну: кто первый, того и страна. Сменить или отказаться можно до начала. Кто в турнире 15 часов не ходит, теряет место.')) + '</p><div class="eug">' +
         L.map(c => { const o = euL[c], my = c === m; return '<button type="button" data-eu="sel" data-c="' + c + '"' + (o && !my ? ' disabled' : '') + ' aria-pressed="' + (euSel ? euSel === c : my) + '">' + euFlag(c, 24) + '<span>' + esc(euName(c)) + '</span>' + (o ? '<small>' + esc(my ? T('твоя') : publicName(o[0])) + '</small>' : '') + '</button>'; }).join('') + '</div>' +
         (m ? '<button type="button" class="textlink" data-eu="leave">' + esc(T('Отказаться от места')) + '</button>' : '') + (euErr ? '<p class="euerr" role="alert">' + esc(euErr) + '</p>' : '') +
@@ -9321,6 +9347,77 @@
     };
     requestAnimationFrame(() => { el.classList.add('in'); }); requestAnimationFrame(step);
   }
+  // ---------- виджет турнира: отсчёт на экране, по нажатию карта Европы с занятыми странами и смена страны ----------
+  const euwOn = () => LIVE && euOpen() && !EUM && !!season && !lapse && $('#start').hidden && $('#over').hidden;
+  const euwParts = () => { const s = Math.max(0, Math.ceil((EU_T0 - Date.now()) / 1000)); return [Math.floor(s / 86400), Math.floor(s / 3600) % 24, Math.floor(s / 60) % 60, s % 60]; }, two = n => String(n).padStart(2, '0');
+  function euWidget() {
+    let el = $('#euw'); const on = euwOn(); if (stage.classList.contains('haseuw') !== on) stage.classList.toggle('haseuw', on);
+    if (!on) { if (el) el.hidden = true; if (!euOpen() && $('#euwin')) $('#euwin').close2(); return; }
+    if (!el) { el = document.createElement('button'); el.type = 'button'; el.id = 'euw'; el.innerHTML = '<span class="ewt">' + esc(T('Битва за Европу')) + '</span><b class="ewd"></b><span class="ews"></span>'; el.onclick = () => euWin(); stage.appendChild(el); }
+    el.hidden = false; const p = euwParts(), m = euMine(), t = (p[0] ? p[0] + T(' д ') : '') + two(p[1]) + ':' + two(p[2]) + ':' + two(p[3]), d = el.querySelector('.ewd'), q = el.querySelector('.ews'); if (d.textContent !== t) d.textContent = t;
+    if (q.dataset.m !== (m || '-')) { q.dataset.m = m || '-'; q.className = 'ews' + (m ? '' : ' no'); q.innerHTML = m ? euFlag(m, 12) + '<i>' + esc(euName(m)) + '</i>' : '<i>' + esc(T('Выбери страну')) + '</i>'; el.setAttribute('aria-label', T('Битва за Европу') + '. ' + (m ? T('Твоя страна: ') + euName(m) : T('Выбери страну')) + '. ' + T('Открыть карту турнира')); }
+    euWinTick();
+  }
+  let euWS = null; // открытое окно: выбранная страна, список, ошибка
+  function euWinTick() {
+    const el = $('#euwin'); if (!el) return; const p = euwParts(), w = [T('день'), T('дня'), T('дней'), T('час'), T('часа'), T('часов'), T('минута'), T('минуты'), T('минут'), T('секунда'), T('секунды'), T('секунд')];
+    el.querySelectorAll('.ewc div').forEach((z, k) => { const n = k ? two(p[k]) : String(p[k]); if (z.firstChild.textContent !== n) { z.firstChild.textContent = n; z.lastChild.textContent = plural(p[k], w[k * 3], w[k * 3 + 1], w[k * 3 + 2]); } });
+    const key = JSON.stringify([Object.entries(euL).map(([c, v]) => c + v[0]).sort(), euWS.sel, euWS.list, euWS.err, euBusy, names.size]); if (key !== euWS.key) { euWS.key = key; euWinDraw(); }
+  }
+  // цвета как на карте турнира: золотая — твоя, цветные заняты, тёмные свободны; белая обводка — выбранная
+  function euWinMap() {
+    const M = euWS && euWS.M, cv = document.querySelector('#euwin canvas'); if (!M || !cv) return; if (cv.width !== M.w) { cv.width = M.w; cv.height = M.h; }
+    const g = cv.getContext('2d'), im = g.createImageData(M.w, M.h), px = new Uint32Array(im.data.buffer), a = M.a, W2 = M.w, hex = (r, q, b) => (255 << 24 | b << 16 | q << 8 | r) >>> 0, me1 = euMine(), P = euWS.P, col = P.map(z => { const c = z.id === me1 ? [242, 182, 50] : euL[z.id] ? z.col.map(v => v * 0.8 + 40 | 0) : [52, 70, 112]; return hex(c[0], c[1], c[2]); }), sel = P.findIndex(z => z.id === euWS.sel) + 1, far = hex(20, 32, 58), edge = hex(14, 22, 44), coast = hex(130, 160, 214), white = hex(255, 255, 255);
+    for (let i = 0; i < a.length; i++) { const v = a[i]; if (!v) continue; if (v === 255) { px[i] = far; continue; } const e = a[i + 1], f = a[i + W2], q = a[i - 1], u = a[i - W2], sea = !e || !f || !q || !u; px[i] = v === sel && (e !== v || f !== v || q !== v || u !== v) ? white : sea ? coast : e !== v || f !== v ? edge : col[v - 1]; }
+    // обводка выбранной страны потолще, чтобы её было видно на телефоне
+    if (sel) for (let i = W2; i < a.length - W2; i++) if (a[i] !== sel && a[i] !== 0 && (a[i + 1] === sel || a[i - 1] === sel || a[i + W2] === sel || a[i - W2] === sel)) px[i] = white;
+    g.putImageData(im, 0, 0);
+    cv.parentNode.querySelector('.ewf').innerHTML = P.filter(z => euL[z.id] || z.id === euWS.sel).map(z => '<span class="' + (z.id === me1 ? 'me' : z.id === euWS.sel ? 'on' : '') + '" style="left:' + z.x + '%;top:' + z.y + '%">' + euFlag(z.id, z.id === me1 || z.id === euWS.sel ? 20 : 14) + '</span>').join('');
+  }
+  function euWinDraw() {
+    const el = $('#euwin'), box = el.querySelector('.ewb'), m = euMine(), c = euWS.sel, o = c && euL[c], n = EU_IDS.filter(q => euL[q]).length, btn = (k, t, cls = '') => '<button type="button" class="' + cls + '" data-ew="' + k + '"' + (euBusy ? ' disabled' : '') + '>' + esc(t) + '</button>';
+    el.classList.toggle('list', euWS.list); el.querySelector('.ewg').innerHTML = '<span class="a">' + esc(T('твоя')) + '</span><span class="b">' + esc(T('занято: ') + n + T(' из ') + EU_IDS.length) + '</span><span class="c">' + esc(T('свободные')) + '</span>';
+    const row = (f, a, b, x) => '<div class="ewm">' + f + '<span><small>' + esc(a) + '</small><b>' + esc(b) + '</b></span>' + x + '</div>';
+    let h = '';
+    if (euWS.list) h = '<div class="ewl">' + EU_IDS.slice().sort((a, b) => !!euL[a] - !!euL[b] || euName(a).localeCompare(euName(b), LANG)).map(q => '<button type="button" data-ew="sel" data-c="' + q + '"' + (euL[q] && q !== m ? ' disabled' : '') + '>' + euFlag(q, 15) + '<b>' + esc(euName(q)) + '</b>' + (euL[q] ? '<small>' + esc(q === m ? T('твоя') : publicName(euL[q][0])) + '</small>' : '') + '</button>').join('') + '</div>' + btn('map', T('Показать карту'), 'ink');
+    else if (c && c === m) h = row(euFlag(c, 24), T('Твоя страна'), euName(c), btn('no', T('Понятно'))) + btn('leave', T('Отказаться от места'), 'lnk');
+    else if (o) h = row(euFlag(c, 24), T('Занята, играет ') + publicName(o[0]), euName(c), btn('no', T('Понятно')));
+    else if (c) h = row(euFlag(c, 24), m ? T('Сменить страну на') : T('Занять страну'), euName(c), '') + '<div class="ew2">' + btn('no', T('Отмена')) + btn('take', euBusy ? T('Занимаю…') : m ? T('Сменить') : T('Занять'), 'gold') + '</div>';
+    else h = m ? row(euFlag(m, 24), T('Твоя страна'), euName(m), btn('list', T('Сменить'))) : row('', T('Страна ещё не выбрана'), T('Выбери на карте'), btn('list', T('Списком')));
+    if (euWS.err) h += '<p class="ewe" role="alert">' + esc(euWS.err) + '</p>';
+    if (!c && !euWS.list) h += '<p class="ewn">' + esc(m ? T('Нажми на свободную страну, чтобы сменить её. Флаг на карте значит, что страна занята.') : T('Нажми на свободную страну, чтобы занять её. Флаг на карте значит, что страна занята.')) + '</p><div class="ew2">' + btn('info', T('Правила турнира')) + btn('intro', T('Смотреть заставку')) + '</div>';
+    const f = document.activeElement && box.contains(document.activeElement) ? document.activeElement.dataset.ew : '', y = (box.querySelector('.ewl') || {}).scrollTop || 0; box.innerHTML = h; const l = box.querySelector('.ewl'); if (l) l.scrollTop = y; if (f) { const b = box.querySelector('[data-ew="' + f + '"]') || box.querySelector('button'); if (b) b.focus({ preventScroll: true }); }
+    euWinMap();
+  }
+  async function euWinSend(act, c) {
+    if (euBusy) return; const A = window.PIXWAR_SITE && window.PIXWAR_AUTH; if (A && A.member && !A.member()) { $('#euwin').close2(); A.gate({ reason: 'sign' }); return; }
+    euBusy = true; euWS.err = ''; euWinTick();
+    try { await store.post('eu', { act, c }); const L = Object.fromEntries(Object.entries(euL).filter(([, v]) => v[0] !== uid)); if (act === 'take') L[c] = [uid, Date.now()]; euL = L; if (euWS) euWS.sel = ''; if (act === 'take') { jingle('city-won'); toast(T('Место твоё: ') + euName(c), false, 3500); } }
+    catch (z) { if (euWS) { euWS.err = ({ taken: T('Эту страну только что заняли. Выбери другую'), closed: T('Турнир уже начался, запись закрыта'), login: T('Сначала войди в игру'), name: T('Сначала выбери себе ник') })[z && z.message] || T('Не получилось. Попробуй ещё раз'); if (z && z.message === 'taken') euWS.sel = ''; } }
+    euBusy = false; euWidget();
+  }
+  function euWin() {
+    if ($('#euwin') || !euOpen()) return; closeMenus(); euWatch(); refreshNames(); const back = document.activeElement, el = document.createElement('div'); el.id = 'euwin'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-labelledby', 'ewh');
+    const d0 = new Date(EU_T0).toLocaleString(LOC, { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
+    el.innerHTML = '<div class="ewk"><button type="button" class="ewx" data-ew="x" aria-label="' + esc(T('Закрыть')) + '">×</button><h2 id="ewh">' + esc(T('Битва за Европу')) + '</h2><p class="ewday">' + esc(d0.charAt(0).toUpperCase() + d0.slice(1)) + '</p><div class="ewc" role="timer" aria-label="' + esc(T('До начала турнира')) + '">' + '<div><b></b><span></span></div>'.repeat(4) + '</div><div class="ewp"><div class="ewi"><canvas role="img" aria-label="' + esc(T('Карта турнира: занятые и свободные страны')) + '"></canvas><div class="ewf" aria-hidden="true"></div></div></div><div class="ewg"></div><div class="ewb"></div></div>';
+    // клавиатура работает и тогда, когда нажали на карту и фокус ушёл с кнопок
+    const esc2 = e => { if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); close(); } }; window.addEventListener('keydown', esc2, true);
+    const close = el.close2 = () => { window.removeEventListener('keydown', esc2, true); el.remove(); euWS = null; if (back && back.isConnected && back.focus) back.focus({ preventScroll: true }); };
+    euWS = { sel: '', list: false, err: '', key: '', M: null, P: EU_POS.split(' ').map(q => { const m = q.slice(9).split(','); return { id: q.slice(0, 3), col: [0, 2, 4].map(k => parseInt(q.slice(3 + k, 5 + k), 16)), x: +m[0], y: +m[1] }; }) };
+    document.body.appendChild(el); euWinTick(); el.querySelector('.ewx').focus({ preventScroll: true }); euInLoad().then(M => { if (!euWS || !M) { if (euWS) { euWS.list = true; euWinTick(); } return; } euWS.M = M; euWinMap(); });
+    el.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Tab') { const L = [...el.querySelectorAll('button:not([disabled])')], i = L.indexOf(document.activeElement); if (e.shiftKey ? i <= 0 : i === L.length - 1) { e.preventDefault(); L[e.shiftKey ? L.length - 1 : 0].focus(); } } });
+    el.addEventListener('click', e => {
+      if (e.target === el) return close(); const b = e.target.closest('[data-ew]');
+      if (!b) { // нажали на карту: маленькую страну ищем рядом с пальцем
+        const cv = el.querySelector('canvas'), M = euWS.M; if (e.target !== cv || !M || euBusy) return; const r = cv.getBoundingClientRect(), x = (e.clientX - r.left) / r.width, y = (e.clientY - r.top) / r.height, k = M.a[Math.floor(y * M.h) * M.w + Math.floor(x * M.w)], n = new Int32Array(256); for (const v of M.a) n[v]++;
+        let c = k && k < 255 ? euWS.P[k - 1].id : ''; let bd = 15; euWS.P.forEach((z, q) => { if (n[q + 1] > 1500 && c) return; const d = Math.hypot((z.x / 100 - x) * r.width, (z.y / 100 - y) * r.height); if (d < bd) { bd = d; c = z.id; } }); if (c) { euWS.sel = c; euWS.err = ''; SFX.tick(1); } else euWS.sel = ''; euWinTick(); return;
+      }
+      const k = b.dataset.ew; if (b.disabled) return; if (k === 'x') close(); else if (k === 'no') { euWS.sel = ''; euWS.err = ''; } else if (k === 'list') { euWS.list = true; euWS.err = ''; } else if (k === 'map') euWS.list = false; else if (k === 'sel') { euWS.sel = b.dataset.c; euWS.list = false; }
+      else if (k === 'take' && euWS.sel) euWinSend('take', euWS.sel); else if (k === 'leave') euWinSend('leave', ''); else if (k === 'info') { close(); euShow(false); } else if (k === 'intro') { close(); euIntro(false); }
+      euWinTick();
+    });
+  }
+  setInterval(() => { try { euWidget(); } catch (e) { /* виджет не должен мешать игре */ } }, 1000);
   let euRl = 0; const once = k => v => { try { if (v) localStorage.setItem(k, '1'); return localStorage.getItem(k) === '1'; } catch (e) { return true; } }, seenB = once('pixwar-eu-go'), seenE = once('pixwar-eu-end');
   function euTick() {
     // пришло время турнира или он закончился: вкладка сама переходит на нужную карту (вразброс, чтобы не все сразу)
@@ -9343,7 +9440,7 @@
     setTimeout(() => { const b = ov.querySelector('.btn'); if (b) b.focus({ preventScroll: true }); }, 50);
   }
   function closeNews() { const ov = $('#news'), more = loreOpen; loreOpen = false; euV = ''; if (ov) { ov.hidden = true; ov.innerHTML = ''; } if (more) setTimeout(newsAuto, 500); }
-  document.addEventListener('click', e => { if (e.target.closest && e.target.closest('[data-x="lore"]')) loreShow(false); if (e.target.closest && e.target.closest('[data-x="eu"]')) euShow(false); });
+  document.addEventListener('click', e => { if (e.target.closest && e.target.closest('[data-x="lore"]')) loreShow(false); if (e.target.closest && e.target.closest('[data-x="lore2"]')) lore2Show(false); if (e.target.closest && e.target.closest('[data-x="eu"]')) euShow(false); });
   $('#news').addEventListener('click', e => { if (e.target.id === 'news' || e.target.closest('[data-x="newsok"]')) closeNews(); });
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#news').hidden) { e.stopImmediatePropagation(); closeNews(); } }, true);
   function clearTarget(disarm=true){
@@ -9528,7 +9625,7 @@
       [T('Набеги и события'),[T('Столица соседа рядом с тобой иногда слабеет на 5 минут: это «Операция». Дорога и сама столица отмечены синим и берутся с одного удара, у города останется половина прочности. Возьми город и больше половины зоны — получишь ящик, жетоны и +40 опыта.'),T('Соседи помнят обиды. Отнял у бота 25 клеток — через 10–20 минут он придёт мстить, в полтора раза сильнее обычного. А набеги целятся туда, где твоя граница тоньше всего. Всё это делают только страны, за которые последние 12 часов никто не играл.'),T('Раз в 10–15 минут, пока кто-то играет, рядом с игроками случается большое событие: десант, метеорит, золотая лихорадка, охота или война ботов. О начале предупреждаем за минуту.'),T('Десант: враг высаживается в тылу твоей страны. Выбей его за 5 минут — получишь +20 опыта и ящик. Не успеешь — он пробьёт коридор к своим и останется.'),T('Иногда только тебе приходит событие с выбором: история с риском или вопрос по географии. Первое на 3–7-й минуте игры, дальше раз в 15–30 минут, до восьми в день. Шансы видны заранее. Можно выиграть заряды, бомбу, щит или быструю энергию, а можно их потерять. Не ответишь за 30 секунд — ничего не изменится.'),T('До двух раз в день решает вся страна: 60 секунд на голосование, победит вариант с большинством голосов. При удаче страна забирает землю соседа, при провале теряет до 15% своей. Столицу так не потерять, а потерянные клетки 10 минут берутся с одного удара. Голосуют те, кто взял 20 клеток за сезон.'),T('Купленные бомбы и бомбы из обоза в событиях не отнимаются.'),T('Не заходил три часа — первые 10 минут после первого удара идёт «Реванш»: опыт вдвойне, до 150 сверху в день.'),T('Когда ты играешь, соседи-боты иногда нападают. За 30 секунд до удара появляется предупреждение, участок отмечен на карте. Каждый игрок может укрепить несколько клеток. А если вместе взять место сбора врага до удара, набега не будет.'),T('Набег идёт около минуты и берёт не больше 5% земли страны, а городов и столицу не трогает. Потом боты выдыхаются, и две минуты их граница вдвое слабее: верни своё и бей в ответ. Отбитый набег даёт опыт и жетоны каждому участнику, а каждый третий подряд — ещё и ящик.'),T('Чем больше игроков бьётся рядом, тем сильнее набег. У большой страны может быть до восьми фронтов сразу. Если у союзников набег, а у тебя тихо, плашка внизу покажет, где нужна помощь.'),T('Между набегами случаются события: бунт у соседа, караван с грузом, просьба о помощи, наёмники. Без тебя соседи-боты на твою страну не нападают.'),T('Иногда события запускает создатель игры: метеорит, охота на лидера, золотая лихорадка, бесконечный заряд для всех. За минуту до начала появится предупреждение с отсчётом.'),T('Каждые 15 минут игры подряд дают минуту бесконечного заряда: энергия не тратится, экран в золотой рамке.')].concat(dirOn()?[]:T('Это включится 24 декабря в 23:30 по Москве (20:30 UTC).'))],
       [T('Высадка домой'),[T('Если родной земли не осталось, но есть чужая, раз в 10 минут на всю страну можно высадиться домой: нажми на любую родную клетку, кроме города, и возьмёшь сразу участок 3×3. Две минуты он держит на удар больше. Боты высаживаться не умеют.')]],
       ...(euOn()||EUM?[[T('Битва за Европу'),[T('Турнир на отдельной карте Европы: три дня после второго сезона. За каждую из 45 стран играет один человек, свободными странами управляют боты. Страну можно занять заранее: «Ещё», «Битва за Европу». Кто 15 часов не ходит, теряет место, и страну может занять другой. Старт у всех одинаковый: 50 ходов и 3 бомбы, запас 20, новый ход каждые 10 секунд. Звания, серия дней, приглашения и донат в турнире на бой не влияют. Обоз, покупки и подарки ходов работают с первого дня.'),T('Побеждает тот, кто больше всех захватил. Стартовая земля не считается. Победитель получает кубок, рамку и карточку в профиль и место в зале славы, за второе и третье место серебряный и бронзовый кубок. Если займёшь страну, которая уже успела захватить землю, эта земля в счёт не идёт.')]]]:[]),
-      [T('Восстания и мятежи'),[T('Каждые 2 часа несколько павших стран возвращаются на карту с третью своей земли. За 10 минут игра показывает, кто готовится подняться.'),T('Первые 30 минут родные клетки повстанцев держат на удар больше. За вернувшуюся страну можно сразу играть.'),T('Одна страна теряет за восстание не больше 5% своей земли. Когда павших стран меньше 40, восстаний нет.'),'<button type="button" class="btn" data-x="lore">'+esc(T('Прочитать историю «Бунт белых пятен»'))+'</button>']],
+      [T('Восстания окончены'),[T('30 декабря восстания закончились: павшие страны больше не возвращаются на карту сами. Все страны вернутся с началом третьего сезона.'),'<button type="button" class="btn" data-x="lore">'+esc(T('Начало: «Бунт белых пятен»'))+'</button> <button type="button" class="btn" data-x="lore2">'+esc(T('Конец: «Имена вернули»'))+'</button>']],
       [T('Натиск, сила дня и походы'),[T('Натиск: бери клетки без пауз дольше 10 секунд, и множитель опыта и жетонов растёт: ×1,5 с 10 клеток, ×2 с 20, ×3 с 35 и ×5 с 60. Пауза снижает его на ступень. Опыта сверху — до 150 в день, жетонов за захваты — до 30 вместо 20.'),T('Одно из трёх: за первые 40 клеток за день игра предлагает три силы, ты выбираешь одну. Она действует до 00:00 UTC. Один выбор в день.'),T('Поход: выбери далёкий город и дойди до него за отведённое время. На каждой четверти можно забрать награду или идти дальше за двойной. Не успел — накопленное сгорает. До трёх походов в день.'),T('Альбом трофеев: возьми любой город на родной земле страны и получишь её карточку, всего их 50. Собранный набор даёт титул и рамку в профиле, 15 жетонов и редкий ящик.')]],
       [T('Падение и возвращение'),[T('Если дома не осталось земли, на стартовой территории можно высадиться без соседства раз в 10 минут. Страна капитулирует, когда у неё остаётся меньше 7% от стартового размера: например, меньше 40 клеток из 569 у Ирака. На спасение есть 32 секунды: отбей землю, чтобы снова стало не меньше. Если своей земли дома нет совсем, а за рубежом 1–20 клеток, отсчёт тоже идёт: верни домашнюю клетку или набери 21.'),T('После потери всей земли или капитуляции команда выбывает на 12 часов. Затем у неё есть 2 часа на возвращение. Нужно удержать 20 клеток или исходный размер, если он меньше. При 20 и менее сохрани хотя бы одну дома. После возвращения правило 7% не действует, пока страна снова не вырастет выше этого порога.'),T('Повторная потеря всех клеток в этом окне не сбрасывает таймер. При неудаче пауза повторится. В паузу можно сменить команду и затем вернуться кнопкой под названием страны.')]],
       [T('Итоги и ресурсы'),[T('Побеждает страна с наибольшей территорией. «Экспансия» учитывает чужую землю, «Прорыв» — относительный прирост от базы не меньше 200 клеток.'),T('Базовый заряд восстанавливается за ')+(LIVE?15:8)+T(' с. Лимиты — 30 зарядов, двойная скорость и 10 бомб. Новый день начинается в 00:00 UTC.')+(LIVE?T(' Новичок получает +100 энергии: они тратятся первыми. Потом 4 часа базовый запас копится на 300% быстрее.'):''),LIVE?T('В личном зачёте каждый переход земли даёт очко, повторно за ту же клетку — через 5 минут. Бонус за команду требует очков. Метки «Атака» и «Защита» ставят только Генералы, метка видна союзникам час.'):T('Локальная тренировка включает бесконечные ресурсы до отключения. Её результаты не попадают в общий рейтинг.')]],
