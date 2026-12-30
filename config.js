@@ -14,4 +14,5 @@ window.PIXWAR_DISCORD = { worker: 'https://pixel-war-auth.arturhamina.workers.de
 window.PIXWAR_SHOP = { endpoint: 'https://pixel-war-auth.arturhamina.workers.dev' };
 // начало сезона 2: 27 декабря 00:00 по Хельсинки (26 декабря 22:00 UTC) — выбрал Артур.
 // Этот же час берёт сервер магазина (payments/deploy.sh пишет его в next.js): менять вместе и выкладывать оба.
-window.PIXWAR_NEXT={1:1798322400000};
+// Сезон 3: 8 января 2027, 19:00 по Хельсинки (17:00 UTC) — дату выбрал Артур; до него с 3 по 6 января «Битва за Европу».
+window.PIXWAR_NEXT={1:1798322400000,2:1799427600000};
