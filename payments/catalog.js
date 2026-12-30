@@ -3,14 +3,23 @@
 (function (root) {
   'use strict';
   const DAY=86400000, LIMIT=5;
+  // поля: цена в центах, русское и английское имя, дни, бомбы, энергия, навсегда, минуты безлимита, набеги, снят с продажи
+  // Снятые с продажи остаются в списке: по ним могли прийти оплаченные раньше заказы. Цену и состав старых товаров не менять, для нового набора нужен новый код.
   const goods={
+    first:[99,'Первый поход','Starter pack',0,10,100,0,10,0],
+    inf10:[149,'Безлимит на 10 минут','10 minutes unlimited',0,0,0,0,10,0],
+    inf30:[299,'Безлимит на 30 минут','30 minutes unlimited',0,0,0,0,30,0],
+    e200:[99,'200 энергии','200 energy',0,0,200],
+    b10:[99,'10 бомб','10 bombs',0,10,0],
+    b35:[299,'35 бомб','35 bombs',0,35,0],
+    raid3:[99,'3 набега ботов','3 bot raids',0,0,0,0,0,3],
     pass:[599,'Сезонный пропуск','Season pass',28,3,0],
     command:[999,'Набор командующего','Commander pack',28,10,0],
     upgrade:[400,'Стать командующим','Upgrade to Commander',0,7,0],
-    starter:[99,'Первый поход','Starter pack',0,2,20],
-    bombs3:[99,'3 бомбы','3 bombs',0,3,0],
-    bombs10:[299,'10 бомб','10 bombs',0,10,0],
-    refill:[99,'30 энергии','30 energy',0,0,30],
+    starter:[99,'Первый поход','Starter pack',0,2,20,0,0,0,1],
+    bombs3:[99,'3 бомбы','3 bombs',0,3,0,0,0,0,1],
+    bombs10:[299,'10 бомб','10 bombs',0,10,0,0,0,0,1],
+    refill:[99,'30 энергии','30 energy',0,0,30,0,0,0,1],
     // донатные звания игры (те же, что выдаёт владелец): 30 дней, бонусы не складываются со званием за игру
     don1:[200,'Сторонник','Supporter',30,0,0],
     don2:[500,'Знаменосец','Standard-bearer',30,0,0],
@@ -24,12 +33,12 @@
     lookcard:[399,'Фоны и рамки карточки','Card backgrounds and frames',0,0,0,1],
   };
   const FOREVER=Date.UTC(2100,0,1);
-  const catalog=Object.fromEntries(Object.entries(goods).map(([id,[price,ru,en,days,bombs,energy,forever]])=>
-    [id,Object.freeze({id,price,ru,en,days,bombs,energy,...(forever?{forever:true}:{})})]));
+  const catalog=Object.fromEntries(Object.entries(goods).map(([id,[price,ru,en,days,bombs,energy,forever,inf,raids,old]])=>
+    [id,Object.freeze({id,price,ru,en,days,bombs,energy,...(forever?{forever:true}:{}),...(inf?{inf}:{}),...(raids?{raids}:{}),...(old?{old:true}:{})})]));
   Object.freeze(catalog);
   const iso=t=>new Date(t).toISOString().slice(0,10);
   const amount=id=>'$'+(catalog[id].price/100).toFixed(2);
-  const initial=()=>({bombs:0,energy:0,once:{},redeemed:{},history:[]});
+  const initial=()=>({bombs:0,energy:0,inf:0,raids:0,once:{},redeemed:{},history:[]});
   const empty=u=>({u,periods:[],drops:[]});
   function perks(book,t){
     // tier — пропуск (1) или набор командующего (2); don — купленное донатное звание (1–5).
@@ -49,9 +58,9 @@
     return value;
   }
   function quote(id,wallet,book,t){
-    if (!Object.hasOwn(catalog,id)) throw Error('unknown');
+    if (!Object.hasOwn(catalog,id)||catalog[id].old) throw Error('unknown');
     const active=perks(book,t);
-    if (id==='starter'&&wallet.once?.[id]) throw Error('owned');
+    if (id==='first'&&wallet.once?.[id]) throw Error('owned');
     if (id==='upgrade'&&active.tier!==1) throw Error('no-pass');
     if ((id==='pass'||id==='command')&&active.tier) throw Error('owned');
     // звание того же уровня можно продлить заранее (новые 30 дней начнутся после текущих), ниже текущего — не нужно
@@ -69,24 +78,29 @@
     let from=t; if(/^don/.test(k)) for(const p of book.periods) if(p.k===k&&p.to>from&&p.from<=from) from=p.to;
     const to=order.id==='upgrade'?order.passEnd:item.forever?FOREVER:item.days?from+item.days*DAY:0;
     if(to) book.periods.push({k,from,to,start:order.passStart||from});
-    if (k==='starter') wallet.once[k]=true;
+    if (k==='starter'||k==='first') wallet.once[k]=true;
     wallet.bombs+=item.bombs; wallet.energy+=item.energy;
+    // у кошельков, созданных раньше, этих двух полей ещё нет
+    wallet.inf=(wallet.inf||0)+(item.inf||0); wallet.raids=(wallet.raids||0)+(item.raids||0);
     wallet.history=[{id:order.id,price:order.price,t,to},...wallet.history].slice(0,24);
   }
+  const PART={bombs:1,energy:50,inf:10,raids:1};
   function redeem(wallet,book,kind,season,t){
     if (!Number.isSafeInteger(season?.start)||!Number.isInteger(season.n)||t<season.start||t>=season.start+7*DAY) throw Error('season');
-    if (!['bombs','energy'].includes(kind)) throw Error('unknown');
-    const qty=kind==='bombs'?1:Math.min(10,wallet.energy);
-    if (!qty||wallet[kind]<qty) throw Error('empty');
+    if (!Object.hasOwn(PART,kind)) throw Error('unknown');
+    // за одно нажатие: бомба, набег, до 50 энергии или до 10 минут безлимита
+    const qty=Math.min(PART[kind],wallet[kind]||0);
+    if (!qty) throw Error('empty');
     if (wallet.redeemed.day!==iso(t)) wallet.redeemed={day:iso(t),bombs:0,energy:0};
-    wallet.redeemed[kind]++; // только счёт: дневного лимита на перенос купленного нет
+    wallet.redeemed[kind]=(wallet.redeemed[kind]||0)+1; // только счёт: дневного лимита на перенос купленного нет
     wallet[kind]-=qty;
     // ход игрока отмечен его часами: если они отстают от сервера на несколько секунд, ход сразу после
     // переноса не должен отклоняться при пересчёте карты, поэтому перенос датируется на 30 с раньше
     book.drops.push({kind,qty,at:Math.max(season.start,t-30000),start:season.start,n:season.n});
     return qty;
   }
-  // «Принять» после покупки: всё купленное этим заказом сразу попадает в сезон, без дневного лимита переносов
+  // «Принять» после покупки: бомбы и энергия этого заказа сразу попадают в сезон.
+  // Безлимит и набеги остаются в резерве: момент и цель игрок выбирает сам.
   function accept(wallet,book,id,season,t){
     if (!Number.isSafeInteger(season?.start)||!Number.isInteger(season.n)||t<season.start||t>=season.start+7*DAY) throw Error('season');
     const item=catalog[id],out={bombs:0,energy:0};
@@ -99,9 +113,16 @@
     return out;
   }
   function drops(book,season,t){
-    const v={bombs:0,energy:0};
-    for(const d of book?.drops||[]) if(d.at<=t&&d.n===season.n&&d.start===season.start) v[d.kind]+=d.qty;
+    const v={bombs:0,energy:0,raids:0};
+    for(const d of book?.drops||[]) if(d.at<=t&&d.n===season.n&&d.start===season.start&&d.kind in v) v[d.kind]+=d.qty;
     return v;
+  }
+  // До какого момента действует купленный безлимит (0 — не включён). Включённый поверх идущего продлевает его.
+  // Перенос датируется на 30 с раньше настоящего времени (см. redeem), поэтому эти полминуты добавляются к сроку.
+  function infEnd(book,season,t){
+    let end=0;
+    for(const d of book?.drops||[]) if(d.kind==='inf'&&d.at<=t&&d.n===season.n&&d.start===season.start) end=d.at>=end?d.at+30000+d.qty*60000:end+d.qty*60000;
+    return end>t?end:0;
   }
   // Break the recharge interval at every start/end, including purchases during an absence.
   function boundaries(book,from,to){
@@ -167,6 +188,6 @@
     }
     return list;
   }
-  const api=Object.freeze({DAY,LIMIT,FOREVER,catalog,amount,initial,empty,perks,quote,grant,redeem,accept,drops,boundaries,reward,goals,swaps,HIT_DAY,goalDone,track,advance,claim,iso});
+  const api=Object.freeze({DAY,LIMIT,FOREVER,catalog,amount,initial,empty,perks,quote,grant,redeem,accept,drops,infEnd,PART,boundaries,reward,goals,swaps,HIT_DAY,goalDone,track,advance,claim,iso});
   if(typeof module==='object'&&module.exports)module.exports=api;else root.PWStore=api;
 })(globalThis);

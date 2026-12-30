@@ -62,3 +62,26 @@
 @media(prefers-reduced-motion:reduce){#pwbuy .pwb{animation:none}}
 
 .pw-law{font-size:14px;line-height:1.6;margin:16px 0 4px;color:#56626A}.pw-law a{color:#194f93;overflow-wrap:anywhere}
+
+/* новый магазин: разделы, плитки и звания */
+.pw-jump{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:0 0 12px}
+.pw-jump .pw-btn{padding:6px 2px;min-height:40px;font-size:13px;background:#fff}
+.pw-wrap [id^=pws-]{scroll-margin-top:8px}
+.pw-first ul{list-style:none;margin:0 0 12px;padding:0;display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.pw-first li{background:#ffffff1c;border-radius:7px;padding:8px 4px;text-align:center;font-size:12.5px;line-height:1.3;color:#e4efff}
+.pw-first li b{display:block;font:700 24px/1.1 var(--disp,system-ui);color:#ffda8b}
+.pw-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
+.pw-tile{display:flex;flex-direction:column;background:#edf2f2;border:1px solid #b8c5cc;border-radius:10px;padding:11px;position:relative}
+.pw-tile.inf{background:#fff4d8;border-color:#dcb866}
+.pw-tile>i{position:absolute;right:10px;top:10px;color:#234c78}.pw-tile.inf>i{color:#8a5a00}
+.pw-tile>i svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.pw-tile>b{font:700 23px/1.1 var(--disp,system-ui);letter-spacing:.02em}
+.pw-tile>span{font-weight:700;font-size:13.5px;margin-top:3px}
+.pw-tile>small{flex:1;margin:4px 0 9px;color:#4c5c6b}
+.pw-tile .pw-btn{width:100%;background:#1a508f;color:#fff;border-color:#174985}
+.pw-rank{border:1px solid #b8c5cc;border-radius:10px;padding:11px 12px;margin-top:8px;background:#fbfcfb}
+.pw-rank>div{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.pw-rank>div>b{font-size:15.5px}.pw-rank .pw-btn{min-width:84px}
+.pw-wrap .pw-rank p{margin:7px 0 0;font-weight:700;color:#1d5c3c;font-size:13.5px}
+
+.pw-shut{margin:8px 0;padding:8px 10px;border-left:4px solid #C98A12;background:#F6E7C2;color:#5B3E04}
