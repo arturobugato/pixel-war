@@ -5,7 +5,10 @@
   const $ = s => document.querySelector(s);
   const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   // ---------- язык: английский у всех, чей браузер не на русском (или выбран вручную в Штабе) ----------
+  // europe-map.html: карта турнира только для просмотра, открывается в рамке внутри игры (см. euViewPage)
+  const VIEW = !!window.PIXWAR_VIEW;
   const LANG = (() => {
+    if (VIEW) return /[?&]l=ru/.test(location.search) ? 'ru' : 'en';
     if (window.PIXWAR_LANG === 'ru') return 'ru'; // адрес /ru/
     try { const v = localStorage.getItem('pixwar-lang'); if (v === 'ru' || v === 'en') return v; } catch (e) { /* */ }
     const l = String((navigator.languages && navigator.languages[0]) || navigator.language || 'ru').toLowerCase();
@@ -46,7 +49,7 @@
   // В турнире у всех одно и то же: стартовый набор 50 ходов (полный запас 20 и ещё 30 сверху) и 3 бомбы, запас 20 и одна скорость.
   // Звания, серия дней, приглашения и донат на бой не влияют. Обоз, покупки и подарки ходов работают с первого дня
   const EU_CAP = 20, EU_KIT = 30, EU_BOMB = 3;
-  const euNow = () => Date.now() >= EU_T0 && Date.now() < EU_T2 && !/[?&]world=1/.test(location.search), EUM = euNow(), SDAYS = EUM ? 3 : 7;
+  const euNow = () => Date.now() >= EU_T0 && Date.now() < EU_T2 && !/[?&]world=1/.test(location.search), EUM = VIEW || euNow(), SDAYS = EUM ? 3 : 7;
   const REGEN = 8000, BASE_MAX = 10, SEASON = SDAYS * 864e5, BOT_SLOW = 2.5, LOG_CAP = 240000;
   const WATER = 0, GRAY = 255;
   let LAND = 0, W = null, C = [null], N = 0, own, orig, COLS = 0, ROWS = 0, S = 1, cities = [];
@@ -622,7 +625,7 @@
   }
   function setView(x, y, w) {
     const cx0 = x + w / 2, cy0 = y + w * CH / CW / 2;
-    w = Math.max(W.W / 160, Math.min(W.W * 1.05, w));
+    w = Math.max(W.W / 160, Math.min(W.W * (VIEW ? 3 : 1.05), w));
     const h = w * CH / CW;
     x = cx0 - w / 2; y = cy0 - h / 2;
     // идёт смена масштаба: готовые холсты моря и берега пока растягиваются, чётко перерисуются, когда масштаб замрёт
@@ -1038,10 +1041,11 @@
       const margin=(CW-$('#lbox').getBoundingClientRect().width)/2;
       boxes.push([-1e6,-1e6,margin+10,1e6],[CW-margin-10,-1e6,1e6,1e6],[0,0,CW,76],[0,CH-74,CW,CH]);
     }
-    labDrawn.clear(); labOff.clear();
+    labDrawn.clear(); labOff.clear(); if (VIEW) labLog = [];
     // порядок важности: твоя страна → столицы → другие страны → остальные города
     const myL = labels.filter(L => L.c === me), others = labels.filter(L => L.c !== me);
     const shown = [];
+    if (VIEW) evFade(g);
     if (EUM && !towns) euTowns();
     for (const c of EUM ? towns : cities) {
       const need = EUM ? (c.cap ? 0.8 : c.big ? 2.2 : c.pop >= 500 ? 3.4 : c.pop >= 120 ? Math.max(4.6, Math.min(7, c.zm)) : Math.max(6.4, Math.min(9, c.zm))) : c.cap ? 2.6 : Math.max(c.zm, c.pop >= 500 ? 4 : 6);
@@ -1056,6 +1060,7 @@
     cityLabels(g, caps, boxes, hit);
     countryLabels(g, kp, others, boxes, hit);
     roamNames(g, kp, boxes, hit);
+    if (VIEW) evMarks(g, kp, boxes);
     cityLabels(g, rest, boxes, hit);
   }
   // города турнира: рисунок из eu-cities.png, под ним название; взятый город минуту горит, потом над ним флаг захватчика
@@ -1387,6 +1392,7 @@
   // и стоит там, пока это место на виду, чтобы не дёргаться при каждом сдвиге карты.
   const labOff = new Set(), roam = new Map(); let roamT = 0, hudT = -1e9, hudR = [];
   function hudRects() {
+    if (VIEW) return evR;
     const now = performance.now(); if (now - hudT < 400) return hudR; hudT = now; hudR = [];
     const o = cv.fx.getBoundingClientRect();
     for (const q of ['#me', '#mepr', '#tactics', '#lvl', '#season', '#storm', '#coord', '.ctl', '.dock', '#energy', '#legend', '#sheet', '#upd', '#feed']) {
@@ -1726,6 +1732,7 @@
   }
   const WHY = { out: T('Страна выбыла: высадиться можно, когда пройдут 12 часов'), sea: T('Это море — его не закрасить'), gray: T('Эта земля вне игры'), own: T('Это уже твоя клетка'), far: T('Далеко: красить можно только клетки рядом со своей территорией или на том конце морского пути'), nome: T('Нажми — посмотреть эту страну') };
   function onHover(e) {
+    if (VIEW) return;
     if ((e.pointerType === 'mouse') !== xyMouse) { xyMouse = e.pointerType === 'mouse'; xyCell = -1; req(); }
     if (e.pointerType !== 'mouse' || lapse) return;
     const i = cellAt(e.clientX, e.clientY);
@@ -4707,7 +4714,7 @@
     } else if (mus.paused) musPlay();
   }
   function musSet(on) { musOn = on; try { localStorage.setItem('pixwar-music', on ? '1' : '0'); } catch (e) { /* */ } if (on) { musStart(); musVol(musLvl(), 1); } else if (mus) mus.pause(); }
-  for (const ev of ['pointerup', 'keydown']) window.addEventListener(ev, () => { if (!touched) { touched = true; setTimeout(() => { if (sndOn) for (const k in JING) if (JING[k] < 3) jingLoad(k); }, 8000); } if (musOn && (!mus || mus.paused)) musStart(); }, true);
+  for (const ev of ['pointerup', 'keydown']) window.addEventListener(ev, () => { if (VIEW) return; if (!touched) { touched = true; setTimeout(() => { if (sndOn) for (const k in JING) if (JING[k] < 3) jingLoad(k); }, 8000); } if (musOn && (!mus || mus.paused)) musStart(); }, true);
   document.addEventListener('visibilitychange', () => { if (!mus) return; if (document.hidden) mus.pause(); else { ac0(); musPlay(); } });
 
   // ---------- судьба городов и стран: слышат только проигравшая и победившая стороны ----------
@@ -4813,7 +4820,7 @@
   const CHUTE = '<svg class="chute" viewBox="0 0 220 150" aria-hidden="true"><path class="ln" d="M12 74L88 148M66 74L98 148M110 70V148M154 74L122 148M208 74L132 148"/><path class="cn" d="M8 76C8 30 52 4 110 4s102 26 102 72c-14-12-36-12-50 0-14-12-36-12-52 0-16-12-38-12-52 0-14-12-36-12-50 0z"/><path class="cs" d="M58 76C58 34 78 8 110 4c32 4 52 30 52 72-14-12-36-12-52 0-16-12-38-12-52 0z"/><path class="ln" d="M58 76C58 34 78 8 110 4M162 76C162 34 142 8 110 4M110 4v72"/></svg>';
   let CR = null, ARR = null, crThen = null, arrT = [];
   // занят ли экран окном, поверх которого ящик показывать нельзя
-  const crBusy = () => !$('#chestov').hidden || !!document.querySelector('#namebox,#quiz,#pwbuy,#sndbox,#pinbox,#invbox,#giftbox,#sendbox,#dcbox,#mail,#euwin') || !$('#news').hidden || !$('#cer').hidden || !$('#start').hidden || !$('#over').hidden;
+  const crBusy = () => !$('#chestov').hidden || !!document.querySelector('#namebox,#quiz,#pwbuy,#sndbox,#pinbox,#invbox,#giftbox,#sendbox,#dcbox,#mail,#euwin,#eudone') || !$('#news').hidden || !$('#cer').hidden || !$('#start').hidden || !$('#over').hidden;
   // ящик спускается на парашюте поверх карты и ждёт, пока его вскроют; then — что показать после
   function crateArrive(k, then) {
     const ov = $('#chestov'), day = k === 'c';
@@ -6427,7 +6434,7 @@
   }
   // ---------- запуск ----------
   async function start() {
-    const capP = connectCaps().catch(()=>null); // подключение к общей карте идёт, пока грузится сетка
+    const capP = VIEW ? null : connectCaps().catch(()=>null); // подключение к общей карте идёт, пока грузится сетка
     try { W = await load(); } catch (e) { onDbErr(T('Не удалось загрузить карту. Проверь файлы игры.')); return; }
     COLS = W.COLS; ROWS = W.ROWS; S = W.S;
     if (LANG === 'en' && W.en) { Object.assign(EN.city, W.en); Object.assign(EN.strait, W.sea); }
@@ -6449,6 +6456,7 @@
     for (let i = 0; i < own.length; i++) pix(gimg, i, own[i]);
     CW = stage.clientWidth || 1; CH = stage.clientHeight || 1;
     view.w = W.W; resize(); fitWorld(0); computeLabels();
+    if (VIEW) { euViewPage(); return; }
     quiz.fromUrl();
     $('#load').textContent = T('Подключаюсь к общей карте…');
     const live = await capP;
@@ -7059,6 +7067,7 @@
     clearTarget();capTick(false);renderEnergy();renderMe();saveSoon();req();
   }
   function tap(px,py,pt){
+    if(VIEW){evTap(px,py);return}
     if(lapse){if(stage.classList.contains('clean'))cleanMode(false);return}
     const j=cellAt(px,py);if(j<0||!W||liveLoading)return;
     if(GF.arm&&amOwner){godPick(j);return}
@@ -9259,7 +9268,7 @@
   async function euSend(act, c) {
     if (euBusy) return; const A = window.PIXWAR_SITE && window.PIXWAR_AUTH; if (A && A.member && !A.member()) { closeNews(); A.gate({ reason: 'sign' }); return; }
     euBusy = true; euErr = ''; euDraw();
-    try { await store.post('eu', { act, c }); if (act === 'take') { euL = Object.fromEntries(Object.entries(euL).filter(([, v]) => v[0] !== uid)); euL[c] = [uid, Date.now()]; euV = 'info'; jingle('city-won'); toast(T('Место твоё: ') + euName(c), false, 3500); } else { delete euL[euMine()]; } euSel = ''; }
+    try { await store.post('eu', { act, c }); if (act === 'take') { euL = Object.fromEntries(Object.entries(euL).filter(([, v]) => v[0] !== uid)); euL[c] = [uid, Date.now()]; euBusy = false; euSel = ''; const more = loreOpen; loreOpen = false; closeNews(); euDone(c, more); return; } else { delete euL[euMine()]; } euSel = ''; }
     catch (z) { euErr = ({ taken: T('Эту страну только что заняли. Выбери другую'), closed: T('Турнир уже начался, запись закрыта'), login: T('Сначала войди в игру'), name: T('Сначала выбери себе ник') })[z && z.message] || T('Не получилось. Попробуй ещё раз'); if (z && z.message === 'taken') euSel = ''; }
     euBusy = false; const el = document.querySelector('#news .nwcard.eu'); if (el && euV === 'info') el.innerHTML = ''; euDraw();
   }
@@ -9360,23 +9369,28 @@
   }
   let euWS = null; // открытое окно: выбранная страна, список, ошибка
   function euWinTick() {
-    const el = $('#euwin'); if (!el) return; const p = euwParts(), w = [T('день'), T('дня'), T('дней'), T('час'), T('часа'), T('часов'), T('минута'), T('минуты'), T('минут'), T('секунда'), T('секунды'), T('секунд')];
-    el.querySelectorAll('.ewc div').forEach((z, k) => { const n = k ? two(p[k]) : String(p[k]); if (z.firstChild.textContent !== n) { z.firstChild.textContent = n; z.lastChild.textContent = plural(p[k], w[k * 3], w[k * 3 + 1], w[k * 3 + 2]); } });
+    const el = $('#euwin'); if (!el) return; euwCount(el); { const q = el.querySelector('.ewk'), y = innerWidth > 760 ? el.querySelector('.ewh').getBoundingClientRect().bottom + 'px' : ''; if (q.style.top !== y) q.style.top = y; }
     const key = JSON.stringify([Object.entries(euL).map(([c, v]) => c + v[0]).sort(), euWS.sel, euWS.list, euWS.err, euBusy, names.size]); if (key !== euWS.key) { euWS.key = key; euWinDraw(); }
   }
-  // цвета как на карте турнира: золотая — твоя, цветные заняты, тёмные свободны; белая обводка — выбранная
-  function euWinMap() {
-    const M = euWS && euWS.M, cv = document.querySelector('#euwin canvas'); if (!M || !cv) return; if (cv.width !== M.w) { cv.width = M.w; cv.height = M.h; }
-    const g = cv.getContext('2d'), im = g.createImageData(M.w, M.h), px = new Uint32Array(im.data.buffer), a = M.a, W2 = M.w, hex = (r, q, b) => (255 << 24 | b << 16 | q << 8 | r) >>> 0, me1 = euMine(), P = euWS.P, col = P.map(z => { const c = z.id === me1 ? [242, 182, 50] : euL[z.id] ? z.col.map(v => v * 0.8 + 40 | 0) : [52, 70, 112]; return hex(c[0], c[1], c[2]); }), sel = P.findIndex(z => z.id === euWS.sel) + 1, far = hex(20, 32, 58), edge = hex(14, 22, 44), coast = hex(130, 160, 214), white = hex(255, 255, 255);
-    for (let i = 0; i < a.length; i++) { const v = a[i]; if (!v) continue; if (v === 255) { px[i] = far; continue; } const e = a[i + 1], f = a[i + W2], q = a[i - 1], u = a[i - W2], sea = !e || !f || !q || !u; px[i] = v === sel && (e !== v || f !== v || q !== v || u !== v) ? white : sea ? coast : e !== v || f !== v ? edge : col[v - 1]; }
-    // обводка выбранной страны потолще, чтобы её было видно на телефоне
-    if (sel) for (let i = W2; i < a.length - W2; i++) if (a[i] !== sel && a[i] !== 0 && (a[i + 1] === sel || a[i - 1] === sel || a[i + W2] === sel || a[i - W2] === sel)) px[i] = white;
-    g.putImageData(im, 0, 0);
-    cv.parentNode.querySelector('.ewf').innerHTML = P.filter(z => euL[z.id] || z.id === euWS.sel).map(z => '<span class="' + (z.id === me1 ? 'me' : z.id === euWS.sel ? 'on' : '') + '" style="left:' + z.x + '%;top:' + z.y + '%">' + euFlag(z.id, z.id === me1 || z.id === euWS.sel ? 20 : 14) + '</span>').join('');
+  function euwCount(el) {
+    const p = euwParts(), w = [T('день'), T('дня'), T('дней'), T('час'), T('часа'), T('часов'), T('минута'), T('минуты'), T('минут'), T('секунда'), T('секунды'), T('секунд')];
+    el.querySelectorAll('.ewc div').forEach((z, k) => { const n = k ? two(p[k]) : String(p[k]); if (z.firstChild.textContent !== n) { z.firstChild.textContent = n; z.lastChild.textContent = plural(p[k], w[k * 3], w[k * 3 + 1], w[k * 3 + 2]); } });
   }
+  // карта в рамке — настоящая карта турнира (europe-map.html). Ей говорим, кто где записан, она отвечает нажатиями
+  const euwPost = m => { const f = $('#euwin iframe'); if (f && euWS && euWS.ready) f.contentWindow.postMessage({ pw: 1, ...m }, location.origin); };
+  function euWinPush() {
+    const el = $('#euwin'); if (!el || !euWS.ready) return; const m = euMine(), L = {}; for (const c of EU_IDS) if (euL[c]) L[c] = c === m ? T('Ты') : publicName(euL[c][0]);
+    const top = Math.round(el.querySelector('.ewh').getBoundingClientRect().bottom), low = Math.round(innerHeight - el.querySelector('.ewk').getBoundingClientRect().top), wide = innerWidth > 760, d = { l: L, me: m, sel: euWS.sel, top: wide ? 70 : top, bottom: wide ? 24 : euWS.list ? 24 : low }, key = JSON.stringify(d); if (key !== euWS.sent) { euWS.sent = key; euwPost({ t: 'set', ...d }); }
+  }
+  addEventListener('message', e => {
+    const el = $('#euwin'), d = e.data; if (!el || e.origin !== location.origin || !d || d.pw !== 1 || e.source !== el.querySelector('iframe').contentWindow) return;
+    if (d.t === 'ready') { euWS.ready = true; el.classList.add('ok'); euWinPush(); }
+    else if (d.t === 'tap' && !euBusy) { const c = EU_IDS.includes(d.c) ? d.c : ''; if (c) SFX.tick(1); euWS.sel = c; euWS.err = ''; euWS.list = false; euWinTick(); }
+    else if (d.t === 'esc') el.close2();
+  });
   function euWinDraw() {
     const el = $('#euwin'), box = el.querySelector('.ewb'), m = euMine(), c = euWS.sel, o = c && euL[c], n = EU_IDS.filter(q => euL[q]).length, btn = (k, t, cls = '') => '<button type="button" class="' + cls + '" data-ew="' + k + '"' + (euBusy ? ' disabled' : '') + '>' + esc(t) + '</button>';
-    el.classList.toggle('list', euWS.list); el.querySelector('.ewg').innerHTML = '<span class="a">' + esc(T('твоя')) + '</span><span class="b">' + esc(T('занято: ') + n + T(' из ') + EU_IDS.length) + '</span><span class="c">' + esc(T('свободные')) + '</span>';
+    el.classList.toggle('list', euWS.list); el.querySelector('.ewg').textContent = T('Занято ') + n + T(' из ') + EU_IDS.length;
     const row = (f, a, b, x) => '<div class="ewm">' + f + '<span><small>' + esc(a) + '</small><b>' + esc(b) + '</b></span>' + x + '</div>';
     let h = '';
     if (euWS.list) h = '<div class="ewl">' + EU_IDS.slice().sort((a, b) => !!euL[a] - !!euL[b] || euName(a).localeCompare(euName(b), LANG)).map(q => '<button type="button" data-ew="sel" data-c="' + q + '"' + (euL[q] && q !== m ? ' disabled' : '') + '>' + euFlag(q, 15) + '<b>' + esc(euName(q)) + '</b>' + (euL[q] ? '<small>' + esc(q === m ? T('твоя') : publicName(euL[q][0])) + '</small>' : '') + '</button>').join('') + '</div>' + btn('map', T('Показать карту'), 'ink');
@@ -9385,36 +9399,111 @@
     else if (c) h = row(euFlag(c, 24), m ? T('Сменить страну на') : T('Занять страну'), euName(c), '') + '<div class="ew2">' + btn('no', T('Отмена')) + btn('take', euBusy ? T('Занимаю…') : m ? T('Сменить') : T('Занять'), 'gold') + '</div>';
     else h = m ? row(euFlag(m, 24), T('Твоя страна'), euName(m), btn('list', T('Сменить'))) : row('', T('Страна ещё не выбрана'), T('Выбери на карте'), btn('list', T('Списком')));
     if (euWS.err) h += '<p class="ewe" role="alert">' + esc(euWS.err) + '</p>';
-    if (!c && !euWS.list) h += '<p class="ewn">' + esc(m ? T('Нажми на свободную страну, чтобы сменить её. Флаг на карте значит, что страна занята.') : T('Нажми на свободную страну, чтобы занять её. Флаг на карте значит, что страна занята.')) + '</p><div class="ew2">' + btn('info', T('Правила турнира')) + btn('intro', T('Смотреть заставку')) + '</div>';
+    if (!c && !euWS.list) h += '<p class="ewn">' + esc(m ? T('Чтобы сменить страну, нажми на свободную. Под занятой написан ник игрока.') : T('Нажми на свободную страну, чтобы занять её. Под занятой написан ник игрока.')) + '</p><div class="ew2">' + btn('info', T('Правила турнира'), 'lnk') + btn('intro', T('Смотреть заставку'), 'lnk') + '</div>';
     const f = document.activeElement && box.contains(document.activeElement) ? document.activeElement.dataset.ew : '', y = (box.querySelector('.ewl') || {}).scrollTop || 0; box.innerHTML = h; const l = box.querySelector('.ewl'); if (l) l.scrollTop = y; if (f) { const b = box.querySelector('[data-ew="' + f + '"]') || box.querySelector('button'); if (b) b.focus({ preventScroll: true }); }
-    euWinMap();
+    euWinPush();
   }
   async function euWinSend(act, c) {
     if (euBusy) return; const A = window.PIXWAR_SITE && window.PIXWAR_AUTH; if (A && A.member && !A.member()) { $('#euwin').close2(); A.gate({ reason: 'sign' }); return; }
     euBusy = true; euWS.err = ''; euWinTick();
-    try { await store.post('eu', { act, c }); const L = Object.fromEntries(Object.entries(euL).filter(([, v]) => v[0] !== uid)); if (act === 'take') L[c] = [uid, Date.now()]; euL = L; if (euWS) euWS.sel = ''; if (act === 'take') { jingle('city-won'); toast(T('Место твоё: ') + euName(c), false, 3500); } }
+    try { await store.post('eu', { act, c }); const L = Object.fromEntries(Object.entries(euL).filter(([, v]) => v[0] !== uid)); if (act === 'take') L[c] = [uid, Date.now()]; euL = L; if (euWS) euWS.sel = ''; if (act === 'take') { euBusy = false; if ($('#euwin')) $('#euwin').close2(); euWidget(); euDone(c); return; } }
     catch (z) { if (euWS) { euWS.err = ({ taken: T('Эту страну только что заняли. Выбери другую'), closed: T('Турнир уже начался, запись закрыта'), login: T('Сначала войди в игру'), name: T('Сначала выбери себе ник') })[z && z.message] || T('Не получилось. Попробуй ещё раз'); if (z && z.message === 'taken') euWS.sel = ''; } }
     euBusy = false; euWidget();
   }
   function euWin() {
     if ($('#euwin') || !euOpen()) return; closeMenus(); euWatch(); refreshNames(); const back = document.activeElement, el = document.createElement('div'); el.id = 'euwin'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-labelledby', 'ewh');
     const d0 = new Date(EU_T0).toLocaleString(LOC, { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
-    el.innerHTML = '<div class="ewk"><button type="button" class="ewx" data-ew="x" aria-label="' + esc(T('Закрыть')) + '">×</button><h2 id="ewh">' + esc(T('Битва за Европу')) + '</h2><p class="ewday">' + esc(d0.charAt(0).toUpperCase() + d0.slice(1)) + '</p><div class="ewc" role="timer" aria-label="' + esc(T('До начала турнира')) + '">' + '<div><b></b><span></span></div>'.repeat(4) + '</div><div class="ewp"><div class="ewi"><canvas role="img" aria-label="' + esc(T('Карта турнира: занятые и свободные страны')) + '"></canvas><div class="ewf" aria-hidden="true"></div></div></div><div class="ewg"></div><div class="ewb"></div></div>';
+    el.innerHTML = '<div class="ewmap"><iframe title="' + esc(T('Карта турнира')) + '" src="' + (window.PIXWAR_SITE ? '/' : '') + 'europe-map.html?l=' + LANG + '&v=' + encodeURIComponent(window.PIXWAR_BUILD || '') + '"></iframe><p class="ewld" role="status">' + spinHtml + esc(T('Загружаю карту…')) + '</p></div>' +
+      '<div class="ewh"><div class="ewt1"><h2 id="ewh">' + esc(T('Битва за Европу')) + '</h2><p class="ewday">' + esc(d0.charAt(0).toUpperCase() + d0.slice(1)) + '</p></div><div class="ewc" role="timer" aria-label="' + esc(T('До начала турнира')) + '">' + '<div><b></b><span></span></div>'.repeat(4) + '</div><button type="button" class="ewx" data-ew="x" aria-label="' + esc(T('Закрыть')) + '">×</button></div>' +
+      '<div class="ewz"><button type="button" data-ew="in" aria-label="' + esc(T('Приблизить')) + '">+</button><button type="button" data-ew="out" aria-label="' + esc(T('Отдалить')) + '">−</button><button type="button" class="s" data-ew="fit">' + esc(T('Вся карта')) + '</button></div><div class="ewk"><p class="ewg"></p><div class="ewb"></div></div>';
     // клавиатура работает и тогда, когда нажали на карту и фокус ушёл с кнопок
     const esc2 = e => { if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); close(); } }; window.addEventListener('keydown', esc2, true);
     const close = el.close2 = () => { window.removeEventListener('keydown', esc2, true); el.remove(); euWS = null; if (back && back.isConnected && back.focus) back.focus({ preventScroll: true }); };
-    euWS = { sel: '', list: false, err: '', key: '', M: null, P: EU_POS.split(' ').map(q => { const m = q.slice(9).split(','); return { id: q.slice(0, 3), col: [0, 2, 4].map(k => parseInt(q.slice(3 + k, 5 + k), 16)), x: +m[0], y: +m[1] }; }) };
-    document.body.appendChild(el); euWinTick(); el.querySelector('.ewx').focus({ preventScroll: true }); euInLoad().then(M => { if (!euWS || !M) { if (euWS) { euWS.list = true; euWinTick(); } return; } euWS.M = M; euWinMap(); });
+    euWS = { sel: '', list: false, err: '', key: '', ready: false, sent: '' };
+    document.body.appendChild(el); euWinTick(); el.querySelector('.ewx').focus({ preventScroll: true }); setTimeout(() => { if (euWS && $('#euwin') === el && !euWS.ready) { el.querySelector('.ewld').textContent = T('Карта не загрузилась. Выбрать страну можно списком.'); euWS.list = true; euWinTick(); } }, 25000);
     el.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Tab') { const L = [...el.querySelectorAll('button:not([disabled])')], i = L.indexOf(document.activeElement); if (e.shiftKey ? i <= 0 : i === L.length - 1) { e.preventDefault(); L[e.shiftKey ? L.length - 1 : 0].focus(); } } });
     el.addEventListener('click', e => {
-      if (e.target === el) return close(); const b = e.target.closest('[data-ew]');
-      if (!b) { // нажали на карту: маленькую страну ищем рядом с пальцем
-        const cv = el.querySelector('canvas'), M = euWS.M; if (e.target !== cv || !M || euBusy) return; const r = cv.getBoundingClientRect(), x = (e.clientX - r.left) / r.width, y = (e.clientY - r.top) / r.height, k = M.a[Math.floor(y * M.h) * M.w + Math.floor(x * M.w)], n = new Int32Array(256); for (const v of M.a) n[v]++;
-        let c = k && k < 255 ? euWS.P[k - 1].id : ''; let bd = 15; euWS.P.forEach((z, q) => { if (n[q + 1] > 1500 && c) return; const d = Math.hypot((z.x / 100 - x) * r.width, (z.y / 100 - y) * r.height); if (d < bd) { bd = d; c = z.id; } }); if (c) { euWS.sel = c; euWS.err = ''; SFX.tick(1); } else euWS.sel = ''; euWinTick(); return;
-      }
-      const k = b.dataset.ew; if (b.disabled) return; if (k === 'x') close(); else if (k === 'no') { euWS.sel = ''; euWS.err = ''; } else if (k === 'list') { euWS.list = true; euWS.err = ''; } else if (k === 'map') euWS.list = false; else if (k === 'sel') { euWS.sel = b.dataset.c; euWS.list = false; }
+      const b = e.target.closest('[data-ew]'); if (!b || b.disabled) return;
+      const k = b.dataset.ew; if (k === 'x') close(); else if (k === 'in' || k === 'out') euwPost({ t: 'zoom', f: k === 'in' ? 1.6 : 0.625 }); else if (k === 'fit') euwPost({ t: 'fit' }); else if (k === 'no') { euWS.sel = ''; euWS.err = ''; } else if (k === 'list') { euWS.list = true; euWS.err = ''; } else if (k === 'map') euWS.list = false; else if (k === 'sel') { euWS.sel = b.dataset.c; euWS.list = false; euWinTick(); euwPost({ t: 'go', c: b.dataset.c }); }
       else if (k === 'take' && euWS.sel) euWinSend('take', euWS.sel); else if (k === 'leave') euWinSend('leave', ''); else if (k === 'info') { close(); euShow(false); } else if (k === 'intro') { close(); euIntro(false); }
       euWinTick();
+    });
+  }
+  // ---------- сама страница просмотра: движок карты турнира без сезона, базы и ходов ----------
+  let evS = { l: {}, me: '', sel: '', top: 0, bottom: 0 }, evR = [];
+  const evSend = m => { try { parent.postMessage({ pw: 1, ...m }, location.origin); } catch (e) { /* открыли саму страницу, а не в игре */ } };
+  function evFly(x0, y0, x1, y1, pad, ms) { // прямоугольник карты — в середину места между шапкой и нижней карточкой
+    const h = Math.max(120, CH - evS.top - evS.bottom), w = Math.max((x1 - x0) * pad, (y1 - y0) * pad * CW / h), u = w / CW; flyTo((x0 + x1) / 2 - w / 2, (y0 + y1) / 2 - (evS.top + h / 2) * u, w, ms);
+  }
+  const evFit = ms => evFly(0, 0, W.W, W.H, 1.02, ms);
+  function evGo(c) { const L = mainCells(c); if (!L.length) return; let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9; for (const i of L) { const [x, y] = xyOf(i); x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x + S); y1 = Math.max(y1, y + S); } const m = Math.max(0, W.W / 9 - (x1 - x0)) / 2; evFly(x0 - m, y0, x1 + m, y1, 1.9, 700); }
+  function evTap(px, py) {
+    const j = cellAt(px, py), r = cv.fx.getBoundingClientRect(); let c = j >= 0 && land(own[j]) ? own[j] : 0, bd = 20;
+    // маленькую страну ищем рядом с пальцем
+    if (!c || cellsOf[c].length > 700) for (const L of labels) if (L.main && cellsOf[L.c].length < 700) { const d = Math.hypot(sx(L.x) + r.left - px, sy(L.y) + r.top - py) - Math.sqrt(cellsOf[L.c].length) * S * k() / 2; if (d < bd) { bd = d; c = L.c; } }
+    evSend({ t: 'tap', c: c ? C[c].id : '' });
+  }
+  // ник под названием занятой страны; названия не видно — золотая точка на её месте
+  function evMarks(g, kp, boxes) {
+    g.save(); g.textAlign = 'center'; g.textBaseline = 'middle';
+    for (const [id, nm] of Object.entries(evS.l)) {
+      const c = C.findIndex(x => x && x.id === id); if (c < 1) continue; const mine = id === evS.me; let q = null; for (const l of labLog || []) if (l[0] === c && (!q || l[2] > q[2])) q = l;
+      if (q) {
+        const fs = Math.max(11, Math.min(14, q[2] * 0.7)), txt = nm.length > 16 ? nm.slice(0, 15) + '…' : nm; g.font = '600 ' + fs.toFixed(1) + 'px "Golos Text", system-ui, sans-serif';
+        const w = g.measureText(txt).width + fs + 13, h = fs + 8, x = q[3] - w / 2, y = q[1][3] + 1; boxes.push([x, y, x + w, y + h]);
+        g.beginPath(); g.roundRect(x, y, w, h, h / 2); g.fillStyle = mine ? '#F2B632' : 'rgba(246,247,243,.95)'; g.fill(); g.lineWidth = 1.2; g.strokeStyle = '#1D2224'; g.stroke(); evMan(g, x + 7 + fs * 0.35, y + h / 2, fs * 0.42, mine ? '#1D2224' : '#B47A10'); g.fillStyle = '#1D2224'; g.textAlign = 'left'; g.fillText(txt, x + 9 + fs * 0.85, y + h / 2 + 0.5); g.textAlign = 'center';
+      } else { const L = labels.find(z => z.c === c && z.main); if (!L) continue; const x = sx(L.x), y = sy(L.y); if (x < 0 || y < 0 || x > CW || y > CH) continue; g.beginPath(); g.arc(x, y, 7.5, 0, 6.29); g.fillStyle = mine ? '#F2B632' : '#F6F7F3'; g.fill(); g.lineWidth = 1.2; g.strokeStyle = '#1D2224'; g.stroke(); evMan(g, x, y, 4, mine ? '#1D2224' : '#B47A10'); boxes.push([x - 8, y - 8, x + 8, y + 8]); }
+    }
+    g.restore();
+  }
+  // края карты уходят в темноту, а не обрываются
+  function evFade(g) {
+    const x0 = sx(0), y0 = sy(0), x1 = sx(W.W), y1 = sy(W.H), d = (x1 - x0) * 0.025, c = a => 'rgba(10,20,40,' + a + ')';
+    for (const [ax, ay, bx, by, x, y, w, h] of [[x0, 0, x0 + d, 0, x0 - 1, y0, d + 1, y1 - y0], [x1, 0, x1 - d, 0, x1 - d, y0, d + 1, y1 - y0], [0, y0, 0, y0 + d, x0, y0 - 1, x1 - x0, d + 1], [0, y1, 0, y1 - d, x0, y1 - d, x1 - x0, d + 1]]) { const q = g.createLinearGradient(ax, ay, bx, by); q.addColorStop(0, c(1)); q.addColorStop(1, c(0)); g.fillStyle = q; g.fillRect(x, y, w, h); }
+  }
+  function evMan(g, x, y, r, col) { g.fillStyle = col; g.beginPath(); g.arc(x, y - r * 0.45, r * 0.5, 0, 6.29); g.fill(); g.beginPath(); g.arc(x, y + r * 0.95, r * 0.9, Math.PI, 0); g.fill(); }
+  function euViewPage() {
+    stage.classList.add('eum', 'euview'); $('#load').hidden = true; focus = false; focusTick(true); evFit(0);
+    let first = true; new ResizeObserver(() => { resize(); evFit(0); }).observe(stage);
+    addEventListener('message', e => {
+      const d = e.data; if (e.origin !== location.origin || e.source !== parent || !d || d.pw !== 1) return;
+      if (d.t === 'set') {
+        const n = evS.top !== d.top || evS.bottom !== d.bottom, c = C.findIndex(x => x && x.id === (d.sel || d.me)); evS = { l: d.l || {}, me: d.me || '', sel: d.sel || '', top: d.top | 0, bottom: d.bottom | 0 };
+        evR = [[0, 0, CW, evS.top], [0, CH - evS.bottom, CW, CH]]; me = Math.max(0, c); myDirty = true; focusTick(true); if (first) { first = false; evFit(0); } else if (n) vecDirty = true; req();
+      } else if (d.t === 'zoom') { const w = view.w / d.f, u = w / CW, y = evS.top + (CH - evS.top - evS.bottom) / 2; flyTo(view.x + view.w / 2 - w / 2, view.y + y * view.w / CW - y * u, w, 260); }
+      else if (d.t === 'fit') evFit(500); else if (d.t === 'go') { const c = C.findIndex(x => x && x.id === d.c); if (c > 0) evGo(c); }
+    });
+    // клавиши самой игры здесь не нужны: Escape закрывает карту, остальное гасим
+    addEventListener('keydown', e => { e.stopImmediatePropagation(); if (e.key === 'Escape') evSend({ t: 'esc' }); }, true);
+    try { document.fonts.ready.then(() => { vecDirty = true; req(); }); } catch (e) { /* */ }
+    requestAnimationFrame(() => requestAnimationFrame(() => evSend({ t: 'ready' })));
+  }
+  // «Вы записались как …»: окно сразу после выбора страны, с отсчётом до старта
+  function euDone(c, more) {
+    if (!euOpen()) return; $('#eudone')?.close2(); closeMenus(); jingle('city-won');
+    const back = document.activeElement, el = document.createElement('div'), nm = euName(c); el.id = 'eudone'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-labelledby', 'edh');
+    const d0 = new Date(EU_T0).toLocaleString(LOC, { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
+    el.innerHTML = '<div class="ewk"><button type="button" class="ewx" data-ed="x" aria-label="' + esc(T('Закрыть')) + '">×</button><p class="edk">' + esc(T('Битва за Европу')) + '</p><div class="edm"><canvas aria-hidden="true"></canvas><span class="edf">' + euFlag(c, 40) + '</span></div>' +
+      '<h2 id="edh"><small>' + esc(T('Вы записались как')) + '</small> <b' + (nm.length > 14 ? ' class="s"' : '') + '>' + esc(nm) + '</b></h2><p class="edt">' + esc(T('До начала турнира осталось')) + '</p><div class="ewc" role="timer" aria-label="' + esc(T('До начала турнира осталось')) + '">' + '<div><b></b><span></span></div>'.repeat(4) + '</div>' +
+      '<p class="ewday">' + esc(T('Старт: ') + d0) + '</p><div class="edb"><button type="button" class="gold" data-ed="x">' + esc(T('К карте')) + '</button><button type="button" class="lnk" data-ed="map">' + esc(T('Сменить страну')) + '</button></div></div>';
+    const tick = () => { if (!euOpen()) return close(); euwCount(el); }, iv = setInterval(tick, 500);
+    const key = e => { if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); close(); } }; window.addEventListener('keydown', key, true);
+    const close = el.close2 = () => { clearInterval(iv); window.removeEventListener('keydown', key, true); el.remove(); if (back && back.isConnected && back.focus) back.focus({ preventScroll: true }); if (more) { more = false; setTimeout(newsAuto, 500); } };
+    el.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Tab') { const L = [...el.querySelectorAll('button')], i = L.indexOf(document.activeElement); if (e.shiftKey ? i <= 0 : i === L.length - 1) { e.preventDefault(); L[e.shiftKey ? L.length - 1 : 0].focus(); } } });
+    el.addEventListener('click', e => { const b = e.target.closest('[data-ed]'); if (e.target === el || b && b.dataset.ed === 'x') close(); else if (b) { close(); euWin(); } });
+    document.body.appendChild(el); euwCount(el); el.querySelector('.gold').focus({ preventScroll: true });
+    // страна крупно на ночной карте: золотая с белым краем, соседи тёмные
+    euInLoad().then(M => {
+      const cv = el.querySelector('canvas'); if (!M || !cv) { el.querySelector('.edm').classList.add('no'); return; } const n = EU_POS.split(' ').findIndex(q => q.slice(0, 3) === c) + 1, a = M.a, w = M.w, h = M.h, B = new Map(), seen = new Uint8Array(a.length); let big = null;
+      // самый большой кусок страны, чтобы острова не отодвигали её от середины
+      for (let i = 0; i < a.length; i++) if (a[i] === n && !seen[i]) { const q = [i]; seen[i] = 1; let x0 = w, x1 = 0, y0 = h, y1 = 0; for (let k = 0; k < q.length; k++) { const j = q[k], x = j % w, y = j / w | 0; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; for (const z of [j - 1, j + 1, j - w, j + w]) if (z >= 0 && z < a.length && a[z] === n && !seen[z]) { seen[z] = 1; q.push(z); } } if (!big || q.length > big[0]) big = [q.length, x0, x1, y0, y1]; }
+      if (!big) { el.querySelector('.edm').classList.add('no'); return; }
+      const W = 480, H = 200, sw = Math.min(w, Math.max(48, (big[2] - big[1] + 1) * 1.7, (big[4] - big[3] + 1) * 1.35 * W / H)), k = sw / W, cx = (big[1] + big[2] + 1) / 2, cy = (big[3] + big[4] + 1) / 2, fit = (v, m) => Math.max(0, Math.min(m, v)), ox = fit(cx - sw / 2, w - sw), oy = fit(cy - sw * H / W / 2, h - sw * H / W), bh = (big[4] - big[3] + 1) / k, fl = el.querySelector('.edf'); cv.width = W; cv.height = H;
+      const g = cv.getContext('2d'), im = g.createImageData(W, H), px = new Uint32Array(im.data.buffer), at = (x, y) => { x = Math.floor(ox + x * k); y = Math.floor(oy + y * k); return x < 0 || y < 0 || x >= w || y >= h ? 0 : a[y * w + x]; }, hex = (r, q, b) => (255 << 24 | b << 16 | q << 8 | r) >>> 0, SEA = hex(10, 20, 40), GOLD = hex(242, 182, 50), LAND = hex(52, 70, 112), FAR = hex(20, 32, 58), EDGE = hex(14, 22, 44), COAST = hex(130, 160, 214), WHITE = hex(255, 255, 255);
+      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const v = at(x, y), N = [at(x + 2, y), at(x - 2, y), at(x, y + 2), at(x, y - 2)], out = N.some(q => q !== v); px[y * W + x] = v === n ? out ? WHITE : GOLD : !v ? SEA : v === 255 ? FAR : out ? N.includes(0) ? COAST : EDGE : LAND; }
+      g.putImageData(im, 0, 0);
+      // флаг в середине страны, а у маленькой над ней, чтобы не закрывал
+      fl.style.left = (cx - ox) / k / W * 100 + '%'; fl.style.top = Math.max(18, ((cy - oy) / k - (bh < 95 || (big[2] - big[1] + 1) / k < 120 ? bh / 2 + 34 : 0)) / H * 100) + '%';
     });
   }
   setInterval(() => { try { euWidget(); } catch (e) { /* виджет не должен мешать игре */ } }, 1000);
@@ -9916,6 +10005,7 @@
     strikeAs: (id, j) => { const c = C.findIndex(o => o && o.id === id); const r = strike(c, j, false, c === me ? 'me' : 'bot', c === me ? 'me' : 'bot'); capTick(); myDirty = vecDirty = true; req(); return r.taken.length; },
     flagURL: (id, h) => flagBitmap(id, h).toDataURL('image/png'),
     hideUI: on => { document.body.classList.toggle('tclean', !!on); return true; },
+    toScreen: (x, y) => { const r = cv.fx.getBoundingClientRect(); return [r.left + sx(x), r.top + sy(y)]; },
     frame: () => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))),
     cellPx: () => +(k() * S).toFixed(1),
     pcOpen: u => { openProfile(u); return !$('#pcard').hidden; }, vsOf: u => { const p = players.get(safeId(u)); return p && p.vs; },
