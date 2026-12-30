@@ -51,8 +51,9 @@ window.createPWStore=function(host){
     pass:t('28 дней · 3 бомбы · задания дня и награды за уровни','28 days · 3 bombs · daily goals and level rewards'),
     command:t('Весь пропуск, 10 бомб, сразу пять уровней, корона, личный таймлапс и боевой отчёт.','Full pass, 10 bombs, five levels at once, a crown, a personal replay and battle report.'),
     upgrade:t('Ещё 7 бомб, пять уровней и всё, что даёт набор командующего, до конца текущего пропуска.','7 more bombs, five levels and everything in the Commander pack until your current pass expires.'),
-    inf10:t('Энергия не тратится: крась без остановки','Energy isn\'t spent: paint non-stop'),
-    inf30:t('Три включения по 10 минут, когда захочешь','Three runs of 10 minutes, whenever you like'),
+    inf1:t('Энергия не тратится: крась без остановки','Energy isn\'t spent: paint non-stop'),
+    inf2:t('Две минуты подряд. Включишь, когда захочешь','Two minutes in a row, whenever you like'),
+    inf3:t('Три минуты подряд. Минута выходит дешевле всего','Three minutes in a row, the lowest price per minute'),
     e200:t('200 ударов. Тратятся, когда закончится обычная энергия','200 hits. Used when your normal energy runs out'),
     b10:t('Каждая берёт до 9 клеток','Each takes up to 9 tiles'),
     b35:t('Каждая берёт до 9 клеток','Each takes up to 9 tiles'),
@@ -79,6 +80,8 @@ window.createPWStore=function(host){
   const opened=()=>demo||!host.shop2||host.shop2()<=Date.now();
   // за одно нажатие: сколько уйдёт из резерва
   const part=k=>Math.min(S.PART[k],wallet[k]||0);
+  const minW=n=>en?n+(n===1?' minute':' minutes'):n+(n===1?' минуту':n<5?' минуты':' минут');
+  const infOn=n=>t('Безлимит включён на ','Unlimited energy is on for ')+minW(n),infGo=n=>t('Включить ','Start ')+minW(n);
   const names={offers:t('Магазин','Shop'),reserve:t('Резерв','Reserve'),report:t('Отчёт','Report')};
   function canBuy(id){
     if(!demo&&!(endpoint&&pay.open)||!opened())return false;
@@ -109,12 +112,13 @@ window.createPWStore=function(host){
     return `<div class="pw-rank"><div><b>${host.donStar(k)} ${product('don'+k)}</b>${buy('don'+k)}</div><p>${top.map(esc).join('. ')}.</p><small>${rest.map(esc).join(' · ')}</small></div>`;
   }
   function offers(a){
-    const pack=a.tier===1?'upgrade':'command',first=!wallet.once?.first;
+    const pack=a.tier===1?'upgrade':'command',first=!wallet.once?.first&&!wallet.once?.start;
     const jump=[['fight',t('Для боя','Battle')],['pass',t('Пропуск','Pass')],['ranks',t('Звания','Ranks')],['look',t('Вид','Style')]];
     return `<div class="pw-jump" role="group" aria-label="${t('Разделы магазина','Shop sections')}">${jump.map(([k,l])=>button('go-'+k,l)).join('')}</div>
-    <div id="pws-fight">${first?`<section class="pw-pass pw-first"><small>${t('ОДИН РАЗ НА АККАУНТ','ONCE PER ACCOUNT')}</small><h3>${product('first')}</h3><ul><li><b>10</b> ${t('бомб','bombs')}</li><li><b>100</b> ${t('энергии','energy')}</li><li><b>10</b> ${t('минут безлимита','unlimited minutes')}</li></ul>${buy('first','gold')}</section>`:''}
+    <div id="pws-fight">${first?`<section class="pw-pass pw-first"><small>${t('ОДИН РАЗ НА АККАУНТ','ONCE PER ACCOUNT')}</small><h3>${product('start')}</h3><ul><li><b>10</b> ${t('бомб','bombs')}</li><li><b>100</b> ${t('энергии','energy')}</li><li><b>1</b> ${t('минута безлимита','unlimited minute')}</li></ul>${buy('start','gold')}</section>`:''}
     <h4>${t('Для боя','For battle')}</h4>
-    <div class="pw-grid">${['inf10','inf30','e200','raid3','b10','b35'].map(tile).join('')}</div>
+    <div class="pw-grid g3">${['inf1','inf2','inf3'].map(tile).join('')}</div>
+    <div class="pw-grid">${['e200','raid3','b10','b35'].map(tile).join('')}</div>
     <p class="pw-note">${t('Всё лежит в резерве, пока сам не применишь, и не сгорает между сезонами.','Everything waits in Reserve until you use it and carries over between seasons.')}</p></div>
     <div id="pws-pass"><h4>${t('Сезонный пропуск','Season pass')}</h4>
     <section class="pw-pass">
@@ -454,9 +458,9 @@ window.createPWStore=function(host){
     const item=S.catalog[it.id],g=host.state(),now=item.bombs||item.energy,later=!now&&(item.inf||item.raids),stuff=now||later,icon=/^look/.test(it.id)?host.lookIcon(it.id):/^don/.test(it.id)?(host.donStar?host.donStar(Number(it.id.slice(3))):'★'):stuff?iconOf(item):'★';
     const got=[item.bombs?'+'+bombsTxt(item.bombs):'',item.energy?'+'+item.energy+' '+t('энергии','energy'):'',item.inf?t('безлимит на ','unlimited for ')+item.inf+t(' мин',' min'):''].filter(Boolean).join(' · ');
     const el=box=document.createElement('div');el.id='pwbuy';el.setAttribute('role','dialog');el.setAttribute('aria-modal','true');el.setAttribute('aria-labelledby','pwbuyh');
-    el.innerHTML=`<div class="pwb"><small>${t('Оплата прошла','Payment received')}</small><i>${icon||'★'}</i><h2 id="pwbuyh">${t('Ты купил: ','You bought: ')}${product(it.id)}</h2>${got&&it.id==='first'?`<b class="pwn">${got}</b>`:''}
-      <p>${!stuff?t('Уже действует. Спасибо за поддержку!','Already active. Thank you for the support!'):!g.active?t('Сезон сейчас не идёт. Покупка подождёт в резерве.','No season is running. Your purchase will wait in Reserve.'):item.inf&&later?t('Включи, когда будешь готов: 10 минут энергия не тратится. Остальное подождёт в резерве.','Switch it on when you are ready: 10 minutes of free energy. Anything left waits in Reserve.'):item.raids?t('Выбери страну, и через минуту боты отрежут у неё край. Можно и позже, из резерва.','Pick a country and in a minute bots will cut into it. You can also do it later from Reserve.'):item.inf?t('Бомбы и энергия сразу появятся на карте, а безлимит подождёт в резерве.','Bombs and energy appear on the map right away; the unlimited time waits in Reserve.'):t('Прими, и они сразу появятся на карте. Действуют до конца сезона.','Accept and they appear on the map right away. Valid until the season ends.')}</p>
-      <p class="pwe" role="alert"></p><button type="button" class="btn gold" data-pwb="ok">${!later||!g.active?t('Принять','Accept'):item.inf?t('Включить 10 минут','Start 10 minutes'):t('Выбрать цель','Pick a target')}</button>${stuff&&g.active?`<button type="button" class="btn" data-pwb="keep">${t('Оставить в резерве','Keep in Reserve')}</button>`:''}</div>`;
+    el.innerHTML=`<div class="pwb"><small>${t('Оплата прошла','Payment received')}</small><i>${icon||'★'}</i><h2 id="pwbuyh">${t('Ты купил: ','You bought: ')}${product(it.id)}</h2>${got&&(it.id==='first'||it.id==='start')?`<b class="pwn">${got}</b>`:''}
+      <p>${!stuff?t('Уже действует. Спасибо за поддержку!','Already active. Thank you for the support!'):!g.active?t('Сезон сейчас не идёт. Покупка подождёт в резерве.','No season is running. Your purchase will wait in Reserve.'):item.inf&&later?t('Включи, когда будешь готов. Пока он идёт, энергия не тратится. Время идёт, даже если выйти из игры.','Switch it on when you are ready. While it runs, your energy isn’t spent. The clock keeps going even if you leave the game.'):item.raids?t('Выбери страну, и через минуту боты отрежут у неё край. Можно и позже, из резерва.','Pick a country and in a minute bots will cut into it. You can also do it later from Reserve.'):item.inf?t('Бомбы и энергия сразу появятся на карте, а безлимит подождёт в резерве.','Bombs and energy appear on the map right away; the unlimited time waits in Reserve.'):t('Прими, и они сразу появятся на карте. Действуют до конца сезона.','Accept and they appear on the map right away. Valid until the season ends.')}</p>
+      <p class="pwe" role="alert"></p><button type="button" class="btn gold" data-pwb="ok">${!later||!g.active?t('Принять','Accept'):item.inf?infGo(Math.min(item.inf,S.PART.inf)):t('Выбрать цель','Pick a target')}</button>${stuff&&g.active?`<button type="button" class="btn" data-pwb="keep">${t('Оставить в резерве','Keep in Reserve')}</button>`:''}</div>`;
     document.body.append(el);setTimeout(()=>el.querySelector('[data-pwb=ok]')?.focus({preventScroll:true}),50);
     el.addEventListener('keydown',e=>{e.stopPropagation();if(e.key==='Tab'){const f=[...el.querySelectorAll('button')],i=f.indexOf(document.activeElement);e.preventDefault();f[(i+(e.shiftKey?-1:1)+f.length)%f.length].focus()}});
     el.addEventListener('click',async e=>{
@@ -470,7 +474,7 @@ window.createPWStore=function(host){
         host.toast(n?t('На карте: +','On the map: +')+n:stuff?t('Покупка лежит в резерве','Your purchase is in Reserve'):product(it.id)+t(' — действует',' is active'),false,5000);
         rerender();inboxTick();
         // безлимит включаем сразу, для набега открываем выбор страны
-        if(go){if(item.raids)host.raid();else perform(async()=>{await action('use-inf');host.toast(t('Безлимит включён на 10 минут','Unlimited energy is on for 10 minutes'),false,4000)})}
+        if(go){if(item.raids)host.raid();else perform(async()=>{const m=part('inf');await action('use-inf');host.toast(infOn(m),false,4000)})}
         // купил оформление — сразу открываем редактор с тем, что примерял
         if(/^look|^don/.test(it.id)&&!box&&host.openLook)host.openLook();
       }catch(x){all.forEach(y=>y.disabled=false);el.querySelector('.pwe').textContent=(x.message!=='failed'&&errors[x.message])||t('Не получилось. Проверь связь и нажми ещё раз — покупка не пропадёт.','That didn’t work. Check your connection and try again — your purchase is safe.')}
@@ -499,7 +503,7 @@ window.createPWStore=function(host){
   }
   // запасы и покупка с нижней панели
   const canUse=k=>!demo&&walletOn&&readyForPayments&&!busy&&(wallet[k]||0)>0&&(opened()||k!=='inf'&&k!=='raids');
-  const useKind=k=>perform(async()=>{await action('use-'+k);host.toast(k==='bombs'?t('+1 бомба из резерва','+1 bomb from Reserve'):k==='inf'?t('Безлимит включён на 10 минут','Unlimited energy is on for 10 minutes'):t('Энергия из резерва добавлена','Energy added from Reserve'),false,3000)});
+  const useKind=k=>perform(async()=>{const m=part(k);await action('use-'+k);host.toast(k==='bombs'?t('+1 бомба из резерва','+1 bomb from Reserve'):k==='inf'?infOn(m):t('Энергия из резерва добавлена','Energy added from Reserve'),false,3000)});
   const buyNow=id=>perform(()=>action('buy-'+id));
   return {sig,canUse,useKind,buyNow,deploy,part,opened,payOpen:()=>pay.open,price,have:k=>wallet[k]||0,dc:()=>walletOn&&readyForPayments?wallet.dc||{}:null,_wallet:w=>{wallet=w;inboxTick()},post:request,sec:()=>walletOn&&readyForPayments?wallet.sec||[]:[],ml:()=>walletOn&&readyForPayments?wallet.ml||[]:[],so:()=>walletOn&&readyForPayments?wallet.so||[]:[],watch,start,book,view,progressView,levelState,mark,link,move,name,whenReady,ready:()=>effectsReady,inject,limitText:capText};
 };

@@ -6,9 +6,10 @@
   // поля: цена в центах, русское и английское имя, дни, бомбы, энергия, навсегда, минуты безлимита, набеги, снят с продажи
   // Снятые с продажи остаются в списке: по ним могли прийти оплаченные раньше заказы. Цену и состав старых товаров не менять, для нового набора нужен новый код.
   const goods={
-    first:[99,'Первый поход','Starter pack',0,10,100,0,10,0],
-    inf10:[149,'Безлимит на 10 минут','10 minutes unlimited',0,0,0,0,10,0],
-    inf30:[299,'Безлимит на 30 минут','30 minutes unlimited',0,0,0,0,30,0],
+    start:[99,'Первый поход','Starter pack',0,10,100,0,1,0],
+    inf1:[200,'Безлимит на 1 минуту','1 minute unlimited',0,0,0,0,1,0],
+    inf2:[350,'Безлимит на 2 минуты','2 minutes unlimited',0,0,0,0,2,0],
+    inf3:[500,'Безлимит на 3 минуты','3 minutes unlimited',0,0,0,0,3,0],
     e200:[99,'200 энергии','200 energy',0,0,200],
     b10:[99,'10 бомб','10 bombs',0,10,0],
     b35:[299,'35 бомб','35 bombs',0,35,0],
@@ -16,6 +17,9 @@
     pass:[599,'Сезонный пропуск','Season pass',28,3,0],
     command:[999,'Набор командующего','Commander pack',28,10,0],
     upgrade:[400,'Стать командующим','Upgrade to Commander',0,7,0],
+    first:[99,'Первый поход','Starter pack',0,10,100,0,10,0,1],
+    inf10:[149,'Безлимит на 10 минут','10 minutes unlimited',0,0,0,0,10,0,1],
+    inf30:[299,'Безлимит на 30 минут','30 minutes unlimited',0,0,0,0,30,0,1],
     starter:[99,'Первый поход','Starter pack',0,2,20,0,0,0,1],
     bombs3:[99,'3 бомбы','3 bombs',0,3,0,0,0,0,1],
     bombs10:[299,'10 бомб','10 bombs',0,10,0,0,0,0,1],
@@ -60,7 +64,7 @@
   function quote(id,wallet,book,t){
     if (!Object.hasOwn(catalog,id)||catalog[id].old) throw Error('unknown');
     const active=perks(book,t);
-    if (id==='first'&&wallet.once?.[id]) throw Error('owned');
+    if (id==='start'&&(wallet.once?.first||wallet.once?.start)) throw Error('owned');
     if (id==='upgrade'&&active.tier!==1) throw Error('no-pass');
     if ((id==='pass'||id==='command')&&active.tier) throw Error('owned');
     // звание того же уровня можно продлить заранее (новые 30 дней начнутся после текущих), ниже текущего — не нужно
@@ -78,17 +82,17 @@
     let from=t; if(/^don/.test(k)) for(const p of book.periods) if(p.k===k&&p.to>from&&p.from<=from) from=p.to;
     const to=order.id==='upgrade'?order.passEnd:item.forever?FOREVER:item.days?from+item.days*DAY:0;
     if(to) book.periods.push({k,from,to,start:order.passStart||from});
-    if (k==='starter'||k==='first') wallet.once[k]=true;
+    if (k==='starter'||k==='first'||k==='start') wallet.once[k]=true;
     wallet.bombs+=item.bombs; wallet.energy+=item.energy;
     // у кошельков, созданных раньше, этих двух полей ещё нет
     wallet.inf=(wallet.inf||0)+(item.inf||0); wallet.raids=(wallet.raids||0)+(item.raids||0);
     wallet.history=[{id:order.id,price:order.price,t,to},...wallet.history].slice(0,24);
   }
-  const PART={bombs:1,energy:50,inf:10,raids:1};
+  const PART={bombs:1,energy:50,inf:3,raids:1};
   function redeem(wallet,book,kind,season,t){
     if (!Number.isSafeInteger(season?.start)||!Number.isInteger(season.n)||t<season.start||t>=season.start+7*DAY) throw Error('season');
     if (!Object.hasOwn(PART,kind)) throw Error('unknown');
-    // за одно нажатие: бомба, набег, до 50 энергии или до 10 минут безлимита
+    // за одно нажатие: бомба, набег, до 50 энергии или до 3 минут безлимита
     const qty=Math.min(PART[kind],wallet[kind]||0);
     if (!qty) throw Error('empty');
     if (wallet.redeemed.day!==iso(t)) wallet.redeemed={day:iso(t),bombs:0,energy:0};
