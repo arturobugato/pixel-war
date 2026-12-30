@@ -5,7 +5,7 @@
 <script>window.PIXWAR_LANG="ru";try{localStorage.setItem("pixwar-lang","ru")}catch(e){}try{history.replaceState(null,"","/"+location.search+location.hash)}catch(e){}</script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Пиксельная война: захвати карту мира за свою страну</title>
-<meta name="pw-build" content="7cee75df">
+<meta name="pw-build" content="4ab369ea">
 <meta name="description" content="Бесплатная онлайн-игра про войну стран на настоящей карте мира. Выбери одну из 171 страны и двигай её границу по клеткам вместе с другими игроками. Без скачивания.">
 <link rel="canonical" href="https://pixelwargame.com/ru/">
 <link rel="alternate" hreflang="en" href="https://pixelwargame.com/">
@@ -666,6 +666,9 @@ img.flag{display:inline-block;vertical-align:-1px;margin-right:5px;border-radius
 .nwcard.lore p.eun{margin:0 0 10px;font-size:14.5px}.eug{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}.eug button{display:grid;justify-items:center;align-content:start;gap:4px;padding:9px 4px 7px;min-height:74px;background:#fff;border:1.5px solid rgba(29,34,36,.3);border-radius:4px;font:600 12.5px/1.2 var(--ui)}.eug button[aria-pressed=true]{border-color:var(--foe);box-shadow:0 0 0 2px var(--foe)}.eug button:disabled{opacity:1;background:rgba(29,34,36,.07);color:var(--muted);cursor:not-allowed}.eug button:disabled .flag{opacity:.45}.eug small{font-size:11.5px;font-weight:500;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .eug~.textlink{display:block;margin:10px auto 0;background:none;border:0;color:var(--foe);font:600 14px var(--ui);min-height:44px}.nwcard.lore p.euerr{color:var(--foe);font-weight:600}.eugo{position:sticky;bottom:0;display:grid;grid-template-columns:auto 1fr;margin:14px -20px 0}.nwcard.lore .eugo .btn{position:static;width:100%;margin:0;border-radius:0;padding:14px 18px}.eugo .btn:disabled{opacity:1;background:#59646B;border-color:#59646B;color:#fff}
 #stlive .eust{display:block;width:100%;margin-top:8px;padding:9px 12px;text-align:left;background:rgba(184,50,42,.08);border:1.5px solid var(--foe);border-radius:4px;color:var(--ink);font:500 14px/1.35 var(--ui)}#stlive .eust b{color:var(--foe)}
+#stage.eum{background:#0A1428}
+.eutop{list-style:none;margin:10px 0 0;padding:0;counter-reset:q;font-size:14.5px}.eutop li{counter-increment:q;display:grid;grid-template-columns:22px 1fr auto auto;gap:8px;align-items:center;padding:7px 4px;border-bottom:1px solid var(--line)}.eutop li::before{content:counter(q);color:var(--muted);font-weight:600}.eutop li:first-child{font-weight:700}.eutop small{font-size:13px;color:var(--ink2);max-width:120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.eutop b{font-variant-numeric:tabular-nums}.eutop .mine{background:rgba(36,87,166,.1)}
+#opn .ott.eu b{font-size:.72em}
 .eucard{position:relative;overflow:hidden;margin:12px 0 2px;min-height:196px;display:grid;grid-template-columns:auto 1fr;gap:16px;align-items:center;padding:16px 16px 14px;background:#0E1B33;color:#fff;border:2px solid #D9A02B;outline:1px solid rgba(242,182,50,.6);outline-offset:-7px}.eucard .eum{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}.eucard::before{content:"";position:absolute;inset:0;z-index:1;background:linear-gradient(90deg,rgba(9,18,38,.96) 48%,rgba(9,18,38,.62) 74%,rgba(9,18,38,.12))}.eucard::after{content:"";position:absolute;inset:-40% -60%;z-index:2;background:linear-gradient(115deg,transparent 44%,rgba(255,240,190,.28) 50%,transparent 56%);animation:eush 5.5s ease-in-out infinite}@keyframes eush{0%,35%{transform:translateX(-60%)}75%,100%{transform:translateX(60%)}}@media(prefers-reduced-motion:reduce){.eucard::after{animation:none;opacity:0}}
 .eucard>.eucup{position:relative;z-index:3;width:85px;height:100px;filter:drop-shadow(0 0 12px rgba(242,182,50,.55))}.eucard>div{position:relative;z-index:3}.eucard small{display:block;font:400 13px var(--disp);letter-spacing:.14em;text-transform:uppercase;color:#F2B632}.eucard strong{display:block;font:400 22px/1.1 var(--disp);letter-spacing:.05em;text-transform:uppercase;margin:1px 0 9px}.eucard b{display:block;font-size:17px;overflow-wrap:anywhere}.eucard p{margin:3px 0 0;font-size:14px;display:flex;align-items:center;gap:7px}.eucard em{display:block;margin-top:7px;font-style:normal;font-size:12.5px;color:#C9D3E6}.eucard .euno{position:absolute;z-index:3;right:14px;top:12px;font:400 13px var(--disp);letter-spacing:.08em;color:#FFE9A6}
 #pcard .pc[data-fr="8"]{border:9px solid transparent;--f:repeating-linear-gradient(45deg,#1B3F8F 0 10px,#F2B632 10px 13px,#173579 13px 23px,#FFE9A6 23px 25px);background:linear-gradient(#FBF8EE,#FBF8EE) padding-box,var(--f) border-box;box-shadow:0 0 0 2px #0E1B33,0 0 0 5px #F2B632,0 0 30px rgba(242,182,50,.75)}.lkf .fs[data-fr="8"]{border:6px solid #1B3F8F;box-shadow:0 0 0 2px #F2B632}
@@ -1566,7 +1569,7 @@ img.av{width:24px;height:24px;image-rendering:pixelated;border-radius:3px;vertic
 </style>
 <script src="/config.js?v=d9a7f00f"></script>
 <script src="/fb.js?v=84046b16"></script>
-<script src="/en.js?v=00e4ccca"></script>
+<script src="/en.js?v=53d82e60"></script>
 <script src="/news.js?v=c93c2298"></script>
 <script src="/qr.js?v=d894840b"></script>
 <script src="/payments/catalog.js?v=7fdb5f25"></script>
@@ -1575,8 +1578,8 @@ img.av{width:24px;height:24px;image-rendering:pixelated;border-radius:3px;vertic
 <script src="/store.js?v=92714398"></script>
 <script src="/quiz.js?v=9518fc7f"></script>
 <script src="/pen.js?v=b648e7cd"></script>
-<script src="/results.js?v=2cf16f2e"></script>
-<script src="/game.js?v=d17616cf"></script>
+<script src="/results.js?v=8230a12d"></script>
+<script src="/game.js?v=f5026598"></script>
 <script defer src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{"token": "ed4d61533bcb4823b5f036ac5a02ff21"}'></script>
 </body>
 </html>
