@@ -7,7 +7,7 @@ window.createPWStore=function(host){
     (location.protocol==='file:'&&window.PW_LOCAL_PREVIEW===true);
   const date=ms=>new Date(ms).toLocaleDateString(en?'en-GB':'ru-RU',{day:'numeric',month:'short'});
   const price=S.amount, product=id=>S.catalog[id][en?'en':'ru'];
-  const capText=t('Обычные бомбы: до 5 взрывов в сутки по UTC. Купленные — без лимита','Regular bombs: up to 5 blasts per UTC day. Bought bombs: no limit');
+  const capText=t('Обычных бомб можно взорвать 5 в день, новый день начинается в 00:00 UTC. Купленных — сколько угодно','Normal bombs: 5 a day, a new day starts at 00:00 UTC. Bought ones: as many as you like');
   const demoKey='pw-demo-shop-v1';
   let wallet=S.initial(),books=new Map(),tab='offers',busy=false,notice='';
   let playing=0,readyForPayments=false,effectsReady=false,unsubs=[];const waiters=[];
@@ -53,7 +53,7 @@ window.createPWStore=function(host){
     upgrade:t('Ещё 7 бомб, пять уровней и всё, что даёт набор командующего, до конца текущего пропуска.','7 more bombs, five levels and everything in the Commander pack until your current pass expires.'),
     inf10:t('Энергия не тратится: крась без остановки','Energy isn\'t spent: paint non-stop'),
     inf30:t('Три включения по 10 минут, когда захочешь','Three runs of 10 minutes, whenever you like'),
-    e200:t('200 ударов, тратятся после обычной энергии','200 hits, spent after your regular energy'),
+    e200:t('200 ударов. Тратятся, когда закончится обычная энергия','200 hits. Used when your normal energy runs out'),
     b10:t('Каждая берёт до 9 клеток','Each takes up to 9 tiles'),
     b35:t('Каждая берёт до 9 клеток','Each takes up to 9 tiles'),
     raid3:t('Боты отрывают край выбранной страны, до 60 клеток за набег','Bots tear off the edge of a country you choose, up to 60 tiles per raid'),
@@ -67,7 +67,7 @@ window.createPWStore=function(host){
   const labels={free:t('Бесплатно','Free'),paid:t('Пропуск','Pass'),coins:t('жетонов','tokens'),energy:t('энергии','energy'),bomb:t('бомбы','bombs'),frame:t('Рамка','Frame'),blast:t('Вспышка','Blast'),name:t('Золотое имя','Gold name'),medal:t('Медаль','Medal'),veteran:t('Ветеран фронта','Front veteran')};
   const goals={take:t('Взять клетки','Capture tiles'),back:t('Вернуть свои земли','Reclaim tiles'),defend:t('Ударить в зоне своей столицы','Strike in your capital zone'),hits:t('Ударить по клеткам','Hit tiles'),assist:t('Освободить родную клетку','Liberate a home tile'),
     more:t('Взять ещё больше клеток','Capture even more tiles'),quiz:t('Сыграть в «Угадай страну»','Play Guess the Country'),crate:t('Вскрыть ящик дня','Open the daily crate')};
-  const errors={login:t('Войди через Google или Discord.','Sign in with Google or Discord.'),empty:t('В резерве недостаточно предметов.','Not enough in reserve.'),limit:t('Дневной лимит исчерпан.','Daily limit reached.'),owned:t('Уже получено или есть более сильный бонус.','Already owned or covered by a better bonus.'),pending:t('Заверши или отмени прошлый заказ в разделе «Резерв».','Complete or cancel your previous order in Reserve.'),season:t('Для переноса выбери страну в активном сезоне.','Join a country in an active season to transfer items.'),expired:t('До конца пропуска осталось меньше 36 минут.','Your pass ends in under 36 minutes.'),config:t('Оплата не настроена.','Payments are not configured.'),review:t('Платёж на проверке. Повторно платить не нужно.','Payment under review. Do not pay again.'),failed:t('Нет подтверждения. Проверь заказ в разделе «Резерв».','No confirmation yet. Check Reserve for your order.')};
+  const errors={login:t('Войди через Google или Discord.','Sign in with Google or Discord.'),empty:t('В резерве столько нет.','You don’t have that many in reserve.'),limit:t('Дневной лимит исчерпан.','Daily limit reached.'),owned:t('Уже получено или есть более сильный бонус.','Already owned or covered by a better bonus.'),pending:t('Заверши или отмени прошлый заказ в разделе «Резерв».','Complete or cancel your previous order in Reserve.'),season:t('Сначала выбери страну, за которую играешь в этом сезоне.','First pick the country you play for this season.'),expired:t('До конца пропуска осталось меньше 36 минут.','Your pass ends in under 36 minutes.'),config:t('Оплата не настроена.','Payments are not configured.'),review:t('Платёж на проверке. Повторно платить не нужно.','Payment under review. Do not pay again.'),failed:t('Оплата ещё не подтвердилась. Проверь заказ в разделе «Резерв».','The payment is not confirmed yet. Check the order in Reserve.')};
   errors.tester=t('Оплата доступна только тестовому аккаунту.','Only the test account can make test payments.');
   errors.reconcile=t('Проверь предыдущий заказ в резерве.','Check your last order in Reserve.');
   errors.closed=t('Этот заказ уже закрыт. Проверь историю покупок.','That order is closed. Check your purchase history.');
@@ -126,7 +126,7 @@ window.createPWStore=function(host){
     </section>
     ${a.tier===2?'':`<section class="pw-command"><div><b>${product(pack)}</b> ${buy(pack,'ink')}</div><p>${info[pack]} ${a.tier===1?date(a.until):t('Срок 28 дней.','Valid for 28 days.')}</p></section>`}</div>
     <div id="pws-ranks"><h4>${t('Донатные звания · 30 дней','Supporter ranks · 30 days')}</h4>
-    <p class="pw-note">${t('Прибавка идёт сверх всего, что ты заработал игрой, и сверх общих пределов запаса и скорости.','The bonus comes on top of everything you earned by playing, beyond the usual energy and speed caps.')}</p>
+    <p class="pw-note">${t('Бонусы прибавляются ко всему, что ты заработал игрой, даже если там уже максимум.','The bonuses are added to everything you earned by playing, even if you are already at the maximum.')}</p>
     ${host.eum&&host.eum()?`<p class="pw-note pw-shut">${t('В турнире «Битва за Европу» условия у всех равные: звание не добавляет энергию, скорость и бомбы. Прибавка снова заработает на карте мира.','In the Battle for Europe everyone plays on equal terms: a rank adds no energy, speed or bombs. The bonus works again on the world map.')}</p>`:''}
     ${[1,2,3,4,5].map(rank).join('')}</div>
     <div id="pws-look"><h4>${t('Оформление профиля · навсегда','Profile style · forever')}</h4>
@@ -167,7 +167,7 @@ window.createPWStore=function(host){
         return `<div class="pw-line${ok?' ok':''}"><span>${id==='quiz'&&!ok?`<button type="button" class="linkbtn" data-qz="open">${goals[id]}</button>`:goals[id]}</span><b>${ok?'✓':(d[id]||0)+' / '+n}</b></div>`;
       }).join('')}
       ${g.lost||g.capital?'':`<p class="pw-note">${t('Твоя земля цела, поэтому заданий на её защиту сегодня нет.','Your home land is whole, so there are no missions to defend it.')}</p>`}
-      <p class="pw-note">${g.unlim?`<b>${t('Включён безлимит:','Unlimited mode is on:')}</b> ${t('задания дня засчитываются, а очков за отдельные удары и захваты нет.','daily missions count, but single hits and captures give no progress.')}`:t('За удар по клетке +2 к прогрессу, за захват +3, до 75 в день. Задание дня даёт +35. Все 30 уровней — примерно 12 дней игры.','Each tile hit gives +2 progress and each capture +3, up to 75 a day. A daily mission gives +35. All 30 levels take about 12 days of play.')} ${t('Задания обновляются в 00:00 UTC. Энергия выдаётся сухпайками по 10, остаток сохраняется.','Missions reset at 00:00 UTC. Energy becomes 10-unit rations. Remaining units carry over.')}</p>
+      <p class="pw-note">${g.unlim?`<b>${t('Включён безлимит:','Unlimited mode is on:')}</b> ${t('задания дня засчитываются, а очков за отдельные удары и захваты нет.','daily missions count, but single hits and captures give no progress.')}`:t('За удар по клетке +2 к прогрессу, за захват +3, до 75 в день. Задание дня даёт +35. Все 30 уровней — примерно 12 дней игры.','Each tile hit gives +2 progress and each capture +3, up to 75 a day. A daily mission gives +35. All 30 levels take about 12 days of play.')} ${t('Новые задания появляются в 00:00 UTC. Энергию за награды выдаём сухпайками по 10, лишнее не пропадёт.','New missions appear at 00:00 UTC. Reward energy comes as rations of 10, and nothing is lost.')}</p>
       <h4>${t('Награды за уровни','Level rewards')}</h4>
       <div class="pw-track"><b>№</b><b>${labels.free}</b><b>${labels.paid}</b>
       ${Array.from({length:30},(_,i)=>`<b class="${i<level?'done':''}${i===level-1?' now':''}">${i+1}</b>`+cell(i,'free')+cell(i,'paid')).join('')}</div>`;
@@ -188,13 +188,13 @@ window.createPWStore=function(host){
   function inventory(g,a){
     const spent=g.player?.storeDay===S.iso(Date.now())?g.player.storeCount:0,more=button('tab-offers',t('Купить','Buy'));
     return `<section class="pw-command"><b>${t('Резерв аккаунта','Account reserve')}</b>
-      <p>${t('Запас переносится между сезонами. После передачи на карту доступен до конца сезона. Сначала тратится обычный запас.','Reserves carry over. Supplies transferred to the map last until season end. Normal supplies are spent first.')}</p>
+      <p>${t('Резерв не сгорает между сезонами. То, что ты отправишь на карту, действует до конца сезона. Сначала тратятся обычные энергия и бомбы.','The reserve does not expire between seasons. What you send to the map lasts until the season ends. Normal energy and bombs are used first.')}</p>
       <div class="pw-item"><i>${INF}</i><div><b>${t('Безлимит','Unlimited')} · ${wallet.inf||0} ${t('мин','min')}</b><small>${host.infLeft&&host.infLeft()?t('Идёт, ещё ','Running, ')+Math.ceil(host.infLeft()/60000)+t(' мин',' min left'):t('Начнётся сразу, как включишь','Starts as soon as you switch it on')}</small></div>${wallet.inf?button('use-inf',t('Включить ','Start ')+part('inf')+t(' мин',' min'),'ink',!g.active||!opened()):more}</div>
       <div class="pw-item"><i>${RAID}</i><div><b>${t('Набеги ботов','Bot raids')} × ${(wallet.raids||0)+(g.inventory.raids||0)}</b><small>${t('Выбери страну, и боты нападут через минуту','Pick a country and bots attack in a minute')}</small></div>${(wallet.raids||0)+(g.inventory.raids||0)?button('raid-open',t('Выбрать цель','Pick a target'),'ink',!g.active||!opened()):more}</div>
       ${['bombs','energy'].map(k=>`<div class="pw-item"><i>${host.icons()[k==='bombs'?'bomb':'ration']}</i><div><b>${k==='energy'?t('Энергия','Energy'):t('Бомбы','Bombs')} × ${wallet[k]}</b><small>${t('На карте','On map')} +${g.inventory[k]}</small></div>
       ${wallet[k]?button('use-'+k,t('В бой +','Deploy +')+part(k),'ink',!g.active):more}</div>`).join('')}
       <p>${limitLabel()}${g.limitOn?' · '+spent+'/'+S.LIMIT:''}</p></section>
-      ${g.st?`<div class="pw-line">${t('Запас энергии','Energy cap')} <b>${g.max()}</b></div><div class="pw-line">${t('Время заряда','Recharge time')} <b>${(g.interval()/1000).toFixed(1)} ${t('с','s')}</b></div>`:''}
+      ${g.st?`<div class="pw-line">${t('Запас энергии','Energy cap')} <b>${g.max()}</b></div><div class="pw-line">${t('1 энергия копится за','1 energy refills in')} <b>${(g.interval()/1000).toFixed(1)} ${t('с','s')}</b></div>`:''}
       ${Object.entries(a.ends).map(([id,end])=>`<div class="pw-line">${product(id)} <b>${S.catalog[id]?.forever?t('навсегда','forever'):date(end)}</b></div>`).join('')}
       ${wallet.pending?button('verify',t('Проверить заказ','Check order'),'ink')+button('cancel',t('Отменить неоплаченный заказ','Cancel unpaid order')):''}
       <h4>${t('Последние покупки','Recent purchases')}</h4>
@@ -335,7 +335,7 @@ window.createPWStore=function(host){
     if(!order)return;
     const result=await request('verify',{order,cancel});
     tab='reserve';
-    notice=({paid:t('Заказ оплачен. Начисление подтверждено.','Payment confirmed. Items credited.'),pending:t('Ожидаем подтверждения Stripe.','Awaiting Stripe confirmation.'),expired:t('Заказ отменён или истёк.','Order cancelled or expired.'),review:errors.review})[result.status]||errors.failed;
+    notice=({paid:t('Оплата прошла, всё начислено.','Payment received, everything has been added.'),pending:t('Ждём, пока Stripe подтвердит оплату.','Waiting for Stripe to confirm the payment.'),expired:t('Заказ отменён или истёк.','Order cancelled or expired.'),review:errors.review})[result.status]||errors.failed;
   }
   function updateDemo(change){
     const w=structuredClone(wallet),b=structuredClone(book('local')||S.empty('local'));
@@ -381,7 +381,7 @@ window.createPWStore=function(host){
     if(verb==='use'){
       await deploy(k);
       if(k==='inf')host.close?.(); // панель убираем: время уже идёт, пора красить
-      notice=k==='inf'?t('Безлимит включён.','Unlimited energy is on.'):t('Запас передан в сезон.','Reserve deployed to this season.');
+      notice=k==='inf'?t('Безлимит включён.','Unlimited energy is on.'):t('Готово, всё уже на карте.','Done, everything is on the map.');
     }
     if(act==='cancel'||act==='verify')await verify(wallet.pending,act==='cancel');
     if(act==='export'&&perks().tier===2)download();
