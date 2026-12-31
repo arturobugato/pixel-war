@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Pixel War: Battle for Europe map</title>
 <meta name="robots" content="noindex">
-<meta name="pw-build" content="1f8fe166">
+<meta name="pw-build" content="ffcb6583">
 <!--SEO-->
 <link rel="icon" href="/favicon.ico?v=4" sizes="48x48">
 <link rel="icon" href="/icon.svg?v=4" type="image/svg+xml">
@@ -14,6 +14,7 @@
 <link rel="stylesheet" href="store.css?v=640845f7">
 <link rel="stylesheet" href="quiz.css?v=6b30a611">
 <link rel="stylesheet" href="mail.css?v=bf510daa">
+<link rel="stylesheet" href="duel.css?v=eef36113">
 <style>
 /* Облик «Штабная карта»: игра — печатный штабной лист настоящей карты мира, интерфейс — его поля.
    COLOUR бумага #EEF1EC/#F6F7F3, чернила #1D2224, море #BCD7E4; синий карандаш #2457A6 — своё и выбранное,
@@ -147,6 +148,7 @@ td.ff img,td.ff .chip{outline:2px solid #C9971E;outline-offset:1px}
   <div id="more" role="menu" hidden><button type="button" role="menuitem" data-open="legend">Условные знаки</button>
     <button type="button" role="menuitem" data-open="rules">Как играть</button>
     <button type="button" role="menuitem" data-x="eu" id="eumenu" hidden>Битва за Европу</button>
+    <button type="button" role="menuitem" data-x="duel" id="dlmenu">Дуэли</button>
     <button type="button" role="menuitem" data-x="send">Подарить ходы</button>
     <button type="button" role="menuitem" data-qz="open" class="phq">Угадай страну</button>
     <button type="button" role="menuitem" data-fun="al">Альбом трофеев</button>
@@ -1604,8 +1606,8 @@ img.av{width:24px;height:24px;image-rendering:pixelated;border-radius:3px;vertic
 @media(prefers-reduced-motion:reduce){#rushfx::after,#rushpop,#raid .rr,#raid .raid .ric{animation:none}#rushfx::after{opacity:.4}}
 </style>
 <script>window.PIXWAR_VIEW=1</script>
-<script src="en.js?v=4fce7169"></script>
-<script src="news.js?v=d4d34f32"></script>
+<script src="en.js?v=65454552"></script>
+<script src="news.js?v=bebf33b4"></script>
 <script src="qr.js?v=d894840b"></script>
 <script src="payments/catalog.js?v=4ec6864f"></script>
 <script src="sights.js?v=8d943fd1"></script>
@@ -1654,6 +1656,8 @@ img.av{width:24px;height:24px;image-rendering:pixelated;border-radius:3px;vertic
 </style>
 <script src="pen.js?v=b648e7cd"></script>
 <script src="mail.js?v=d4d17818"></script>
-<script src="game.js?v=5fb8f3ac"></script>
+<script src="duel-core.js?v=c0ca3eaa"></script>
+<script src="duel.js?v=9d19028f"></script>
+<script src="game.js?v=c85ace49"></script>
 </body>
 </html>

@@ -5,7 +5,7 @@
 <script>window.PIXWAR_LANG="ru";try{localStorage.setItem("pixwar-lang","ru")}catch(e){}try{history.replaceState(null,"","/"+location.search+location.hash)}catch(e){}</script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Пиксельная война: захвати карту мира за свою страну</title>
-<meta name="pw-build" content="1f8fe166">
+<meta name="pw-build" content="ffcb6583">
 <meta name="description" content="Бесплатная онлайн-игра про войну стран на настоящей карте мира. Выбери одну из 171 страны и двигай её границу по клеткам вместе с другими игроками. Без скачивания.">
 <link rel="canonical" href="https://pixelwargame.com/ru/">
 <link rel="alternate" hreflang="en" href="https://pixelwargame.com/">
@@ -30,6 +30,7 @@
 <link rel="stylesheet" href="/store.css?v=640845f7">
 <link rel="stylesheet" href="/quiz.css?v=6b30a611">
 <link rel="stylesheet" href="/mail.css?v=bf510daa">
+<link rel="stylesheet" href="/duel.css?v=eef36113">
 <style>
 /* Облик «Штабная карта»: игра — печатный штабной лист настоящей карты мира, интерфейс — его поля.
    COLOUR бумага #EEF1EC/#F6F7F3, чернила #1D2224, море #BCD7E4; синий карандаш #2457A6 — своё и выбранное,
@@ -163,6 +164,7 @@ td.ff img,td.ff .chip{outline:2px solid #C9971E;outline-offset:1px}
   <div id="more" role="menu" hidden><button type="button" role="menuitem" data-open="legend">Условные знаки</button>
     <button type="button" role="menuitem" data-open="rules">Как играть</button>
     <button type="button" role="menuitem" data-x="eu" id="eumenu" hidden>Битва за Европу</button>
+    <button type="button" role="menuitem" data-x="duel" id="dlmenu">Дуэли</button>
     <button type="button" role="menuitem" data-x="send">Подарить ходы</button>
     <button type="button" role="menuitem" data-qz="open" class="phq">Угадай страну</button>
     <button type="button" role="menuitem" data-fun="al">Альбом трофеев</button>
@@ -1620,9 +1622,9 @@ img.av{width:24px;height:24px;image-rendering:pixelated;border-radius:3px;vertic
 @media(prefers-reduced-motion:reduce){#rushfx::after,#rushpop,#raid .rr,#raid .raid .ric{animation:none}#rushfx::after{opacity:.4}}
 </style>
 <script src="/config.js?v=d9a7f00f"></script>
-<script src="/fb.js?v=c251776b"></script>
-<script src="/en.js?v=4fce7169"></script>
-<script src="/news.js?v=d4d34f32"></script>
+<script src="/fb.js?v=6a66aecc"></script>
+<script src="/en.js?v=65454552"></script>
+<script src="/news.js?v=bebf33b4"></script>
 <script src="/qr.js?v=d894840b"></script>
 <script src="/payments/catalog.js?v=4ec6864f"></script>
 <script src="/sights.js?v=8d943fd1"></script>
@@ -1671,8 +1673,10 @@ img.av{width:24px;height:24px;image-rendering:pixelated;border-radius:3px;vertic
 </style>
 <script src="/pen.js?v=b648e7cd"></script>
 <script src="/mail.js?v=d4d17818"></script>
-<script src="/results.js?v=44f690fa"></script>
-<script src="/game.js?v=5fb8f3ac"></script>
+<script src="/duel-core.js?v=c0ca3eaa"></script>
+<script src="/duel.js?v=9d19028f"></script>
+<script src="/results.js?v=c3d8d936"></script>
+<script src="/game.js?v=c85ace49"></script>
 <script defer src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{"token": "ed4d61533bcb4823b5f036ac5a02ff21"}'></script>
 </body>
 </html>

@@ -1832,14 +1832,16 @@
   // Номера и время их выдачи лежат в game/itemsV1s<сезон>, пишет их только сервер. Ход принимается, если такой номер есть,
   // ещё не потрачен и ход не раньше выдачи больше чем на 10 минут (часы у игроков бывают неточные).
   const PASS_T0 = (/^localhost$/.test(location.hostname) && window.__passT0) || Date.UTC(2026, 11, 29, 16, 50), passOn = t => LIVE && t >= PASS_T0;
-  let passU = {}, passUnsub = null, passReady = false, itemBusy = ''; const passWait = new Map();
-  const passList = (u, k) => { const m = passU[u]; return m ? m[ITEM_KEYS.indexOf(k)] || [] : []; };
+  let passD = {}, passU = {}, passUnsub = null, passReady = false, itemBusy = ''; const passWait = new Map();
+  const passList = (u, k) => { if (k === 'dw' || k === 'dl') { const q = passD[u]; return q ? q[k === 'dl' ? 1 : 0] || [] : []; } const m = passU[u]; return m ? m[ITEM_KEYS.indexOf(k)] || [] : []; };
   function passWatch() {
-    if (passUnsub) try { passUnsub(); } catch (e) { /* */ } passUnsub = null; passU = {}; passReady = false; passWait.clear(); if (!LIVE || !db || !season) return; const st0 = season.start;
+    if (passUnsub) try { passUnsub(); } catch (e) { /* */ } passUnsub = null; passU = {}; passD = {}; passReady = false; passWait.clear(); if (!LIVE || !db || !season) return; const st0 = season.start;
     try {
       passUnsub = db.doc('game/itemsV1s' + season.n).onSnapshot(d => {
         if (!season || season.start !== st0) return; const v = d.exists && d.data(), u = {};
         if (v && v.s === st0 && v.u) for (const x in v.u) u[x] = v.u[x].map(z => z ? String(z).split(' ').map(q => parseInt(q, 36)) : []);
+        // номера наград за дуэли: победы и поражения отдельно
+        const q0 = {}; if (v && v.s === st0 && v.d) for (const x in v.d) if (Array.isArray(v.d[x])) q0[x] = v.d[x].slice(0, 2).map(z => z ? String(z).split(' ').map(q => parseInt(q, 36)) : []); passD = q0;
         // свой номер мог прийти в ответе сервера раньше документа
         for (const x in passU) { const a = passU[x], b = u[x] || (u[x] = [[], [], [], []]); for (let q = 0; q < 4; q++) if (a[q].length > b[q].length) b[q] = a[q]; }
         passU = u; passReady = true; passCheck();
@@ -2769,6 +2771,8 @@
     const x = b.dataset.x; if (!x) return;
     if (x === 'dcb') { if (!DCB() || !store.dc()) { window.open(window.PIXWAR_DISCORD.invite, '_blank', 'noopener'); return; } closeProfile(); dcBox(); return; }
     if (x === 'send') { closeProfile(); sendBox(b.dataset.u || ''); return; }
+    if (x === 'duel') { closeMenus(); closeProfile(); if (!$('#news').hidden) closeNews(); duelUi.open(); return; }
+    if (x === 'duelu') { closeProfile(); duelUi.call(b.dataset.u); return; }
     if (x === 'mail' || x === 'landsend') { closeMenus(); closeProfile(); mail.write({ c: Number(b.dataset.c) || 0, u: b.dataset.u || '' }); return; }
     if (x === 'maildesk') { mail.desk(); return; }
     if (x === 'mailload') { b.disabled = true; mailLoad(); return; }
@@ -2911,7 +2915,7 @@
   }
   function hideHUD() { $('#tactics').hidden=true;$('#me').hidden = true; $('#energy').hidden = true; $('#dock').hidden = !(LIVE && season); $('#legend').hidden = true; }
   // Ники игроков. Запрос, пришедший во время другого, не теряем — повторим сразу после него; не загрузился ник — пробуем ещё, всё реже.
-  let namesBusy = false, namesAgain = false, namesT = 0; const nameMiss = new Map();
+  const duNames = new Set(); let namesBusy = false, namesAgain = false, namesT = 0; const nameMiss = new Map();
   async function refreshNames() {
     if (!usr) return;
     if (namesBusy) { namesAgain = true; return; }
@@ -2919,7 +2923,7 @@
     const all = [...players.values()].filter(p=>!p.anon).map(p=>p.u), now = Date.now();
     for (const s of sups.values()) all.push(s.u);
     for (const v of Object.values(euL)) if (Array.isArray(v)) all.push(v[0]); // кто занял страны в турнире
-    for (const h of hall.values()) for (const r of h.pl) if (Array.isArray(r)) all.push(r[0]); if (BOSS()) all.push(BOSS());
+    for (const h of hall.values()) for (const r of h.pl) if (Array.isArray(r)) all.push(r[0]); if (BOSS()) all.push(BOSS()); for (const u of duNames) all.push(u);
     const lack = [...new Set(all.filter(u => typeof u === 'string' && u && !names.get(u)))], due = lack.filter(u => !(nameMiss.get(u)?.next > now)), ids = due.slice(0, 200);
     if (ids.length) {
       namesBusy = true; let ps = null, got = false;
@@ -3746,6 +3750,7 @@
       '<div class="pcr"><span class="pchip" style="--tc:' + (er ? RANKS[er].col : 'var(--muted)') + '">' + esc(T('Звание: ') + (er ? RANKS[er].n : T('Новобранец'))) + ' · ' + esc(fmt(xp) + T(' опыта за 30 дней')) + '</span>' +
       (sp ? '<span class="pchip" style="--tc:' + DONS[sp].col + '">' + STAR + ' ' + esc(T('Поддержал игру · ') + DONS[sp].n) + '</span>' : '') + (isBoss(u) ? '<span class="pchip" style="--tc:#7A4E00">' + esc(T('Создатель игры · вне рейтинга и наград')) + '</span>' : '') + (founderU(u) ? '<span class="pchip" style="--tc:#A06A00">' + esc(T('Основатель игры')) + '</span>' : '') + (alTitle(u) ? '<span class="pchip altt" style="--tc:#A06A00">' + esc(alTitle(u)) + '</span>' : '') + '</div>' +
       (euPlace(u) ? euCard(u) : '') + showcase(u, L, P);
+    if (LIVE) h += '<div class="pcdu"><span>' + esc(T('Дуэли, победы и поражения')) + '</span><b data-du="' + esc(u) + '">…</b></div>' + (u === uid ? '<button type="button" class="btn pced" data-x="duel">' + esc(T('Дуэли')) + '</button>' : on && !duelNo() ? '<button type="button" class="btn gold pced" data-x="duelu" data-u="' + esc(u) + '">' + esc(T('Вызвать на дуэль')) + '</button>' : '');
     const A = window.PIXWAR_SITE && window.PIXWAR_AUTH;
     if (A && u === uid && A.member && A.member()) {
       if (A.setExtra) h += '<button type="button" class="btn gold pced" data-lk="open">' + esc(T('Настроить профиль')) + '</button>';
@@ -3797,7 +3802,7 @@
     }
     h += '</div>';
     const el = $('#pcard'); pcFrom = document.activeElement; el.innerHTML = h; el.setAttribute('aria-label', T('Карточка игрока ') + publicName(u)); el.hidden = false;
-    el.querySelector('.pcx').focus();
+    el.querySelector('.pcx').focus(); const du = el.querySelector('[data-du]'); if (du) duelUi.record(u).then(r => { du.textContent = duelUi.wl(r); });
   }
   function closeProfile() { const el = $('#pcard'); if (el.hidden) return; el.hidden = true; el.innerHTML = ''; try { pcFrom && pcFrom.focus && pcFrom.focus(); } catch (e) { /* */ } pcFrom = null; }
   document.addEventListener('click', e => {
@@ -3810,6 +3815,32 @@
     const t = e.target && e.target.closest && e.target.closest('[data-pu]');
     if (t && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); e.stopImmediatePropagation(); openProfile(t.dataset.pu); }
   }, true);
+  // ---------- дуэли: один на один, минута на круглой карте (Артур, 31.12) ----------
+  // Экран и вызовы в duel.js, правила в duel-core.js, итог считает сервер (/duel). На карту войны дуэль не влияет.
+  const duelNo = () => EUM || Date.now() >= EU_T0 && Date.now() < EU_T1 ? T('Пока идёт турнир, дуэлей нет') : !LIVE || !uid || !db || !room || !room.duel || !window.PWDuelCore ? T('Дуэли сейчас недоступны') : '';
+  const duelUi = (window.PWDuel || (() => ({ start() {}, open() { toast(T('Обнови страницу, чтобы открыть дуэли'), true); }, call() {}, busy: () => false, fighting: () => false, record: () => Promise.resolve([0, 0]), wl: r => r[0] + '–' + r[1] })))({
+    lang: LANG, esc, calm: () => matchMedia('(prefers-reduced-motion: reduce)').matches, uid: () => uid || '', name: u => publicName(u), known: u => !!names.get(u), hidden: u => isHiddenU(u), boss: u => isBoss(u),
+    flag: (u, h) => { const p = players.get(safeId(u)); return p && !p.obs && C[p.ci] ? flagImg(p.ci, h, 1) : ''; }, online: () => { let w = false; for (const u of onlineU) if (!duNames.has(u)) { duNames.add(u); w = w || !names.get(u); } if (w) refreshNames(); return onlineU; }, allowed: duelNo,
+    member: () => { const A = window.PIXWAR_AUTH; return !!(canWrite && uid && (!A || (!A.member || A.member()) && (!A.hasName || A.hasName()))); },
+    login: f => { const A = window.PIXWAR_AUTH; if (!A) { toast(T('Нужен вход через Google или Discord'), true); return; } if (A.member && !A.member()) A.gate({ reason: 'play' }); else A.askName(f); },
+    room: () => room && room.duel || null, post: b => store.post('duel', b), toast: (t, bad) => toast(t, bad, 4500, true), focus: () => { try { stage.focus && stage.focus({ preventScroll: true }); } catch (e) { /* */ } },
+    read: p => db.doc(p).get().then(d => { const v = d.exists ? d.data() : null; if (v && p === 'game/duelW1' && v.p) { let w = false; for (const u in v.p) if (!duNames.has(u)) { duNames.add(u); w = w || !names.get(u); } if (w) refreshNames(); } return v; }),
+    busy: k => crBusy() || !!lapse || !!document.querySelector('#pact') || k === 1 && (zen || !!panel || !$('#pcard').hidden || !$('#more').hidden || liveLoading),
+    enter: on => { document.body.classList.toggle('dueling', on); if (on) { closeMenus(); closeProfile(); if (panel) { panel = null; renderPanel(); } } else { vecDirty = true; req(); } },
+    // жетоны кладём в обоз один раз на бой, очки сезона начисляет duelClaim по номеру с сервера
+    reward: (rw, id) => { if (!rw || !B) return; if (!Array.isArray(B.dl)) B.dl = []; if (B.dl.includes(id)) return; B.dl = [...B.dl, id].slice(-20); if (rw.c) earn(rw.c); bagTouch(); setTimeout(duelClaim, 1200); },
+    sfx: { call: () => { tone(523, 0.16, { type: 'triangle', g: 0.12 }); tone(784, 0.3, { type: 'triangle', g: 0.13, at: 0.17 }); }, ready: () => SFX.card(1), tick: h => tone(h ? 1500 : 900, 0.06, { type: 'triangle', g: 0.07 }), go: () => { tone(1040, 0.35, { type: 'triangle', g: 0.13 }); SFX.pop(); },
+      hit: () => { noise(0.03, { g: 0.12, lp: 4200, hp: 900 }); tone(190, 0.06, { f2: 110, g: 0.1 }); }, cap: () => { noise(0.05, { g: 0.12, lp: 2600, hp: 300 }); tone(300, 0.07, { f2: 420, type: 'triangle', g: 0.08 }); }, ring: () => { [523, 659, 784, 1047].forEach((f, q) => tone(f, 0.16, { type: 'triangle', g: 0.09, at: q * 0.05 })); tone(90, 0.3, { f2: 45, g: 0.3 }); },
+      bad: () => { tone(200, 0.3, { f2: 90, type: 'sawtooth', g: 0.06 }); noise(0.14, { g: 0.12, lp: 900 }); }, win: () => SFX.fanfare(), lose: () => { [392, 330, 262].forEach((f, q) => tone(f, 0.32, { type: 'triangle', g: 0.1, at: q * 0.2 })); }, draw: () => tone(440, 0.4, { type: 'triangle', g: 0.09 }) }
+  });
+  document.addEventListener('click', e => { if (e.target.closest && e.target.closest('#news [data-x="duel"]')) { closeNews(); duelUi.open(); } });
+  let duelFail = 0;
+  function duelClaim() {
+    if (!LIVE || EUM || !canWrite || !season || !seasonActive() || finalizing || liveLoading || sealed || !passReady || duelFail > 3 || duelUi.fighting()) return; const p = players.get(myPid); if (!p || p.obs) return;
+    for (const k of ['dw', 'dl']) { const o = (p.itU && p.itU[k] || 0) + 1; if (passList(uid, k).length >= o) { submit('duel', { k, a: o }).then(r => { if (r !== true) duelFail++; else duelFail = 0; }); return; } }
+  }
+  setInterval(duelClaim, 4000);
+  if (/^localhost$/.test(location.hostname)) { window.__duel = duelUi; window.__showNews = showNews; }
   // ---------- салют и конфетти ----------
   const FX = { cv: null, g: null, parts: [], raf: 0, w: 0, h: 0 };
   const CONF = ['#B8322A', '#2457A6', '#B8911C', '#2E7D4F', '#1D2224', '#5A3E9E'];
@@ -4112,11 +4143,12 @@
   const cName = id => { const c = C.find(x => x && x.id === id); return c ? c.n : '—'; };
   const cChip = id => { const k = C.findIndex(x => x && x.id === id), c = C[k]; return c ? '<span class="chip" style="background:' + c.col + '"></span>' + flagImg(k, 10) + esc(c.n) : '—'; };
   function playersTab() {
+    const dl = EUM ? '' : '<button type="button" class="btn dlrk" data-x="duel"><b>' + esc(T('Дуэли')) + '</b><span>' + esc(T('Одна минута, один на один')) + '</span></button>';
     const inv = invMap(), key = { p: T('Очки'), cap: T('Захватов'), ret: T('Отбито'), inv: T('Позвал') };
     const val = (pid, p) => plSort === 'inv' ? (inv.get(pid) || 0) : statOf(pid, p)[plSort];
     // создателя в списке игроков нет (Артур, 27.12): он вне рейтинга и наград
     const list = [...players.entries()].filter(([, p]) => !isBoss(p.u)).map(([pid, p]) => [pid, p, val(pid, p)]).sort((a, b) => b[2] - a[2]); let num = 0;
-    let h = T('<div class="sorts" role="group" aria-label="Сортировка"><span>Сортировать:</span>') + Object.keys(key).map(k => '<button type="button" data-psort="' + k + '" aria-pressed="' + (plSort === k) + '">' + { p: T('Очки'), cap: T('Захватили'), ret: T('Отбили'), inv: T('Позвали') }[k] + '</button>').join('') + '</div>';
+    let h = dl + T('<div class="sorts" role="group" aria-label="Сортировка"><span>Сортировать:</span>') + Object.keys(key).map(k => '<button type="button" data-psort="' + k + '" aria-pressed="' + (plSort === k) + '">' + { p: T('Очки'), cap: T('Захватили'), ret: T('Отбили'), inv: T('Позвали') }[k] + '</button>').join('') + '</div>';
     if (!list.length) return h + T('<p class="mute">В этом сезоне пока никто не выбрал страну.</p>');
     h += T('<table><thead><tr><th class="n">#</th><th>Игрок</th><th>Страна</th><th class="n">') + key[plSort] + '</th></tr></thead><tbody>' + list.map(([pid, p, v], n) => {
       const on = onlineU.has(p.u) || pid === myPid;
@@ -4842,7 +4874,7 @@
   const CHUTE = '<svg class="chute" viewBox="0 0 220 150" aria-hidden="true"><path class="ln" d="M12 74L88 148M66 74L98 148M110 70V148M154 74L122 148M208 74L132 148"/><path class="cn" d="M8 76C8 30 52 4 110 4s102 26 102 72c-14-12-36-12-50 0-14-12-36-12-52 0-16-12-38-12-52 0-14-12-36-12-50 0z"/><path class="cs" d="M58 76C58 34 78 8 110 4c32 4 52 30 52 72-14-12-36-12-52 0-16-12-38-12-52 0z"/><path class="ln" d="M58 76C58 34 78 8 110 4M162 76C162 34 142 8 110 4M110 4v72"/></svg>';
   let CR = null, ARR = null, crThen = null, arrT = [];
   // занят ли экран окном, поверх которого ящик показывать нельзя
-  const crBusy = () => !$('#chestov').hidden || !!document.querySelector('#namebox,#quiz,#pwbuy,#sndbox,#pinbox,#invbox,#giftbox,#sendbox,#dcbox,#mail,#euwin,#eudone') || !$('#news').hidden || !$('#cer').hidden || !$('#start').hidden || !$('#over').hidden;
+  const crBusy = () => !$('#chestov').hidden || !!document.querySelector('#namebox,#quiz,#pwbuy,#sndbox,#pinbox,#invbox,#giftbox,#sendbox,#dcbox,#duel,#dlbox,#mail,#euwin,#eudone') || !$('#news').hidden || !$('#cer').hidden || !$('#start').hidden || !$('#over').hidden;
   // ящик спускается на парашюте поверх карты и ждёт, пока его вскроют; then — что показать после
   function crateArrive(k, then) {
     const ov = $('#chestov'), day = k === 'c';
@@ -7857,6 +7889,12 @@
     const w=dirC.get(c)?.pr;if(w>=0&&t-w<PR_GAP)return T('На неё недавно был набег, подожди ')+Math.max(1,Math.ceil((PR_GAP-t+w)/6e4))+T(' мин');
     return '';
   }
+  // дуэль на карту не влияет: только очки, и только по номеру с сервера, каждый номер один раз
+  const DU_PTS={dw:50,dl:10};
+  function acceptDuel(p,e,t){
+    if(EUM||!DU_PTS[e.k]||!passOk(p,e,t))return T('Сервер не подтвердил награду');
+    p.itU={...(p.itU||{}),[e.k]:e.a|0};if(!isBoss(p.u))p.stats.points+=DU_PTS[e.k];return true;
+  }
   function acceptRaid(p,e,t){
     const c=e.c,why=prWhy(p,c,e.t);if(why)return why;
     if(grantMap.get(e.pid)!==true){if(reserve(p,t,store.book(p.u),season).raids<1)return T('Набегов в запасе нет');p.usedRaids=(p.usedRaids||0)+1}
@@ -8333,6 +8371,7 @@
     if(!p||p.u!==e.u)return T('Не выбрана страна');
     login(p,t);
     if(e.op==='day')return true;
+    if(e.op==='duel')return acceptDuel(p,e,t);
     if(EUM&&e.op==='switch')return euSwitch(p,e,t);
     if(p.obs&&e.op!=='switch'&&e.op!=='send')return T('Ты наблюдатель. Чтобы красить, выбери страну');
     if(e.op==='item')return acceptItem(p,e,t);
@@ -8681,8 +8720,8 @@
   }
   function addEvent(e){
     if(ledger.has(e.id)||!Number.isSafeInteger(e.t)||e.t<0||e.t>=closedAt||
-      !['hit','area','join','switch','day','grant','gift','atk','item','war','rev','dir','send','god','pr'].includes(e.op)||typeof e.u!=='string'||!e.u||e.pid!==safeId(e.u)||
-      (e.op==='grant'||e.op==='gift'||e.op==='send'?typeof e.g!=='string'||!e.g||e.op!=='grant'&&!Number.isInteger(e.n):e.op!=='day'&&e.op!=='war'&&e.op!=='god'&&!((e.op==='rev'||e.op==='switch')&&e.c===0)&&(!Number.isInteger(e.c)||e.c<1||e.c>N)))return;
+      !['hit','area','join','switch','day','grant','gift','atk','item','war','rev','dir','send','god','pr','duel'].includes(e.op)||typeof e.u!=='string'||!e.u||e.pid!==safeId(e.u)||
+      (e.op==='grant'||e.op==='gift'||e.op==='send'?typeof e.g!=='string'||!e.g||e.op!=='grant'&&!Number.isInteger(e.n):e.op!=='day'&&e.op!=='war'&&e.op!=='god'&&e.op!=='duel'&&!((e.op==='rev'||e.op==='switch')&&e.c===0)&&(!Number.isInteger(e.c)||e.c<1||e.c>N)))return;
     ledger.set(e.id,e);
     if(seqBulk){seq.push(e);return}
     if(!seq.length||turnOrder(seq[seq.length-1],e)<0)seq.push(e);
@@ -8711,6 +8750,7 @@
       case 'item':return e.a?[e.t,7,e.c,ITEM_KEYS.indexOf(e.k),e.i|0,e.a|0]:[e.t,7,e.c,ITEM_KEYS.indexOf(e.k),e.i|0];
       case 'dir':return e.k?[e.t,12,e.c,e.k|0,e.i|0]:[e.t,12,e.c,0];
       case 'pr':return [e.t,15,e.c];
+      case 'duel':return [e.t,17,e.k==='dw'?1:0,e.a|0];
     }
     const o={...e};delete o.pid;delete o.u;delete o.id;return o;
   }
@@ -8734,6 +8774,7 @@
       case 8:return {op:'war',t,on:a[2]===1,lv:a[3]|0,p:a[4]===1,m:a[5]|0,u,pid};
       case 12:return {op:'dir',t,c:a[2]|0,k:Math.max(0,Math.min(3,a[3]|0)),i:a[4]|0,u,pid};
       case 15:return {op:'pr',t,c:a[2]|0,u,pid};
+      case 17:return {op:'duel',t,k:a[2]===1?'dw':'dl',a:a[3]|0,u,pid};
       case 7:return {op:'item',t,c:a[2],k:ITEM_KEYS[a[3]]||'',i:a[4]|0,...(a[5]?{a:a[5]|0}:{}),u,pid};
     }
     return null;
@@ -8775,7 +8816,7 @@
     addEvent({...e,id});applyStream(Math.max(t,timeNow()));
     emitTurn(w.name,k,e);
     const ok=results.get(id);
-    if(typeof ok==='string'){if(op!=='item'&&op!=='join'&&op!=='switch')toast(ok+T(' · ресурс сохранён'),true);else toast(ok,true)}
+    if(op==='duel');else if(typeof ok==='string'){if(op!=='item'&&op!=='join'&&op!=='switch')toast(ok+T(' · ресурс сохранён'),true);else toast(ok,true)}
     else if(ok&&ok!==true&&op!=='rev'){battleResult(ok,e.i,op==='area');onMyMove(op,e.c,ok,e.owner)}
     if(ok===true&&(op==='join'||op==='switch')){refreshNames();closeStart();showHUD();flushTurns()}
     saveLive();renderAll();tacticalStatus();
@@ -8926,6 +8967,7 @@
     watchExtra();
     if(room)try{room.onPeers(ch=>countPeers(ch.peers),()=>{})}catch{}
     if(room)try{room.on('paint',onRoomTurn,()=>{canEmit=false})}catch{canEmit=false}
+    try{duelUi.start()}catch{/* без дуэлей игра идёт дальше */}
     // страницы журнала пишем раз в 1,5 с; сами удары другие видят сразу через комнату
     let lastFl=0;setInterval(()=>{const now=Date.now();if(now-lastFl<1500)return;lastFl=now;flushTurns()},1000);
     addEventListener('pagehide',flushTurns);document.addEventListener('visibilitychange',()=>{if(document.hidden)flushTurns()});
@@ -9751,11 +9793,13 @@
     const free = $('#news').hidden && $('#start').hidden && $('#away').hidden && $('#onb').hidden && !crBusy() && !CR && !CER && !panel && !rushLeft() && !document.querySelector('#pwbuy,#euwin,#eudone,#eucd,#giftbox,#sendbox,#quiz:not([hidden]),#eurem') && !(typeof OPN !== 'undefined' && OPN) && (!!me || !seasonActive());
     if (free && euOpen() && !trDone) euInLoad(); euEnter(free); askTick(free);
   }
+  // короткий показ без звука прямо в новости и кнопка, которая сразу открывает новое
+  const newsGif = n => n.gif ? '<video class="nwgif" src="' + (window.PIXWAR_SITE ? '/' : '') + esc(n.gif) + '.mp4" poster="' + (window.PIXWAR_SITE ? '/' : '') + esc(n.gif) + '.jpg" width="480" height="862" ' + (matchMedia('(prefers-reduced-motion: reduce)').matches ? 'controls ' : 'autoplay ') + 'muted loop playsinline preload="metadata" aria-hidden="true"></video>' : '', newsBtn = n => n.btn && !(n.btn[0] === 'duel' && EUM) ? '<button type="button" class="btn nwbtn" data-x="' + esc(n.btn[0]) + '">' + esc((n[LANG] || n.ru).btn || '') + '</button>' : '';
   function showNews(list) {
     const ov = $('#news'); if (!ov || !list.length) return;
     const tx = n => n[LANG] || n.ru || n.en;
     ov.innerHTML = '<div class="nwcard" role="dialog" aria-modal="true" aria-labelledby="nwh"><p class="nwk">' + esc(T('Приказ по штабу')) + '</p><h2 id="nwh">' + esc(T('Что нового')) + '</h2>' +
-      list.map(n => { const t = tx(n); return '<section><p class="nwv">' + (n.v ? esc(T('Версия ')) + esc(n.v) + ' · ' : '') + (n.date ? dmy(Date.parse(n.date)) : '') + '</p>' + (t.title ? '<h3>' + esc(t.title) + '</h3>' : '') + '<ul>' + (t.items || []).map(x => '<li>' + esc(x) + '</li>').join('') + '</ul></section>'; }).join('') +
+      list.map(n => { const t = tx(n); return '<section><p class="nwv">' + (n.v ? esc(T('Версия ')) + esc(n.v) + ' · ' : '') + (n.date ? dmy(Date.parse(n.date)) : '') + '</p>' + (t.title ? '<h3>' + esc(t.title) + '</h3>' : '') + newsGif(n) + '<ul>' + (t.items || []).map(x => '<li>' + esc(x) + '</li>').join('') + '</ul>' + newsBtn(n) + '</section>'; }).join('') +
       '<button type="button" class="btn gold" data-x="newsok">' + esc(T('Понятно')) + '</button></div>';
     ov.hidden = false; newsMark();
     setTimeout(() => { const b = ov.querySelector('.btn'); if (b) b.focus({ preventScroll: true }); }, 50);
@@ -9977,6 +10021,7 @@
       [T('Натиск, сила дня и походы'),[T('Натиск: бери клетки одну за другой, с паузами не дольше 10 секунд, и получай больше опыта и жетонов: в 1,5 раза с 10-й клетки, в 2 с 20-й, в 3 с 35-й и в 5 с 60-й. После долгой паузы натиск падает на одну ступень. За день он даёт до 150 дополнительного опыта, а жетонов за захваты можно получить 30 вместо 20.'),T('Одно из трёх: за первые 40 клеток за день игра предлагает три силы, ты выбираешь одну. Она действует до 00:00 UTC. Один выбор в день.'),T('Поход: выбери далёкий город и дойди до него за отведённое время. На каждой четверти можно забрать награду или идти дальше за двойной. Не успел — накопленное сгорает. До трёх походов в день.'),T('Альбом трофеев: возьми любой город на родной земле страны и получишь её карточку, всего их 50. Собранный набор даёт титул и рамку в профиле, 15 жетонов и редкий ящик.')]],
       [T('Падение и возвращение'),[T('Если на родине не осталось ни клетки, высадиться туда нельзя: воюй тем, что держишь в других местах. Страна капитулирует, когда у неё остаётся меньше 7% земли от стартовой: например, у Ирака меньше 40 клеток из 569. Есть 32 секунды, чтобы отбить землю и снова набрать 7%. Отсчёт идёт и тогда, когда на родине нет ни клетки, а в других местах от 1 до 20: верни родную клетку или набери 21.'),T('Если страна потеряла всю землю или капитулировала, она выбывает на 12 часов. Потом у неё есть 2 часа, чтобы вернуться: нужно набрать 20 клеток, а самым маленьким странам столько, сколько было на старте. Если клеток не больше 20, хотя бы одна должна быть на родине. После возвращения правило 7% не действует, пока страна не вырастет выше этого порога.'),T('Если за эти 2 часа снова потерять все клетки, время не начнётся заново. Не получится вернуться — придётся ждать ещё 12 часов. Пока ждёшь, можно играть за другую страну, а потом вернуться кнопкой под названием страны.')]],
       [T('Итоги и ресурсы'),[T('Побеждает страна, у которой больше всех земли. Есть ещё две награды: «Экспансия» — за самое большое количество чужой земли, «Прорыв» — за самый большой рост с начала сезона. Для «Прорыва» маленькие страны считаются так, будто начинали с 200 клеток.'),T('Без бонусов 1 энергия копится за ')+(LIVE?15:8)+T(' с. Играя, можно дойти до запаса в 30 энергии, двойной скорости и 10 бомб. Новый день начинается в 00:00 UTC.')+(LIVE?T(' Новичок получает 100 энергии сверху, она тратится первой. Потом 4 часа энергия копится в 4 раза быстрее.'):''),LIVE?T('За каждую взятую клетку ты получаешь очко, за ту же самую снова через 5 минут. Бонус за место страны получат только те, у кого есть хотя бы одно очко. Метки «Атака» и «Защита» ставят игроки со званием Лейтенант и выше, метка видна союзникам час.'):T('Локальная тренировка включает бесконечные ресурсы до отключения. Её результаты не попадают в общий рейтинг.')]],
+      [T('Дуэли'),[T('Вызови любого, кто сейчас в игре, или нажми «Найти соперника»: «Ещё», «Дуэли». Вызвать можно и из карточки игрока.'),T('Бой идёт одну минуту на круглой карте в 150 клеток, ходы не кончаются. Пустая клетка берётся одним касанием, чужая двумя, а у кого меньше 60 клеток, тот берёт и чужие с одного. Замкнутое кольцо до 30 клеток забирает всё внутри.'),T('Победит тот, у кого в конце больше клеток. Кто вышел, тот проиграл.'),T('Первые 2 победы в день дают по 10 жетонов и 50 очков, первые 2 поражения по 10 очков. Счёт побед и поражений виден в профиле.')]],
       [T('Обоз: жетоны, ящики, задания'),[T('Жетоны дают за вход раз в день (+3), задания дня (+7…13), каждые 15 взятых клеток (+1, до 20 в день), последний удар по столице (+17), ордена и места в тройке сезона.'),T('Ящики: обычный — каждый день за вход, редкий — за все три задания дня, генеральский — за каждые 7 дней подряд и место в тройке игроков сезона. В ящиках жетоны и предметы.'),T('Предметы. Бомба бьёт по участку 3×3. Сухпаёк даёт 10 энергии, но не больше полного запаса. С марш-броском энергия целый час копится в 1,5 раза быстрее, а с другими бонусами максимум в 2 раза. Щит на 10 минут прикрывает участок 3×3 твоей страны: на каждую клетку врагу нужно на один удар больше. Применять их можно сколько угодно раз в день.'),T('В лавке предметы продаются за жетоны, сколько угодно раз в день. Ордена дают за достижения в три степени: бронза, серебро, золото.'),T('Каждый день при входе приходит «Донесение»: итоги вчерашнего дня, звание, серия и новые задания. «Послужной список» в обозе показывает, сколько ты брал клеток по дням.')]],
       [T('Клавиши и повтор'),[T('J — к фронту, I — осмотр, H — домой, B — бомба, M — метка, F — фокус. Стрелки перемещают выбор. Enter подтверждает ход, Esc отменяет.'),T('В повторе стрелки влево и вправо идут по одной закраске, пробел включает паузу. Для выхода из режима без кнопок нажми на карту.'),T('Координаты клетки X:Y видны в строке у края экрана: на компьютере — клетка под курсором, на телефоне — в перекрестье по центру. Кнопка рядом копирует их для союзников, лупа переносит карту к присланным координатам.')]]
     ];
