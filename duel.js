@@ -8,6 +8,8 @@ window.PWDuel = function (ctx) {
   const peers = new Map(), carded = new Map(), refused = new Map();
   const ch = () => ctx.room(), dnd = () => { try { return localStorage.getItem(DND) === '1'; } catch (e) { return false; } };
   const nid = () => { let s = ''; const a = crypto.getRandomValues(new Uint8Array(16)); for (const x of a) s += (x % 36).toString(36); return s; };
+  const beat = on => { const c = ch(); if (c && c.beat) c.beat(on); };
+  const post = b => Promise.race([ctx.post(b), new Promise((_, no) => setTimeout(() => no(Error('slow')), 8000))]);
   const say = a => { const c = ch(); if (c) c.say(a ? JSON.stringify(a) : ''); };
   const parse = s => { try { const a = JSON.parse(s); return Array.isArray(a) && typeof a[0] === 'string' ? a : null; } catch (e) { return null; } };
   const inBattle = () => ['join', 'count', 'play', 'calc'].includes(mode), nm = u => esc(ctx.name(u));
@@ -71,7 +73,7 @@ window.PWDuel = function (ctx) {
   function openWait() { const m = mode; hub = true; loadBoard().then(drawHub); mode = m; clearInterval(tm); tm = setInterval(() => { if (hub) drawHub(); }, 1000); drawHub(); }
   function cancelOut(msg) { if (!out) return; const k = out.kind; out = null; if (mode === 'out') mode = 'idle'; err = msg || ''; if (k === 1 && hub && now() - seekT < SEEK_MS && msg) { err = ''; mode = 'seek'; say(['s', seekT]); return drawHub(); } say(null); if (k === 2) drawEnd(); else drawHub(); }
   function tick() {
-    const t = now();
+    const t = now(); if (cur && !cur.over && !cur.quit && !cur.asking && ['count', 'play', 'calc'].includes(mode) && !(cur.left && cur.fin) && t - (cur.askAt || 0) > (cur.till && t >= cur.till ? 150 : 1200) && away(cur)) askLeft(cur);
     if (out && t - out.t > INV_MS) cancelOut(L('Соперник не ответил', 'No answer')); else if (out && t - out.t > 2500 && (peers.get(out.to) || {}).m === 'g') cancelOut(L('Игрок уже в другом бою', 'This player is already in another duel'));
     if (mode === 'seek' && t - seekT > SEEK_MS) stopSeek(L('Пока никто не откликнулся. Попробуй позже', 'Nobody has answered yet. Try again later'));
     if (card && t > card.till) hideCard(); else if (card) { const b = $('#dlask i'); if (b) b.style.transform = 'scaleX(' + Math.max(0, (card.till - t) / INV_MS).toFixed(3) + ')'; }
@@ -81,7 +83,7 @@ window.PWDuel = function (ctx) {
     const a = e.u ? parse(e.u) : null, me = ctx.uid(), t = now(), by = e.by; if (by === me) { // эта же учётка в другой вкладке: вызов уже приняли там
       if (a && (a[0] === 'y' || a[0] === 'g') && card && card.id === a[1]) hideCard(); return; }
     peers.set(by, { peer: e.peer, m: a ? a[0] : '' });
-    if (cur && by === cur.opp && a && a[1] === cur.id) { cur.peer = e.peer; cur.lost = 0; if (e.g.length && (a[0] === 'g' || a[0] === 'q')) theirs(e.g); if (a[0] === 'q' && inBattle()) { cur.left = true; finish(); } }
+    if (cur && by === cur.opp && a && a[1] === cur.id) { cur.peer = e.peer; cur.lost = 0; cur.till = 0; cur.sign = t; if (e.h) cur.hb = true; if (e.g.length && (a[0] === 'g' || a[0] === 'q')) theirs(e.g); if (a[0] === 'q' && inBattle()) { cur.left = true; finish(); } }
     if (card && card.by === by && !(a && (a[0] === 'i' && a[1] === card.id || a[0] === 's' && card.kind === 9))) hideCard();
     if (!a) { if (mode === 'done') drawEnd(); return; }
     if (a[0] === 's' && typeof a[1] === 'number' && t - a[1] < SEEK_MS) { if (mode === 'seek') meet(by); else if (mode === 'idle' && !ctx.busy(1) && !dnd() && ctx.member() && !ctx.allowed() && !ctx.hidden(by) && t - (carded.get('s') || 0) > CARD_GAP) { carded.set('s', t); showCard({ by, id: '', kind: 9, till: t + INV_MS }); } return; }
@@ -100,7 +102,7 @@ window.PWDuel = function (ctx) {
       if (a[0] === 'n' && a[2] === me) { if (a[3] === 'no') refused.set(by, t + 60000); return cancelOut(a[3] === 'dnd' ? L('Игрок не принимает вызовы', 'This player doesn’t take challenges') : a[3] === 'busy' ? L('Игрок сейчас занят', 'This player is busy right now') : L('Соперник отказался', 'The challenge was declined')); }
     }
   }
-  function onGone(by, peer) { const p = peers.get(by); if (p && p.peer === peer) peers.delete(by); if (card && card.by === by) hideCard(); if (cur && cur.opp === by && (!cur.peer || cur.peer === peer)) { cur.lost = now(); if (mode === 'done') drawEnd(); } if (out && out.to === by) cancelOut(L('Игрок вышел из игры', 'The player left the game')); }
+  function onGone(by, peer) { const p = peers.get(by); if (p && p.peer === peer) peers.delete(by); if (card && card.by === by) hideCard(); if (cur && cur.opp === by && (!cur.peer || cur.peer === peer)) { if (!cur.lost) cur.lost = now(); if (mode === 'done') drawEnd(); } if (out && out.to === by) cancelOut(L('Игрок вышел из игры', 'The player left the game')); }
   // карточка вызова: её видит тот, кого вызвали; ищущего соперника видят все, но не чаще раза в пять минут
   function showCard(c) {
     hideCard(); card = c; const el = document.createElement('div'); el.id = 'dlask'; el.setAttribute('role', 'alertdialog'); el.setAttribute('aria-label', L('Вызов на дуэль', 'Duel challenge'));
@@ -113,8 +115,8 @@ window.PWDuel = function (ctx) {
 
   // ---------- бой ----------
   async function join(id, opp, peer) {
-    if (inBattle()) return; out = null; hideCard(); const c = ch(); if (!c) return; c.wipe(); mode = 'join'; cur = { id, opp, peer, side: 0, t0: 0, mine: [], got: [], gotN: 0, sent: 0, q: [], fx: [], seen: new Set(), S: K.fresh(), dirty: true, pops: [], lost: 0 };
-    hub = false; clearInterval(tm); const hb = $('#dlbox'); if (hb) hb.remove(); ctx.enter(true); draw(); say(['g', id, opp]); const me = cur, stop = now() + 14000;
+    if (inBattle()) return; out = null; hideCard(); const c = ch(); if (!c) return; c.wipe(); mode = 'join'; cur = { id, opp, peer, side: 0, t0: 0, mine: [], got: [], gotN: 0, sent: 0, q: [], fx: [], seen: new Set(), S: K.fresh(), dirty: true, pops: [], lost: 0, sign: now(), till: 0 };
+    hub = false; clearInterval(tm); const hb = $('#dlbox'); if (hb) hb.remove(); ctx.enter(true); draw(); say(['g', id, opp]); beat(true); const me = cur, stop = now() + 14000;
     for (;;) {
       let j; try { j = await ctx.post({ act: 'in', id, opp }); } catch (e) { if (cur !== me) return; if (e && e.message && ['old', 'closed', 'login', 'name', 'request'].includes(e.message)) return fail(fault(e)); }
       if (cur !== me || mode !== 'join') return; if (j && j.t0) { cur.t0 = j.t0; cur.side = j.side; break; }
@@ -123,7 +125,7 @@ window.PWDuel = function (ctx) {
     mode = 'count'; cur.dirty = true; ctx.sfx.ready(); loop();
   }
   function fail(msg) { leave(); ctx.toast(msg, true); }
-  function leave() { const c = ch(); if (c) c.wipe(); say(null); mode = 'idle'; cur = null; out = null; cancelAnimationFrame(raf); raf = 0; const el = $('#duel'); if (el) el.remove(); ctx.enter(false); }
+  function leave() { const c = ch(); if (c) c.wipe(); say(null); beat(false); mode = 'idle'; cur = null; out = null; cancelAnimationFrame(raf); raf = 0; const el = $('#duel'); if (el) el.remove(); ctx.enter(false); }
   const T = () => now() - cur.t0, dir = i => cur.side === 2 ? K.flip(i) : i;
   function theirs(g) { if (g.length < cur.gotN) return; cur.gotN = g.length; const s = g.join(''); if (s.length / 6 > cur.got.length) { cur.got = K.unpack(s); cur.dirty = true; } }
   function flush(force) { const c = cur, t = now(); if (c.mine.length > c.sent && (force || t - (c.at || 0) >= 130)) { c.at = t; const x = c.mine.slice(c.sent, c.sent + 140); c.sent += x.length; const h = ch(); h && h.put(K.pack(x)); } }
@@ -147,17 +149,31 @@ window.PWDuel = function (ctx) {
   function loop() {
     cancelAnimationFrame(raf); if (!cur || !['count', 'play', 'calc'].includes(mode)) return; const t = T();
     if (mode === 'count') { const k = Math.ceil(-t / 1000); if (k !== beep.c) { beep.c = k; if (k > 0 && k <= 3) ctx.sfx.tick(0); } if (t >= 0) { mode = 'play'; ctx.sfx.go(); } }
-    if (mode === 'play') { work(); flush(); const k = Math.ceil((K.LEN - t) / 1000); if (k <= 10 && k > 0 && k !== beep.s) { beep.s = k; ctx.sfx.tick(1); } if (t >= K.LEN) { cur.q = []; flush(true); mode = 'calc'; setTimeout(() => { if (cur && mode === 'calc') finish(); }, 700); } }
+    if (mode === 'play') { work(); flush(); const k = Math.ceil((K.LEN - t) / 1000); if (k <= 10 && k > 0 && k !== beep.s) { beep.s = k; ctx.sfx.tick(1); } if (t >= K.LEN) { cur.q = []; flush(true); mode = 'calc'; const c = cur; setTimeout(() => { if (cur === c && mode === 'calc') finish(); }, 700); } }
     if (cur.dirty) recalc(); paint(); raf = requestAnimationFrame(loop);
   }
+  // соперник пропал: закрыл вкладку, потерял связь или молчит дольше пяти секунд. Решает сервер, он сам смотрит, в игре ли тот
+  const away = c => !!(c.left || c.lost && now() - c.lost > 700 || c.hb && now() - c.sign > 5000);
+  async function askLeft(c) {
+    c.asking = true; let j = null; try { j = await post({ act: 'left', id: c.id, opp: c.opp }); } catch (e) { /* спросим ещё раз */ } c.asking = false; c.askAt = now(); if (c.over || cur !== c) return;
+    if (j && j.r) over(c, j); else if (j && j.away) c.till = now() + j.away; else if (j && j.here) { c.till = 0; if (!c.left) { c.lost = 0; c.sign = now(); } }
+  }
+  // конец боя: шлём свои ходы и ждём итог. Соперник сдался раньше срока — итог даёт проверка «ушёл»
   async function finish() {
-    const c = cur; if (!c || c.fin) return; c.fin = true; mode = 'calc'; const stop = now() + (c.quit ? 5000 : 32000); let j = null; if (c.dirty) recalc(); paint();
-    while (cur === c) {
-      try { j = await ctx.post(c.quit ? { act: 'quit', id: c.id } : { act: 'end', id: c.id, log: K.pack(c.mine) }); if (j && j.r) break; } catch (e) { j = null; if (e && ['gone', 'request', 'login'].includes(e.message)) break; }
-      if (now() > stop) break; if (cur === c && !c.quit) { c.wait = true; paint(); } await new Promise(r => setTimeout(r, c.left ? 500 : 1300)); if (c.dirty && cur === c) { recalc(); paint(); }
+    const c = cur; if (!c || c.fin) return; c.fin = now(); mode = 'calc'; c.q = []; if (c.dirty) recalc(); paint(); const stop = c.quit ? now() + 6000 : Math.max(now(), c.t0 + K.LEN) + 24000; let j = null;
+    while (!c.over) {
+      const act = c.quit ? 'quit' : now() < c.t0 + K.LEN ? 'left' : 'end';
+      try { j = await post(act === 'end' ? { act, id: c.id, log: K.pack(c.mine) } : act === 'left' ? { act, id: c.id, opp: c.opp } : { act, id: c.id }); if (j && j.r) break; } catch (e) { j = null; if (e && ['gone', 'request', 'login'].includes(e.message)) break; }
+      if (c.over || now() > stop) break; if (!c.quit) c.wait = true; await new Promise(r => setTimeout(r, act === 'end' ? 1200 : 700)); if (c.dirty && cur === c) recalc();
     }
-    if (cur !== c) return; mode = 'done'; cancelAnimationFrame(raf); c.res = j && j.r ? j : null; say(null); if (j && j.r) { ctx.reward(j.rw, c.id); board = board || {}; const put2 = (u, r) => { board[u] = [...r, ...(board[u] || []).slice(3)]; }; put2(ctx.uid(), j.me); put2(c.opp, j.opp); boardT = 0; (j.r === 'w' ? ctx.sfx.win : j.r === 'l' ? ctx.sfx.lose : ctx.sfx.draw)(); }
-    if (c.quit) { leave(); if (j && j.r) ctx.toast(L('Ты вышел из дуэли. Засчитано поражение', 'You left the duel. It counts as a loss'), true); return; } paint(); drawEnd();
+    over(c, j);
+  }
+  // итог приходит один раз, откуда бы ни пришёл; окно к этому времени могли и закрыть
+  function over(c, j) {
+    if (c.over) return; c.over = true; const r = j && j.r ? j : null; if (r) { ctx.reward(r.rw, c.id); board = board || {}; const put2 = (u, q) => { board[u] = [...q, ...(board[u] || []).slice(3)]; }; put2(ctx.uid(), r.me); put2(c.opp, r.opp); boardT = 0; }
+    if (cur !== c) { if (r) ctx.toast(r.r === 'w' ? L('Дуэль: победа!', 'Duel: victory!') : r.r === 'l' ? L('Дуэль: поражение', 'Duel: defeat') : L('Дуэль: ничья', 'Duel: draw'), true); return; }
+    mode = 'done'; cancelAnimationFrame(raf); c.res = r; if (r && r.f && r.r === 'w' && !c.lost) c.lost = now(); say(null); beat(false); if (r) (r.r === 'w' ? ctx.sfx.win : r.r === 'l' ? ctx.sfx.lose : ctx.sfx.draw)();
+    if (c.quit) { leave(); if (r) ctx.toast(L('Ты вышел из дуэли. Засчитано поражение', 'You left the duel. It counts as a loss'), true); return; } paint(); drawEnd();
   }
   function quit() { const c = cur; if (!c || c.fin) return; if (mode === 'join') { leave(); return; } c.quit = true; say(['q', c.id, c.opp]); finish(); }
 
@@ -167,7 +183,7 @@ window.PWDuel = function (ctx) {
     const side = (x, k) => '<div class="dp ' + k + '"><span class="dn">' + ctx.flag(x, 14) + '<span>' + nm(x) + '</span></span><b class="dc">0</b></div>';
     el.innerHTML = side(u, 'me') + '<div class="dtm" role="timer" aria-live="off">1:00</div>' + side(cur.opp, 'op') + '<div class="dbar" aria-hidden="true"><i></i></div><div class="dar"><canvas aria-label="' + L('Поле боя', 'Battlefield') + '"></canvas><div class="dcd"></div></div><div class="dh"></div><button type="button" class="dq">' + L('Сдаться', 'Give up') + '</button>';
     document.body.appendChild(el); const cv = el.querySelector('canvas'); cur.cv = cv; cur.g = cv.getContext('2d'); fit();
-    let ask = 0; el.querySelector('.dq').onclick = ev => { const b = ev.currentTarget; if (mode === 'join' || now() - ask < 4000) return quit(); ask = now(); b.textContent = L('Точно? Это поражение', 'Sure? It’s a loss'); b.classList.add('sure'); setTimeout(() => { if (b.isConnected) { b.textContent = L('Сдаться', 'Give up'); b.classList.remove('sure'); } }, 4000); };
+    let ask = 0; el.querySelector('.dq').onclick = ev => { const b = ev.currentTarget; if (mode === 'calc') { leave(); ctx.toast(L('Итог придёт сюда, как только сервер посчитает', 'The result will pop up here once the server has counted'), true); return; } if (mode === 'join' || now() - ask < 4000) return quit(); ask = now(); b.textContent = L('Точно? Это поражение', 'Sure? It’s a loss'); b.classList.add('sure'); setTimeout(() => { if (b.isConnected) { b.textContent = L('Сдаться', 'Give up'); b.classList.remove('sure'); } }, 4000); };
     cv.addEventListener('pointerdown', ev => { if (!cur || !['play', 'count'].includes(mode)) return; ev.preventDefault(); try { cv.setPointerCapture(ev.pointerId); } catch (x) { /* */ } cur.pt = ev.pointerId; cur.q = []; const i = cellAt(ev); cur.lc = i; cur.fp = xy(ev); if (i >= 0 && mode === 'play') { cur.q.push({ i }); work(); } });
     cv.addEventListener('pointermove', ev => { if (!cur || cur.pt !== ev.pointerId) return; const L2 = ev.getCoalescedEvents ? ev.getCoalescedEvents() : []; for (const x of L2.length ? L2 : [ev]) drag(x); cur.fp = xy(ev); });
     const up = ev => { if (cur && cur.pt === ev.pointerId) { cur.pt = null; cur.fp = null; if (cur.q.length > 10) cur.q.length = 10; } }; cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up); cv.addEventListener('contextmenu', ev => ev.preventDefault());
@@ -200,15 +216,16 @@ window.PWDuel = function (ctx) {
     c.pops = c.pops.filter(p => t - p.t < 1100); for (const p of c.pops) { const a = (t - p.t) / 1100, y = (p.y + .5 - (calm ? 0 : a * .9)) * s; g.globalAlpha = Math.min(1, (1 - a) * 2.2); g.font = '700 ' + Math.round(s * 1.35) + 'px "Golos Text",sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineWidth = s * .26; g.lineJoin = 'round'; g.strokeStyle = '#0E1A33'; g.fillStyle = p.me ? '#fff' : '#FFB3AA'; const x = Math.max(s * 1.4, Math.min(W - s * 1.4, (p.x + .5) * s)); g.strokeText((p.me ? '+' : '−') + p.n, x, y); g.fillText((p.me ? '+' : '−') + p.n, x, y); } g.globalAlpha = 1;
     // надписи меняем, только когда они и правда изменились
     const set = (q, v) => { const e = el.querySelector(q); if (e && e.textContent !== String(v)) e.textContent = v; }, left = c.t0 ? Math.max(0, Math.min(60, Math.ceil((K.LEN - T()) / 1000))) : 60; set('.me .dc', n[0]); set('.op .dc', n[1]); set('.dtm', Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0')); el.querySelector('.dtm').classList.toggle('hot', mode === 'play' && left <= 10); el.querySelector('.dbar i').style.transform = 'scaleX(' + (n[0] / sum).toFixed(4) + ')';
-    const cd = mode === 'join' ? L('Ждём соперника', 'Waiting for the opponent') : mode === 'count' ? (Math.ceil(-T() / 1000) > 3 ? L('Приготовься', 'Get ready') : Math.max(1, Math.ceil(-T() / 1000))) : mode === 'play' && T() < 700 ? L('Бой!', 'Fight!') : mode === 'calc' ? L('Считаем клетки', 'Counting cells') : ''; set('.dcd', cd); el.querySelector('.dcd').classList.toggle('num', typeof cd === 'number');
-    set('.dh', mode === 'play' ? (c.lost && now() - c.lost > 2500 ? L('Соперник потерял связь. Если не вернётся, победа твоя', 'The opponent lost connection. If they don’t return, you win') : n[0] < K.WEAK && n[1] > n[0] + 15 && T() > 8000 ? L('Тебя теснят: чужие клетки берутся с одного касания', 'You’re under pressure: enemy cells now take one hit') : T() < 12000 ? L('Веди пальцем по клеткам. Замкни кольцо, и всё внутри твоё', 'Drag across the cells. Close a ring and everything inside is yours') : '') : mode === 'calc' && c.wait ? L('Ждём ходы соперника', 'Waiting for the opponent’s moves') : mode === 'count' || mode === 'join' ? L('Твой цвет синий, твоя база внизу. Чужая клетка берётся в два касания', 'You are blue and your base is at the bottom. An enemy cell takes two hits') : '');
-    const qb = el.querySelector('.dq'); if (qb) qb.hidden = !['join', 'count', 'play'].includes(mode);
+    const cd = mode === 'join' ? L('Ждём соперника', 'Waiting for the opponent') : mode === 'count' ? (Math.ceil(-T() / 1000) > 3 ? L('Приготовься', 'Get ready') : Math.max(1, Math.ceil(-T() / 1000))) : mode === 'play' && T() < 700 ? L('Бой!', 'Fight!') : mode === 'calc' ? (c.left || c.till ? L('Соперник вышел', 'The opponent left') : L('Считаем клетки', 'Counting cells')) : ''; set('.dcd', cd); el.querySelector('.dcd').classList.toggle('num', typeof cd === 'number');
+    const sec = x => Math.max(1, Math.ceil((x - now()) / 1000)), end = c.t0 + K.LEN + 9000, till = mode === 'calc' ? Math.min(c.till, end) : c.till, gone = c.left ? L('Победа твоя', 'You win') : c.till ? L('Соперник вышел. Если не вернётся за ' + sec(till) + ' с, победа твоя', 'The opponent left. If they don’t return in ' + sec(till) + ' s, you win') : '';
+    set('.dh', gone && ['count', 'play', 'calc'].includes(mode) ? gone : mode === 'play' ? (c.lost && now() - c.lost > 1500 ? L('Соперник потерял связь', 'The opponent lost connection') : n[0] < K.WEAK && n[1] > n[0] + 15 && T() > 8000 ? L('Тебя теснят: чужие клетки берутся с одного касания', 'You’re under pressure: enemy cells now take one hit') : T() < 12000 ? L('Веди пальцем по клеткам. Замкни кольцо, и всё внутри твоё', 'Drag across the cells. Close a ring and everything inside is yours') : '') : mode === 'calc' && c.wait ? (now() < end ? L('Ждём ходы соперника, не дольше ' + sec(end) + ' с', 'Waiting for the opponent’s moves, ' + sec(end) + ' s at most') : L('Ждём ответ сервера', 'Waiting for the server')) : mode === 'count' || mode === 'join' ? L('Твой цвет синий, твоя база внизу. Чужая клетка берётся в два касания', 'You are blue and your base is at the bottom. An enemy cell takes two hits') : '');
+    const qb = el.querySelector('.dq'), late = mode === 'calc' && c.fin && now() - c.fin > 3000; if (qb) { qb.hidden = !['join', 'count', 'play'].includes(mode) && !late; if (late) { qb.classList.remove('sure'); set('.dq', L('Закрыть', 'Close')); } }
   }
   // ---------- итог ----------
   function drawEnd() {
-    const c = cur, el = $('#duel'); if (!c || !el || mode !== 'done') return; const r = c.res, was = el.querySelector('.dr'), oppOn = !c.lost && ctx.online().has(c.opp), again = c.again && now() - c.againT < INV_MS, sent = out && out.kind === 2, my = r && r.c ? r.c : r && r.f ? null : c.n;
+    const c = cur, el = $('#duel'); if (!c || !el || mode !== 'done') return; const r = c.res, was = el.querySelector('.dr'), oppOn = !c.lost && ctx.online().has(c.opp), again = c.again && now() - c.againT < INV_MS, sent = out && out.kind === 2, my = r ? (r.f ? null : r.c) : c.n;
     const h = '<h2 class="' + (r ? r.r : 'd') + '">' + (r ? r.r === 'w' ? L('Победа!', 'Victory!') : r.r === 'l' ? L('Поражение', 'Defeat') : L('Ничья', 'Draw') : L('Бой окончен', 'The duel is over')) + '</h2>' +
-      (my ? '<p class="dscore"><b>' + my[0] + '</b><span>:</span><b>' + my[1] + '</b></p>' : '') + (r && r.f && r.r === 'w' ? '<p>' + L('Соперник вышел из боя', 'The opponent left the duel') + '</p>' : '') + (r ? '' : '<p>' + L('Сервер не ответил, поэтому бой не засчитан', 'The server didn’t answer, so this duel doesn’t count') + '</p>') +
+      (my ? '<p class="dscore"><b>' + my[0] + '</b><span>:</span><b>' + my[1] + '</b></p>' : '') + (r && r.f && r.r === 'w' ? '<p>' + L('Соперник вышел из боя', 'The opponent left the duel') + '</p>' : '') + (r && r.f && r.r === 'l' ? '<p>' + L('Ты пропал из боя дольше чем на 7 секунд, и победу отдали сопернику', 'You were gone for more than 7 seconds, so the win went to your opponent') + '</p>' : '') + (r ? '' : '<p>' + L('Сервер не ответил, поэтому бой не засчитан', 'The server didn’t answer, so this duel doesn’t count') + '</p>') +
       (r && r.rw && (r.rw.c || r.rw.p) ? '<p class="drw">' + (r.rw.c ? '<span>+' + coins(r.rw.c) + '</span>' : '') + (r.rw.p ? '<span>+' + pts(r.rw.p) + '</span>' : '') + '</p>' : r && r.r === 'w' && !r.rw ? '<p class="mute">' + L('Награды на сегодня уже твои, дальше просто для удовольствия', 'You already have today’s rewards. From here on it’s for fun') + '</p>' : '') +
       (r ? '<p class="dwl">' + L('Счёт дуэлей: победы и поражения', 'Duel record: wins and losses') + ' <b>' + wl(r.me) + '</b></p>' : '') + (err && !sent ? '<p class="dler" role="status">' + esc(err) + '</p>' : '') +
       '<div class="dbt"><button type="button" class="btn gold" data-de="again"' + (oppOn && !sent ? '' : ' disabled') + '>' + (!oppOn ? L('Соперник вышел', 'Opponent left') : again ? L('Принять реванш', 'Accept a rematch') : sent ? L('Ждём ответа', 'Waiting') : L('Реванш', 'Rematch')) + '</button><button type="button" class="btn" data-de="out">' + L('Закрыть', 'Close') + '</button></div>';
