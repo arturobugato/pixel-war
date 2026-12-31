@@ -696,9 +696,6 @@
   const origCells = c => { const o = []; for (let i = 0; i < orig.length; i++) if (orig[i] === c) o.push(i); return o; };
   const millerY = lat => 1.25 * Math.log(Math.tan(Math.PI / 4 + 0.4 * lat * Math.PI / 180));
   const geo = (lon, lat) => [(lon + 180) / 0.36, (millerY(84) - millerY(lat)) * 1000 / (2 * Math.PI)];
-  const EU_PARTS = [[T('Северная Европа'), -5, 5, 616, 428], [T('Западная Европа'), 51, 277, 357, 654], [T('Центральная Европа'), 290, 406, 548, 613], [T('Южная Европа'), 11, 520, 479, 807], [T('Балканы'), 385, 570, 649, 827], [T('Восточная Европа'), 487, 87, 1000, 632], [T('Турция и Кавказ'), 580, 542, 986, 810]];
-  const PARTS = [[T('Европа'), -12, 34, 45, 71], [T('Ближний Восток и Кавказ'), 25, 12, 63, 44], [T('Азия'), 58, -2, 150, 56], [T('Африка'), -20, -36, 55, 38], [T('Северная Америка'), -170, 6, -50, 72], [T('Южная Америка'), -85, -56, -32, 13], [T('Океания'), 110, -48, 180, 2]];
-  function goPart(i) { const [, a0, b0, a1, b1] = (EUM ? EU_PARTS : PARTS)[i], [x0, y1] = EUM ? [a0, b1] : geo(a0, b0), [x1, y0] = EUM ? [a1, b0] : geo(a1, b1), a = CH / CW, w = EUM && a > 1.2 ? Math.min((x1 - x0) * 1.06, (y1 - y0) / a * 1.7) : Math.max(x1 - x0, (y1 - y0) / a) * 1.06; flyTo((x0 + x1) / 2 - w / 2, (y0 + y1) / 2 - w * a / 2, w); }
   function req() { if (!rq) rq = requestAnimationFrame(frame); }
   function frame(t) {
     rq = 0;
@@ -2740,13 +2737,9 @@
   $('#lclose').onclick = closeLapse;
   // ---------- кнопки ----------
   function closeMenus() { $('#more').hidden = true; $('#zmore').setAttribute('aria-expanded', 'false'); $('#marks').hidden = true; $('#zmark').setAttribute('aria-expanded', 'false'); }
-  $('#zme').onclick = () => { clearTarget(); if (me) centerOn(me); else fitWorld(); };
-  $('#zworld').onclick = () => {clearTarget();fitWorld()};
   $('#mepr').onclick = () => { try { localStorage.setItem('pixwar-prof', '1'); } catch (e) { /* */ } $('#mepr').classList.remove('nw'); openMe(); };
   $('#me').onclick = () => { clearTarget(); if (me) centerOn(me); };
   setTimeout(() => { $('#lgbody').innerHTML = legendHtml(); }, 0);
-  if (EUM) { const z = $('#zworld'); z.lastChild.textContent = T('Европа'); z.title = T('Показать всю Европу'); }
-  $('#parts').innerHTML = (EUM ? EU_PARTS : PARTS).map((p, i) => '<button type="button" role="menuitem" data-part="' + i + '">' + p[0] + '</button>').join('');
   $('#zfocus').onclick = () => { focus = !focus; try { localStorage.setItem('pixwar-focus', focus ? '1' : '0'); } catch (e) { /* */ } focusTick(true); renderFocusBtn(); toast(focus ? T('Фокус: твоя страна и соседи яркие, остальной мир приглушён') : T('Фокус выключен: все страны в полном цвете')); };
   $('#zmark').onclick = openMarkMenu;
   if ($('#zmail')) { $('#zmail').innerHTML = mail.icon + '<span>' + esc(T('Письмо')) + '</span><i hidden></i>'; $('#zmail').onclick = () => { closeMenus(); mail.open(); }; }
@@ -2759,7 +2752,6 @@
   });
   $('#zmore').onclick = () => { const m = $('#more'), open = m.hidden; closeMenus(); m.hidden = !open; $('#zmore').setAttribute('aria-expanded', String(open)); if (open) { const f = m.querySelector('button'); if (f) f.focus({ preventScroll: true }); } };
   $('#more').addEventListener('click', e => { if (e.target.closest('[data-open]')) closeMenus(); });
-  $('#parts').addEventListener('click', e => { const b = e.target.closest('[data-part]'); if (!b) return; clearTarget();goPart(Number(b.dataset.part)); closeMenus(); });
   $('#q').addEventListener('input', renderPicks);
   document.addEventListener('change', e => {
     if (e.target && e.target.id === 'inv') invSel = e.target.value;
@@ -6689,7 +6681,7 @@
     changed.add(old);changed.add(v);
     if(LIVE){
       const o=orig[i];activeDefense.add(o);if(lost[v].size)activeDefense.add(v);
-      if(capZone.has(i))controlDirty.add(capZone.get(i)); if(v===o)lost[o].delete(i);else lost[o].add(i);
+      if(capZone.has(i))controlDirty.add(capZone.get(i)); if(v===o)lost[o].delete(i);else lost[o].add(i);lostV[o]=++lostN;
       pushRec(t,(i<<8|v)>>>0);
     }else logPaint(i,v);
     pix(gimg,i,v);markCell(i);cellsDirty=true;
@@ -8406,13 +8398,13 @@
     let xp=0;
     for(const i of new Set([...res.list,...res.pocket])){
       if(!p.scored.has(i)||t-p.scored.get(i)>=60000){
-        xp+=orig[i]===c?3:2;p.scored.set(i,t);
+        xp+=orig[i]===c?3:2;setSc(p.scored,i,t);
       }
     }
     for(const i of res.taken){
       const key='p'+i,prior=p.scored.get(key);
       if(prior==null||t-prior>=300000){
-        p.stats.points++;p.useful.add(i);p.activity[c]=(p.activity[c]||0)+1;p.scored.set(key,t);
+        p.stats.points++;addUs(p.useful,i);p.activity[c]=(p.activity[c]||0)+1;setSc(p.scored,key,t);
       }
     }
     credit(p,xp,'play',t);
@@ -8445,7 +8437,7 @@
   function rewind(){
     quietRun=true;playingBack=true;ckpts=[];dirReset();euW=[];shields.clear();grantMap.clear();atkOrder=null;warOrder=null;atkCredit=new Float64Array(N+1);capHr=[];botT=new Float64Array(N+1);
     mapFor(dir2());own=orig.slice();resetCore();indexCells();changed.clear();capitSince.clear();capitDone.clear();capTaker.clear();cuts.clear();cutChk.clear();pctRule=false;ringRule=false;wideRule=false;seaSet(false);reb=rebNew();dropAt=new Map();nrvAt=new Map();wipeAt=new Map();welAll=false;spared.clear();
-    activeDefense.clear();controlDirty.clear();lost=Array.from({length:N+1},()=>new Set());
+    activeDefense.clear();controlDirty.clear();lost=Array.from({length:N+1},()=>new Set());for(let c=0;c<=N;c++)lostV[c]=++lostN;
     capFall.fill(0);cursor=recN=0;nextDef=stepMs;modelEdge=-1;defCredit=new Float64Array(N+1);
     players.clear();results.clear();statU.clear();xps.clear();paintsBy=[];wfeed=[];brk.clear();brkLast.clear();dmgSet.clear();
     for(let i=0;i<own.length;i++)pix(gimg,i,own[i]);
@@ -8539,7 +8531,7 @@
     if(!LIVE||!season||liveLoading||lapse||!sealed&&(!seasonActive()||!ckpts.length)||performance.now()-bootSaved<min||typeof indexedDB==='undefined')return;
     if(sealed&&boot&&boot.t===closedAt-1)return;
     if(recMiss){recNeed();return}
-    bootSaved=performance.now();try{const b=bootOf(sealed?takeCkpt(closedAt-1):ckpts[0],true);boot=b;await snapPut('s'+season.n,b)}catch(e){/* места нет или хранилище закрыто */}
+    bootSaved=performance.now();try{const b=bootOf(ckFull(sealed?takeCkpt(closedAt-1):ckpts[0]),true);boot=b;await snapPut('s'+season.n,b)}catch(e){/* места нет или хранилище закрыто */}
   }
   setInterval(()=>bootKeep(240000),20000);document.addEventListener('visibilitychange',()=>{if(document.hidden)bootKeep(60000)});
   // первый расчёт — кусочками по четверти секунды, чтобы страница не замирала; на экране проценты
@@ -8560,6 +8552,8 @@
     if(cursor<seq.length&&seq[cursor].t<=modelEdge)from=Math.min(from,seq[cursor].t);
     const restart=from<Infinity;
     const mine=restart&&!sealed&&me?[...seq].reverse().find(e=>e.pid===myPid&&e.t>=target-60000&&results.get(e.id)?.list):null;
+    // свои котлы последних секунд: если поздний удар соперника их отменит, скажем об этом
+    const kot=[];if(restart&&!sealed&&me)for(let q=seq.length-1;q>=0&&seq[q].t>=target-15000;q--){const e=seq[q],x=e.pid===myPid&&results.get(e.id);if(x&&x.pocket&&x.pocket.length>=3)kot.push([e,x.pocket.length])}
     if(restart){
       // поздний ход: откатываемся к последнему снимку раньше него, а не пересчитываем весь сезон
       ckpts=from>-Infinity?ckpts.filter(c=>c.t<from):[];
@@ -8585,6 +8579,7 @@
     }finally{simClock=null;quietRun=false;playingBack=false}
     if(mid){cellsDirty=true;req();return}
     reflect();capTick(restart);myDirty=true;vecDirty=true;req();
+    for(const [e,n] of kot){const x=results.get(e.id);if(!x||typeof x==='string'||!x.pocket||x.pocket.length<n/2){eventNote(T('Соперник прорвал кольцо на мгновение раньше: котёл не закрылся.'),e.i,true);break}}
     if(mine&&typeof results.get(mine.id)==='string'){
       historyItems=historyItems.filter(item=>item.at!==season.start+mine.t);
       eventNote(T('Кто-то успел раньше. Потраченное вернулось тебе.'),mine.i,true);renderEnergy();
@@ -8593,15 +8588,50 @@
   // Снимки состояния модели раз в 20 с (последние три). Ход, пришедший с опозданием, откатывает модель
   // к снимку до него — это доли секунды вместо пересчёта всего сезона с первого хода.
   const CK_GAP=20000,CK_SPAN=90000,CK_KEEP=3;let rollbacks=0,rewinds=0,bootHits=0;
-  function pushCkpt(t){ckpts.push(takeCkpt(t));if(ckpts.length>CK_KEEP)ckpts.shift()}
+  // У каждого игрока два огромных списка: когда за клетку последний раз дали очко и какие клетки он закрасил с пользой (у всех вместе
+  // почти 700 тысяч записей). Копировать их ради каждого снимка стоило 0,1 с, на слабом телефоне 0,5 с. Поэтому снимок держит ссылку
+  // на живые списки, а изменения после первого снимка пишем в журнал отмены undoL: [список, ключ, что было], откат идёт с конца.
+  let undoL=[],undoB=0;
+  function setSc(m,k,t){if(ckpts.length)undoL.push(m,k,m.get(k));m.set(k,t)}
+  function addUs(z,i){if(z.has(i))return;if(ckpts.length)undoL.push(z,i,undefined);z.add(i)}
+  function undoTo(u){
+    let n=undoL.length;const to=u-undoB;
+    while(n>to){const o=undoL[n-3],k=undoL[n-2],v=undoL[n-1];n-=3;if(v===undefined)o.delete(k);else o.set(k,v)}
+    undoL.length=n;
+  }
+  // копия игроков; два больших списка — те же самые, не копии
+  function clonePl(P){
+    const o=new Map();
+    for(const [a,p] of P){const m=p.scored,z=p.useful;let q;p.scored=p.useful=null;try{q=structuredClone(p)}finally{p.scored=m;p.useful=z}q.scored=m;q.useful=z;o.set(a,q)}
+    return o;
+  }
+  // снимок, который хранится отдельно от игры (файл, память браузера): списки возвращаем к его времени и копируем
+  function ckFull(k){
+    if(!k||k.u===undefined)return k;
+    const back=new Map();for(let n=undoL.length;n>k.u-undoB;n-=3){const o=undoL[n-3];let m=back.get(o);if(!m)back.set(o,m=new Map());m.set(undoL[n-2],undoL[n-1])}
+    const pl=new Map();
+    for(const [a,p] of k.players){
+      const m=new Map(p.scored),z=new Set(p.useful),x=back.get(p.scored),y=back.get(p.useful);
+      if(x)for(const [i,v] of x)if(v===undefined)m.delete(i);else m.set(i,v);if(y)for(const i of y.keys())z.delete(i);
+      pl.set(a,{...p,scored:m,useful:z});
+    }
+    const q={...k,players:pl};delete q.u;delete q.lv;return q;
+  }
+  // список потерянных клеток страны меняется редко: у каждой страны свой номер версии, копируем только изменившиеся
+  const lostV=new Float64Array(512);let lostN=0;
+  function pushCkpt(t){
+    ckpts.push(takeCkpt(t));if(ckpts.length>CK_KEEP)ckpts.shift();
+    const n=ckpts[0].u-undoB;if(n>0){undoL.splice(0,n);undoB+=n}
+  }
   function takeCkpt(t){
+    if(!ckpts.length){undoL=[];undoB=0}const pk=ckpts[ckpts.length-1];
     const sp=[];for(let i=0;i<since.length;i++)if(since[i])sp.push(i);
     const si=Int32Array.from(sp),sv=new Float64Array(sp.length);for(let q=0;q<sp.length;q++)sv[q]=since[sp[q]];
-    return {t,cursor,recN,nextDef,modelEdge,own:own.slice(),core:core.slice(),si,sv,
-      dm:[...dmgSet].map(i=>[i,dmg[i],dmgT[i],dmgBy[i]]),lost:lost.map(x=>[...x]),capFall:capFall.slice(),defCredit:defCredit.slice(),
+    return {t,u:undoB+undoL.length,lv:lostV.slice(),cursor,recN,nextDef,modelEdge,own:own.slice(),core:core.slice(),si,sv,
+      dm:[...dmgSet].map(i=>[i,dmg[i],dmgT[i],dmgBy[i]]),lost:lost.map((x,c)=>pk&&pk.lv&&pk.lv[c]===lostV[c]?pk.lost[c]:[...x]),capFall:capFall.slice(),defCredit:defCredit.slice(),
       fallAt:fallAt.slice(),backBy:backBy.slice(),pctRule,ringRule,wideRule,seaRule,welAll,spared:[...spared],changed:[...changed],capitSince:[...capitSince],capitDone:[...capitDone],
       capTaker:[...capTaker].map(([a,b])=>[a,{...b}]),activeDefense:[...activeDefense],controlDirty:[...controlDirty],
-      players:structuredClone(players),paintsBy:paintsBy.slice(),caps:caps.map(z=>[z.by,z.hit,z.hold,z.atkT]),
+      players:clonePl(players),paintsBy:paintsBy.slice(),caps:caps.map(z=>[z.by,z.hit,z.hold,z.atkT]),
       grants:[...grantMap],atk:atkOrder&&{...atkOrder},war:warOrder&&{...warOrder},atkCredit:atkCredit.slice(),shields:[...shields].map(([a,b])=>[a,b.slice()]),
       cuts:[...cuts].map(([a,b])=>[a,{c:b.c,dl:b.dl,cells:b.cells.slice()}]),cutChk:[...cutChk],
       wf:wfeed.map(e=>({...e})),brk:[...brk].map(([a,b])=>[a,b.slice()]),brkLast:[...brkLast],capHr:capHr.slice(),botT:botT.slice(),dir:dirSave(),reb:structuredClone(reb),drop:[...dropAt],nrv:[...nrvAt],wip:[...wipeAt],euw:EUM?structuredClone(euW):0};
@@ -8611,14 +8641,15 @@
     for(let i=0;i<own.length;i++)if(own[i]!==k.own[i]){own[i]=k.own[i];pix(gimg,i,own[i]);markCell(i)}
     core.set(k.core);since.fill(0);for(let q=0;q<k.si.length;q++)since[k.si[q]]=k.sv[q];
     for(const i of dmgSet)dmg[i]=0;dmgSet.clear();for(const [i,a,b,c] of k.dm){dmg[i]=a;dmgT[i]=b;dmgBy[i]=c;dmgSet.add(i)}
-    lost=k.lost.map(a=>new Set(a));capFall.set(k.capFall);defCredit=k.defCredit.slice();fallAt=k.fallAt.slice();backBy=k.backBy.slice();
+    if(k.lv)for(let c=0;c<k.lost.length;c++){if(lostV[c]!==k.lv[c]){lost[c]=new Set(k.lost[c]);lostV[c]=k.lv[c]}}else{lost=k.lost.map(a=>new Set(a));for(let c=0;c<=N;c++)lostV[c]=++lostN}
+    capFall.set(k.capFall);defCredit=k.defCredit.slice();fallAt=k.fallAt.slice();backBy=k.backBy.slice();
     changed=new Set(k.changed);pctRule=k.pctRule;ringRule=k.ringRule;wideRule=!!k.wideRule;seaSet(!!k.seaRule);reb=k.reb?structuredClone(k.reb):rebNew();dropAt=new Map(k.drop||[]);nrvAt=new Map(k.nrv||[]);wipeAt=new Map(k.wip||[]);euW=k.euw?structuredClone(k.euw):[];welAll=k.welAll;spared=new Set(k.spared);
     capitSince.clear();for(const [a,b] of k.capitSince)capitSince.set(a,b);
     capitDone.clear();for(const [a,b] of k.capitDone)capitDone.set(a,b);
     capTaker.clear();for(const [a,b] of k.capTaker)capTaker.set(a,{...b});
     activeDefense.clear();for(const c of k.activeDefense)activeDefense.add(c);
     controlDirty.clear();for(const z of k.controlDirty)controlDirty.add(z);
-    players.clear();for(const [a,b] of structuredClone(k.players))players.set(a,b);
+    if(k.u!==undefined)undoTo(k.u);const pls=k.u!==undefined?clonePl(k.players):structuredClone(k.players);players.clear();for(const [a,b] of pls)players.set(a,b);
     xps.clear();for(const q of players.values())xps.set(q.u,q.xpDays);
     paintsBy=k.paintsBy.slice();caps.forEach((z,q)=>{[z.by,z.hit,z.hold,z.atkT]=k.caps[q]});
     grantMap.clear();for(const [a,b] of k.grants)grantMap.set(a,b);shields.clear();for(const [a,b] of k.shields)shields.set(a,b.slice());atkOrder=k.atk&&{...k.atk};warOrder=k.war?{...k.war}:null;atkCredit=k.atkCredit.slice();
@@ -8719,7 +8750,7 @@
     if(d.v===3&&typeof d.ev==='string'&&typeof d.u==='string'&&d.u){
       let list;try{list=JSON.parse(d.ev)}catch{return}
       if(!Array.isArray(list))return;
-      list.forEach((v,k)=>{const e=unpackEv(v,d.u);if(e)addEvent({...e,id:id(k)})});
+      list.forEach((v,k)=>{const q=id(k);if(roomWait.size)roomWait.delete(q);const e=unpackEv(v,d.u);if(e)addEvent({...e,id:q})});
       return;
     }
     if(typeof d.events!=='string')return;
@@ -8829,7 +8860,7 @@
   }
   // мгновенная доставка хода другим игрокам; страница в базе всё равно придёт следом
   function emitTurn(name,k,e){
-    if(!room||!canEmit||!season)return;
+    if(!room||!canEmit||!season||e.op!=='hit'&&e.op!=='area')return;
     try{Promise.resolve(room.emit('paint',{v:3,s:season.n,st:season.start,d:name,k,e:packEv(e)})).catch(err=>{const c=err&&err.code;if(c==='not_permitted'||c==='not_granted'||c==='revoked')canEmit=false})}catch{canEmit=false}
   }
   function onRoomTurn(msg){
@@ -8837,9 +8868,28 @@
     if(!d||d.v!==3||!season||liveLoading||sealed||d.s!==season.n||d.st!==season.start)return;
     if(typeof u!=='string'||!u||typeof d.d!=='string'||!/^a[a-z0-9]{18}$/.test(d.d)||!Number.isInteger(d.k)||d.k<0||d.k>=PAGE_EV)return;
     if(writers.some(w=>w.name===d.d))return;
-    const e=unpackEv(d.e,u);if(!e)return;
-    addEvent({...e,id:d.d+'_'+String(d.k).padStart(3,'0')});applyStream();
+    const id=d.d+'_'+String(d.k).padStart(3,'0');if(ledger.has(id)||!players.has(safeId(u))||(roomBad.get(u)||0)>Date.now())return;
+    // сразу берём только свежие удары и бомбы тех, кто уже в игре; остальное подождёт страницу из базы
+    const e=unpackEv(d.e,u),now=timeNow();if(!e||e.op!=='hit'&&e.op!=='area'||e.t>now+3000||e.t<now-15000)return;
+    addEvent({...e,id});if(!ledger.has(id))return;roomWait.set(id,{u,at:Date.now()});roomApply();
   }
+  // Чужие ходы приходят по одному, а вставка позднего хода откатывает карту на несколько секунд. Поэтому собираем их
+  // и пересчитываем не чаще, чем успевает устройство: на это уходит не больше пятой части времени.
+  const roomWait=new Map(),roomBad=new Map();let roomT=0,roomCost=15,roomAt=0;
+  function roomApply(){
+    if(roomT)return;const gap=Math.max(60,Math.min(700,roomCost*4));
+    roomT=setTimeout(()=>{roomT=0;const a=performance.now();applyStream();roomAt=performance.now();roomCost=roomCost*.7+(roomAt-a)*.3},Math.max(0,roomAt+gap-performance.now()));
+  }
+  // ход показали сразу, а в базе он за 25 секунд так и не появился — значит, его не было: убираем
+  function roomSweep(){
+    if(!roomWait.size||!season||sealed||liveLoading)return;
+    const now=Date.now(),gone=new Set();let from=Infinity;
+    for(const [id,w] of roomWait)if(now-w.at>25000){roomWait.delete(id);const e=ledger.get(id);if(!e)continue;gone.add(id);from=Math.min(from,e.t);roomBad.set(w.u,now+120000)}
+    if(!gone.size)return;
+    for(const id of gone){ledger.delete(id);results.delete(id)}
+    seq=seq.filter(e=>!gone.has(e.id));dirtyFrom=Math.min(dirtyFrom,from);applyStream();
+  }
+  setInterval(()=>{try{roomSweep()}catch(e){/* */}},3000);
   let goDone = false;
   function funnelTick() {
     if (!LIVE) return;
@@ -8876,8 +8926,8 @@
     watchExtra();
     if(room)try{room.onPeers(ch=>countPeers(ch.peers),()=>{})}catch{}
     if(room)try{room.on('paint',onRoomTurn,()=>{canEmit=false})}catch{canEmit=false}
-    // каждую запись страницы читают все открытые вкладки, поэтому пишем раз в 5 с: сами ходы другие видят сразу через комнату
-    let lastFl=0;setInterval(()=>{const now=Date.now();if(now-lastFl<(room&&canEmit?4800:1500))return;lastFl=now;flushTurns()},1000);
+    // страницы журнала пишем раз в 1,5 с; сами удары другие видят сразу через комнату
+    let lastFl=0;setInterval(()=>{const now=Date.now();if(now-lastFl<1500)return;lastFl=now;flushTurns()},1000);
     addEventListener('pagehide',flushTurns);document.addEventListener('visibilitychange',()=>{if(document.hidden)flushTurns()});
     updStart();
     setTimeout(()=>{if(!seasonSeen)onDbErr()},14000);
@@ -8904,7 +8954,7 @@
     const epoch=++sessionKey;
     season={n:d.n,start:d.start,shopRules:d.shopRules===1?1:0,owner:typeof d.own==='string'?d.own:''};closedAt=SEASON;sealed=finalizing=false;mapFor(dir2());buildCityHP();
     try{seasonSeed=JSON.parse(d.profiles||'{}')}catch{seasonSeed={}}
-    liveLoading=true;netState=T('Синхронизация');pending=null;localLast=-1;writer=null;writers=[];ckpts=[];dirtyFrom=Infinity;seq=[];ledger.clear();dirtyHistory=true;
+    liveLoading=true;netState=T('Синхронизация');pending=null;localLast=-1;writer=null;writers=[];ckpts=[];dirtyFrom=Infinity;seq=[];ledger.clear();roomWait.clear();roomBad.clear();dirtyHistory=true;
     resetUI();me=0;historyItems=[];marks.clear();flashes=[];snaps.length=0;lostRecent=[];lossLog=[];awayChecked=false;
     clearTarget();closeStart();hideHUD();panel=null;renderPanel();$('#over').hidden=true;loadLocal();showLoad(T('Загружаю журнал сезона…'));
     clearTimeout(loadTimer);loadTimer=setTimeout(()=>{if(epoch===sessionKey&&liveLoading)onDbErr()},20000);
@@ -9914,7 +9964,7 @@
   }
   function rulesView(){
     const sections=[
-      [T('Первые три действия'),[T('Выбери страну и подтверди решение. Она останется твоей до конца семидневного сезона.'),PHN()?T('Нажми «Ко мне», и карта покажет твою страну. Точками отмечены клетки, которые можно закрасить: они рядом с твоей землёй или на другом конце морского пути.'):T('Нажми «К фронту». Точками отмечены клетки, которые можно закрасить: они рядом с твоей землёй или на другом конце морского пути. Если карта далеко, первое нажатие её приблизит.'),PHN()?T('Нажатие на клетку сразу бьёт по ней и стоит 1 энергию. Бомба взрывается сразу, как нажмёшь на цель. Чтобы её отменить, нажми на кнопку бомбы ещё раз.'):T('В режиме «Быстрый ход» нажатие на клетку сразу бьёт по ней и стоит 1 энергию. Чтобы сначала посмотреть на клетку, включи «Осмотр» (клавиша I). Бомба в обоих режимах взрывается сразу, как нажмёшь на цель. Чтобы её отменить, нажми на кнопку бомбы ещё раз или Esc.')]],
+      [T('Первые три действия'),[T('Выбери страну и подтверди решение. Она останется твоей до конца семидневного сезона.'),PHN()?T('Нажми на плашку своей страны вверху экрана, и карта покажет её. Точками отмечены клетки, которые можно закрасить: они рядом с твоей землёй или на другом конце морского пути.'):T('Нажми «К фронту». Точками отмечены клетки, которые можно закрасить: они рядом с твоей землёй или на другом конце морского пути. Если карта далеко, первое нажатие её приблизит.'),PHN()?T('Нажатие на клетку сразу бьёт по ней и стоит 1 энергию. Бомба взрывается сразу, как нажмёшь на цель. Чтобы её отменить, нажми на кнопку бомбы ещё раз.'):T('В режиме «Быстрый ход» нажатие на клетку сразу бьёт по ней и стоит 1 энергию. Чтобы сначала посмотреть на клетку, включи «Осмотр» (клавиша I). Бомба в обоих режимах взрывается сразу, как нажмёшь на цель. Чтобы её отменить, нажми на кнопку бомбы ещё раз или Esc.')]],
       [T('Земля, города и порты'),[T('Сколько ударов нужно, чтобы взять клетку: обычную захваченную — один, родную или ту, которую держат больше суток, — два, город — три, столицу — пять. Удары союзников складываются. Если минуту никто не бьёт, клетка восстанавливается.'),T('Маленькую страну труднее взять. Если на старте у неё меньше 20 клеток, на её родную землю, города и столицу нужно в 3 раза больше ударов, а если от 20 до 49 клеток, то в 2 раза. На земле, которую она захватила, всё как обычно.'),T('Большие страны, наоборот, слабее. У России, Канады, США, Китая и Казахстана обычная клетка земли берётся с одного удара. Города и столицы держатся как у всех: три и пять ударов.'),T('Чтобы переправиться через море, держи хотя бы одну клетку порта. Нажми на порт в режиме осмотра, и карта покажет другой берег.'),T('Бомба бьёт по чужим клеткам в квадрате 3×3, но не через воду. Клетка в центре должна стоять вплотную к твоей земле. Твои клетки не пострадают.'),T('Серая земля вне игры: её нельзя закрасить. Со второго сезона это и арктические острова России, Канады и Норвегии.'),T('Котёл: если окружить чужой участок до 15 клеток, он станет твоим. На земле больших стран — до 30 клеток: это Россия, Канада, США, Китай, Австралия, Бразилия и Казахстан. Участок не сдастся, если в нём есть столица или порт, через который он связан со своими. Море и серая земля тоже замыкают кольцо.'),T('Если захваченный участок отрезали от твоей страны, он мигает красным и над ним идёт отсчёт. У тебя 60 секунд, чтобы к нему пробиться. Не получилось — участок до 50 клеток достанется тому, кто его окружил, а если рядом стоят хозяева этой земли, вернётся им. Кусок твоей родной земли до 15 клеток (у больших стран до 30), который окружили враги, через 60 секунд заберёт тот, у кого вокруг больше всего клеток. Не пропадут самый большой кусок на каждом острове или материке, участок со столицей и участок, связанный со своими через порт.')]],
       [T('Безлимит и набеги'),[T('Купленный безлимит включаешь сам. За одно включение идёт до 3 минут подряд. Если включить ещё раз, пока он идёт, время сложится. Бесплатную минуту безлимита по-прежнему дают за каждые 15 минут игры.'),T('Купленный набег: выбери страну, и через минуту боты её соседей отрежут край границы, от 20 до 60 клеток. Если она граничит с тобой, земля достанется твоей стране. Города и столицу боты не трогают.'),T('На одну страну набег можно купить раз в час. Страны меньше 150 клеток под защитой, в последние 6 часов сезона набегов нет. Если игроки страны в бою, набег приходит на их фронт, и его можно отбить за опыт.')]],
       [T('Звания'),[T('Звания за игру: Ефрейтор, Сержант, Лейтенант, Полковник и Генерал. Их дают за опыт, набранный за последние 30 дней: 300, 1 000, 2 200, 3 800 и 5 500. Чем выше звание, тем больше запас энергии и тем быстрее она копится. Ещё звания дают бомбы, метки для союзников и кнопку «Сбор!». Подробнее в «Бустах».'),T('Донатные звания: Сторонник, Знаменосец, Покровитель, Меценат и Основатель. Они действуют 30 дней. Их бонусы к энергии и бомбам прибавляются ко всему, что ты заработал игрой, даже если там уже максимум.'),T('Генералы сезона попадают в титры таймлапса отдельной строкой.')]],
@@ -10248,7 +10298,7 @@
     },
     rb: () => ({ rollbacks, rewinds, ckpts: ckpts.map(c => c.t), unsaved: unsaved(), writers: writers.length }),
     late: (u, cid, dt) => { const c = C.findIndex(x => x && x.id === cid), p = players.get(safeId(u)); if (!p) return 'no player'; let j = -1; for (const i of cellsOf[c]) { for (const m of nbs(i)) if (land(own[m]) && own[m] !== c && !canPaint(c, m)) { j = m; break; } if (j >= 0) break; } const t = timeNow() - dt; const e = { op: 'hit', c, i: j, owner: own[j], sig: '', t, pid: safeId(u), u, id: 'late' + rnd(8) }; addEvent(e); const t0 = performance.now(); applyStream(); return { ms: Math.round(performance.now() - t0), res: typeof results.get(e.id) === 'string' ? results.get(e.id) : 'ok' }; },
-    snapOut: async () => { const k = sealed ? takeCkpt(closedAt - 1) : ckpts[0], b = bootOf(k, false), T0 = new Uint32Array(k.recN); let p = 0; for (let q = 0; q < k.recN; q++) { T0[q] = recT[q] - p; p = recT[q]; } delete b.rec; const s = await gz(snapPack(b)), r = await gz(snapPack({ start: season.start, T: T0, E: recE.slice(0, k.recN) })); return { t: k.t, n: season.n, recMiss, s: b64(s), r: b64(r) }; },
+    snapOut: async () => { const k = ckFull(sealed ? takeCkpt(closedAt - 1) : ckpts[0]), b = bootOf(k, false), T0 = new Uint32Array(k.recN); let p = 0; for (let q = 0; q < k.recN; q++) { T0[q] = recT[q] - p; p = recT[q]; } delete b.rec; const s = await gz(snapPack(b)), r = await gz(snapPack({ start: season.start, T: T0, E: recE.slice(0, k.recN) })); return { t: k.t, n: season.n, recMiss, s: b64(s), r: b64(r) }; },
     opening: () => !!OPN, bootI: () => ({ how: bootHow, hits: bootHits, rewinds, recMiss, has: !!boot, t: boot && boot.t, v: SNAP_V }), bootKeep: () => bootKeep(-1), withRec, recSum: () => { let x = 0; for (let i = 0; i < recN; i++) x = (x * 31 + recT[i] * 7 + recE[i]) >>> 0; return [recN, x, recMiss]; },
     fullReplay: () => { const t0 = performance.now(), b = boot; boot = null; ckpts = []; dirtyHistory = true; applyStream(sealed ? closedAt - 1 : timeNow()); boot = b; return Math.round(performance.now() - t0); },
     seqN: () => seq.length,

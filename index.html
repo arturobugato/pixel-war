@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Pixel War Game: Conquer the World Map as Your Country</title>
-<meta name="pw-build" content="7a02d387">
+<meta name="pw-build" content="1f8fe166">
 <meta name="description" content="Free online war game on a real world map. Pick one of 171 countries, paint its border forward pixel by pixel and fight beside other players. No download.">
 <link rel="canonical" href="https://pixelwargame.com/">
 <link rel="alternate" hreflang="en" href="https://pixelwargame.com/">
@@ -153,29 +153,22 @@ td.ff img,td.ff .chip{outline:2px solid #C9971E;outline-offset:1px}
 </style>
 <div class="ctl" id="ctl">
   <button type="button" id="zset" aria-haspopup="dialog" title="Настройки: звук, энергия, язык"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.11 5.16L10.42 2.53L13.58 2.53L13.89 5.16L15.50 5.82L17.58 4.19L19.81 6.42L18.18 8.50L18.84 10.11L21.47 10.42L21.47 13.58L18.84 13.89L18.18 15.50L19.81 17.58L17.58 19.81L15.50 18.18L13.89 18.84L13.58 21.47L10.42 21.47L10.11 18.84L8.50 18.18L6.42 19.81L4.19 17.58L5.82 15.50L5.16 13.89L2.53 13.58L2.53 10.42L5.16 10.11L5.82 8.50L4.19 6.42L6.42 4.19L8.50 5.82Z"/><circle cx="12" cy="12" r="3"/></svg>Настройки</button>
-  <button type="button" id="zme" title="Показать мою страну (H)"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="1.6"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg>Ко мне</button>
-  <button type="button" id="zworld" title="Показать весь мир"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.6 2.5 3.9 5.5 3.9 9s-1.3 6.5-3.9 9c-2.6-2.5-3.9-5.5-3.9-9S9.4 5.5 12 3z"/></svg>Мир</button>
   <button type="button" id="zfocus" title="Режим фокуса (F)" aria-pressed="true" hidden><svg viewBox="0 0 24 24"><path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>Фокус</button>
   <button type="button" id="zmark" title="Метка союзникам: атака или защита (M)" aria-expanded="false" hidden><svg viewBox="0 0 24 24"><path d="M5 21V4"/><path d="M5 4h11l-2 4 2 4H5"/></svg>Метка</button>
   <button type="button" id="zmail" title="Письма" hidden></button>
-  <button type="button" id="zmore" title="Ещё: штаб, правила, части света" aria-expanded="false" aria-controls="more"><svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.3" fill="currentColor"/><circle cx="12" cy="12" r="1.3" fill="currentColor"/><circle cx="19" cy="12" r="1.3" fill="currentColor"/></svg>Ещё</button>
+  <button type="button" id="zmore" title="Ещё: правила, подарки, альбом" aria-expanded="false" aria-controls="more"><svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.3" fill="currentColor"/><circle cx="12" cy="12" r="1.3" fill="currentColor"/><circle cx="19" cy="12" r="1.3" fill="currentColor"/></svg>Ещё</button>
   <div class="soc"><a id="zdc" aria-label="Discord" href="https://discord.gg/kFRZ4fTa5q" target="_blank" rel="noopener" title="Discord игры"><svg class="fl" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.317 4.3698a19.7913 19.7913 0 00-4.8851-1.5152.0741.0741 0 00-.0785.0371c-.211.3753-.4447.8648-.6083 1.2495-1.8447-.2762-3.68-.2762-5.4868 0-.1636-.3933-.4058-.8742-.6177-1.2495a.077.077 0 00-.0785-.037 19.7363 19.7363 0 00-4.8852 1.515.0699.0699 0 00-.0321.0277C.5334 9.0458-.319 13.5799.0992 18.0578a.0824.0824 0 00.0312.0561c2.0528 1.5076 4.0413 2.4228 5.9929 3.0294a.0777.0777 0 00.0842-.0276c.4616-.6304.8731-1.2952 1.226-1.9942a.076.076 0 00-.0416-.1057c-.6528-.2476-1.2743-.5495-1.8722-.8923a.077.077 0 01-.0076-.1277c.1258-.0943.2517-.1923.3718-.2914a.0743.0743 0 01.0776-.0105c3.9278 1.7933 8.18 1.7933 12.0614 0a.0739.0739 0 01.0785.0095c.1202.099.246.1981.3728.2924a.077.077 0 01-.0066.1276 12.2986 12.2986 0 01-1.873.8914.0766.0766 0 00-.0407.1067c.3604.698.7719 1.3628 1.225 1.9932a.076.076 0 00.0842.0286c1.961-.6067 3.9495-1.5219 6.0023-3.0294a.077.077 0 00.0313-.0552c.5004-5.177-.8382-9.6739-3.5485-13.6604a.061.061 0 00-.0312-.0286zM8.02 15.3312c-1.1825 0-2.1569-1.0857-2.1569-2.419 0-1.3332.9555-2.4189 2.157-2.4189 1.2108 0 2.1757 1.0952 2.1568 2.419 0 1.3332-.9555 2.4189-2.1569 2.4189zm7.9748 0c-1.1825 0-2.1569-1.0857-2.1569-2.419 0-1.3332.9554-2.4189 2.1569-2.4189 1.2108 0 2.1757 1.0952 2.1568 2.419 0 1.3332-.946 2.4189-2.1568 2.4189Z"/></svg>Discord</a>
   <button type="button" id="zlang" aria-label="Русский / English" data-lang="toggle" title="Язык · Language"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 14.5L6.5 4l4 10.5M3.9 11h5.2"/><path d="M21 20.500V10h-3.600a2.900 2.900 0 0 0 0 5.800H21M17.700 15.800l-3.200 4.700"/><path d="M13 3.500h4.500M16 2l1.700 1.500L16 5M9 20.500H4.500M6 19l-1.700 1.500L6 22" stroke-width="1.5"/></svg><span class="langbtn" lang="en">English</span></button></div>
-  <div id="more" role="menu" hidden><button type="button" role="menuitem" data-open="tools">Штаб и слои карты</button>
-    <button type="button" role="menuitem" data-open="legend">Условные знаки</button>
+  <div id="more" role="menu" hidden><button type="button" role="menuitem" data-open="legend">Условные знаки</button>
     <button type="button" role="menuitem" data-open="rules">Как играть</button>
     <button type="button" role="menuitem" data-x="eu" id="eumenu" hidden>Битва за Европу</button>
     <button type="button" role="menuitem" data-x="send">Подарить ходы</button>
-    <button type="button" role="menuitem" data-x="mail">Написать письмо</button>
     <button type="button" role="menuitem" data-qz="open" class="phq">Угадай страну</button>
-    <button type="button" role="menuitem" data-fun="mr">Поход</button>
     <button type="button" role="menuitem" data-fun="al">Альбом трофеев</button>
     <a role="menuitem" href="/about/" data-p target="_blank" rel="noopener">Об игре</a>
     <a role="menuitem" href="/season-1/" data-p target="_blank" rel="noopener">Итоги сезона 1</a>
     <a role="menuitem" href="terms/" target="_blank" rel="noopener">Условия и конфиденциальность</a>
     <button type="button" role="menuitem" id="pinm" aria-haspopup="dialog" hidden>Закрепить на телефоне</button>
-    <div class="mh">Части света</div>
-    <div id="parts"></div>
   </div>
   <div id="marks" hidden role="menu"></div>
 </div>
@@ -1431,7 +1424,7 @@ img.av{width:24px;height:24px;image-rendering:pixelated;border-radius:3px;vertic
 /* невысокие телефоны: колонка справа плотнее; на самых низких без подписей, а язык остаётся в «Настройках» */
 @media(max-width:760px) and (max-height:620px) and (orientation:portrait){#stage .ctl{gap:4px}#stage .ctl>button{min-height:40px;padding:1px 2px;gap:0}}
 @media(max-width:760px) and (max-height:530px) and (orientation:portrait){#stage .ctl{gap:3px}#stage .ctl>button{min-height:35px;height:35px;font-size:0}#stage .ctl .soc #zlang{display:none}}
-/* телефон: «Фокус» убран (он в «Настройках»); плашки «К фронту / Быстрый ход» и координат нет, к себе ведёт «Ко мне» */
+/* телефон: «Фокус» убран (он в «Настройках»); плашки «К фронту / Быстрый ход» и координат нет, к себе ведёт плашка страны */
 @media(max-width:760px),(max-height:520px){#stage .ctl>#zfocus{display:none}#stage #coord,#stage #xhair,#stage #tactics .trow,#stage #tactics #linkState,#stage #tactics:not(:has(#orders:not([hidden]))){display:none!important}#stage #tactics #orders{border-top:0}}
 @media(max-width:760px) and (max-height:700px){#stage .ctl .soc #zlang{display:none}}
 #more .phq{display:none}@media(max-width:760px),(max-height:520px){#more .phq{display:flex}}
@@ -1626,8 +1619,8 @@ img.av{width:24px;height:24px;image-rendering:pixelated;border-radius:3px;vertic
 @media(prefers-reduced-motion:reduce){#rushfx::after,#rushpop,#raid .rr,#raid .raid .ric{animation:none}#rushfx::after{opacity:.4}}
 </style>
 <script src="config.js?v=d9a7f00f"></script>
-<script src="fb.js?v=84046b16"></script>
-<script src="en.js?v=6e7371a2"></script>
+<script src="fb.js?v=c251776b"></script>
+<script src="en.js?v=4fce7169"></script>
 <script src="news.js?v=d4d34f32"></script>
 <script src="qr.js?v=d894840b"></script>
 <script src="payments/catalog.js?v=4ec6864f"></script>
@@ -1677,8 +1670,8 @@ img.av{width:24px;height:24px;image-rendering:pixelated;border-radius:3px;vertic
 </style>
 <script src="pen.js?v=b648e7cd"></script>
 <script src="mail.js?v=d4d17818"></script>
-<script src="results.js?v=779c4764"></script>
-<script src="game.js?v=902a68ad"></script>
+<script src="results.js?v=6b8d0e92"></script>
+<script src="game.js?v=5fb8f3ac"></script>
 <script defer src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{"token": "ed4d61533bcb4823b5f036ac5a02ff21"}'></script>
 </body>
 </html>
