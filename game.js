@@ -62,7 +62,7 @@
   let dpr = Math.min(2, window.devicePixelRatio || 1), CW = 1, CH = 1;
   let cellsOf = [], posOf, paintsBy = [];
   let myDirty = true, gridDirty = true, cellsDirty = true, vecDirty = true, rq = 0;
-  let flashes = [], hover = -1, bombArmed = false, lapse = null, labels = [], log = new Uint32Array(1024), logN = 0;
+  let zen = false, zenFs = false, flashes = [], hover = -1, bombArmed = false, lapse = null, labels = [], log = new Uint32Array(1024), logN = 0;
   // ---------- загрузка ----------
   async function load() {
     if(window.__PXWORLD)return window.__PXWORLD;
@@ -340,10 +340,14 @@
   // ---------- высадка домой (Артур, 29.12): раз в 10 минут на всю страну, сразу 3×3, две минуты клетки держат на удар больше ----------
   // Только для ходов игроков: боты больше не ставят точки на потерянной родине, им нужна общая граница.
   const DROP_T0 = (/^localhost$/.test(location.hostname) && window.__dropT0) || Date.UTC(2026, 11, 29, 19, 20), DROP_GAP = 6e5, DROP_HOLD = 12e4; let dropAt = new Map();
+  // стёртая страна закрыта 12 часов (Артур, 30.12): пока у страны есть клетки, на потерянную родину не высадиться,
+  // а новый игрок возвращает павшую страну не раньше чем через 12 часов после падения. Сыгранное до WIPE_T0 не меняется
+  const WIPE_T0 = (/^localhost$/.test(location.hostname) && window.__wipeT0) || Date.UTC(2026, 11, 31, 2, 40); let wipeAt = new Map();
   const dropOn = () => LIVE && !!season && worldNow() >= DROP_T0;
+  const dropMay = c => dropOn() && !(worldNow() >= WIPE_T0 && cellsOf[c].length);
   const dropLeft = c => dropAt.has(c) ? Math.max(0, dropAt.get(c) + DROP_GAP - seasonT()) : 0;
   // можно ли игроку ходить в клетку: обычное правило соседства или высадка
-  function mayPaint(c, j) { const w = canPaint(c, j); return w !== 'far' || !dropOn() || homeN[c] || core[j] !== c ? w : cityHP.has(j) ? 'city' : dropLeft(c) > 0 ? 'wait' : ''; }
+  function mayPaint(c, j) { const w = canPaint(c, j); return w !== 'far' || !dropMay(c) || homeN[c] || core[j] !== c ? w : cityHP.has(j) ? 'city' : dropLeft(c) > 0 ? 'wait' : ''; }
   const dropMs = c => { const x = Math.max(0, Math.ceil(dropLeft(c) / 1000)); return Math.floor(x / 60) + ':' + String(x % 60).padStart(2, '0'); };
   const dropWhy = (c, w) => w === 'wait' ? T('Высадка домой раз в 10 минут. Следующая через ') + dropMs(c) : w === 'city' ? T('В город сразу не высадиться. Выбери родную клетку рядом с ним') : '';
   function dropHome(c, j, actor) {
@@ -358,11 +362,11 @@
   // плашка и подсветка: когда высадка снова открыта, родные клетки загораются
   let dropSeen = '';
   function dropRow() {
-    if (!me || !dropOn() || !seasonActive() || homeN[me] || outOf(me)?.out) return []; const left = dropLeft(me), z = capOf[me];
+    if (!me || !dropMay(me) || !seasonActive() || homeN[me] || outOf(me)?.out) return []; const left = dropLeft(me), z = capOf[me];
     return [{ k: 'god', gd: 1, id: 'dr', ph: left ? 'wait' : 'on', ic: 'g:reb', fl: flagImg(me, 18), b: T('Высадка домой'), p: left ? T('раз в 10 минут на всю страну') : T('нажми на любую родную клетку: возьмёшь участок 3×3'), at: 0, tx: left ? dropMs(me) : T('можно'), i: z ? z.core : -1 }];
   }
   function dropTick() {
-    const k = !me || !dropOn() || homeN[me] || outOf(me)?.out ? '' : dropLeft(me) ? 'w' : 'r'; if (k === dropSeen) return; const was = dropSeen; dropSeen = k; myDirty = true; vecDirty = true; req();
+    const k = !me || !dropMay(me) || homeN[me] || outOf(me)?.out ? '' : dropLeft(me) ? 'w' : 'r'; if (k === dropSeen) return; const was = dropSeen; dropSeen = k; myDirty = true; vecDirty = true; req();
     if (k === 'r' && !document.hidden && !liveLoading && !lapse) { toast(was === 'w' ? T('Высадка домой снова открыта') : T('Родной земли не осталось. Можно высадиться домой: нажми на любую родную клетку'), false, 5000); }
   }
   // ---------- онлайн: живые игроки по местному времени ----------
@@ -875,6 +879,7 @@
   const degTxt = (v, pos, neg) => Math.round(Math.abs(v)) + '°' + (Math.round(v) === 0 ? '' : ' ' + (v > 0 ? pos : neg));
   let sheetTxt = '';
   function drawFrame(g, kp) {
+    if (zen) return;
     const B = CW > 760 ? 8 : 6, Tv = 3, o = B - Tv - 1;
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     g.fillStyle = NT('#EEF1EC', '#0E1B33'); g.fillRect(0, 0, CW, B); g.fillRect(0, CH - B, CW, B); g.fillRect(0, 0, B, CH); g.fillRect(CW - B, 0, B, CH);
@@ -1591,7 +1596,7 @@
     for (const r of routes) for (const [p, q] of [[r.a, r.b], [r.b, r.a]]) if (ownsAny(me, p.cells)) for (const n of q.cells) if (land(own[n]) && own[n] !== me && !seen.has(n)) { seen.add(n); myFront.push(n); }
     // родной земли не осталось — точки на всей исконной земле: туда можно высадиться
     const ou = outOf(me);
-    if (!homeN[me] && !(ou && ou.out) && !(dropOn() && dropLeft(me))) for (let i = 0; i < core.length; i++) if (core[i] === me && own[i] !== me && !seen.has(i) && !(dropOn() && cityHP.has(i))) { seen.add(i); myFront.push(i); }
+    if (!homeN[me] && !(ou && ou.out) && !(dropOn() && (!dropMay(me) || dropLeft(me)))) for (let i = 0; i < core.length; i++) if (core[i] === me && own[i] !== me && !seen.has(i) && !(dropOn() && cityHP.has(i))) { seen.add(i); myFront.push(i); }
   }
   function drawFx(t) {
     const g = cx.fx, kk = k() * dpr, kp = k(), cp = S * kp;
@@ -1990,7 +1995,7 @@
     $('#ringf').style.strokeDashoffset = (113.1 * (1 - fill)).toFixed(1);
     $('#ringn').textContent = inf ? '∞' : wn ? '+' + wn : e.n;
     const bn = unl() ? '∞' : String(availableBombs()); if (!(bn === '0' && $('#bomb').classList.contains('ref'))) $('#bombn').textContent = bn; $('#bomb').disabled = !unl() && !availableBombs() && !bombArmed;
-    renderRefill();
+    renderRefill(); if (zen) zenHud();
   }
   // ---------- ход игрока ----------
   let toastT = 0;
@@ -2466,7 +2471,7 @@
       (LIVE && signOpen() ? (canWrite ? '<button type="button" class="btn gold" data-x="sign">' + esc((mySign() && cidOf(mySign().c) === c ? T('Ты записан за ') : T('Записаться за ')) + accName(C[c].n)) + '</button><p class="warn">' + esc(T('Сезон ') + signNext() + (nextSeasonAt() ? T(' начнётся через ') + leftTxt(nextSeasonAt() - Date.now()) : T(' скоро начнётся')) + T('. Сменить страну можно до старта.')) + '</p>' : '') :
       EUM && euHolder(c, Date.now(), uid) ? '<p class="warn">' + esc(T('За эту страну играет ') + publicName(euHolder(c, Date.now(), uid).u) + T('. Место освободится, если он 15 часов не будет ходить.')) + '</p>' :
       nrvNew(c) ? '<button type="button" class="btn gold" data-x="play">' + esc(T('Вернуть на карту ') + accName(C[c].n)) + '</button><p class="warn">' + esc(T('Страна пала, но с тобой она вернётся: ') + cellsN(nrvNew(c)) + (capOf[c] ? T(' вокруг столицы') : '') + T('. Первые 30 минут врагу нужно на один удар больше, чтобы взять её родную клетку.')) + '</p>' :
-      outOf(c) && outOf(c).out ? T('<p class="warn">Страна выбыла — вернуться за неё можно ') + hhmm(!me && nrvOk(c, seasonT()) && nrvLeft(c, seasonT()) ? Math.min(outOf(c).until, nrvAt.get(c) + NRV_GAP) : outOf(c).until) + '</p>' :
+      outOf(c) && outOf(c).out ? T('<p class="warn">Страна выбыла — вернуться за неё можно ') + hhmm(nrvWhen(c)) + '</p>' :
       T('<button type="button" class="btn gold" data-x="play">Играть за ') + esc(accName(C[c].n)) + '</button>' +
       '<p class="warn">' + (bossFree() && players.has(myPid) ? esc(T('Менять страну можно когда угодно. Закрашенное останется прежней стране.')) : swapMode && !EUM ? T('Пока ') + esc(C[me].n) + T(' выбыла, воюешь за эту страну. Когда она откроется, сможешь вернуться') : EUM ? esc(T('Один игрок на страну. Если 15 часов не ходить, место может занять другой. Сменить страну можно, только если твою стёрли с карты.')) : T('Выбор на весь сезон. После выбывания можно временно сменить команду.')) + '</p>');
     box.setAttribute('aria-labelledby', 'pvh');
@@ -6670,6 +6675,7 @@
     // новая клетка могла снова соединить уже отрезанный участок (~i — только перепроверить отсчёты, новых не заводить)
     if(cuts.size)cutChk.add(~i);
     if(!cellsOf[old].length){
+      wipeAt.set(old,t);
       if(!(backBy[old]>t)){fallAt[old]=t;backBy[old]=0}
       capitSince.delete(old);wEvent('fall',old,v,i);
     }
@@ -6815,14 +6821,17 @@
   // Одну страну так можно вернуть раз в 12 часов. Полчаса её родные клетки держат на удар больше, как было у восстаний.
   // В последние 2 часа сезона не работает: возвращение отнимает землю у лидеров. Сыгранное до NRV_T0 не меняется.
   const NRV_T0 = REB_LH && window.__nrvT0 || Date.UTC(2026, 11, 30, 16, 45), NRV_GAP = REB_LH && window.__nrvGap || 432e5; let nrvAt = new Map();
+  const nrvFrom = c => (wipeAt.has(c) ? wipeAt.get(c) : fallAt[c] ?? -1e15) + OUT_MS;
   const nrvLeft = (c, t) => nrvAt.has(c) ? Math.max(0, nrvAt.get(c) + NRV_GAP - t) : 0;
-  const nrvOk = (c, t) => rebCan() && season.start + t >= NRV_T0 && t < SEASON - REB_LATE && !!C[c] && start0[c] > 0 && !cellsOf[c].length;
+  const nrvOk = (c, t) => rebCan() && season.start + t >= NRV_T0 && t < SEASON - REB_LATE && !!C[c] && start0[c] > 0 && !cellsOf[c].length && (season.start + t < WIPE_T0 || t >= nrvFrom(c));
   const nrvCan = (c, t = seasonT()) => nrvOk(c, t) && !nrvLeft(c, t) && revPlan(c, REB_M).cells.length > 0;
   function nrvDo(c, t) {
     const { from } = revPlan(c, REB_M), n = revive(c, REB_M, false); if (!n) return;
     nrvAt.set(c, t); reb.hold = reb.hold.filter(h => h[1] > t && h[0] !== c).concat([[c, t + REB_HOLD]]); vecDirty = true;
     if (!quietRun && !lapse) countryStamp(c, 'rise', T('Вернул новый игрок') + (from.get(me) ? T(' · у нас −') + from.get(me) : ''));
   }
+  // когда страну снова можно вернуть: новому игроку через 12 часов после падения, остальным с началом высадки
+  const nrvWhen = c => { const u = outOf(c).until, w = Math.max(nrvFrom(c), nrvAt.has(c) ? nrvAt.get(c) + NRV_GAP : 0); return !me && rebCan() && w < SEASON - REB_LATE ? Math.min(u, w) : u; };
   // для того, кто ещё не выбрал страну: сколько клеток вернёт, 0 — нельзя
   const nrvNew = c => !me && !swapMode && !players.has(myPid) && nrvCan(c) ? revPlan(c, REB_M).cells.length : 0;
   const rebNames = (L, k) => L.slice(0, k || 99).map(q => C[q[0]].n).join(', ') + (k && L.length > k ? LANG === 'en' ? ' and ' + (L.length - k) + ' more' : ' и ещё ' + (L.length - k) : '');
@@ -7016,6 +7025,7 @@
     }
   }
   function outTick(){
+    const zc=zenCan(),zb=$('#zen');if(zen&&!zc)zenSet(false);if(zb.disabled===zc)zb.disabled=!zc;
     if(!st||!cellsOf.length||liveLoading)return;
     if(LIVE)syncClock();else if(!st.season.over)settle(seasonT());
     if(!me||lapse||sealed||st.season.over)return;
@@ -7093,7 +7103,7 @@
     if(!list.length||areaSignature(list)!==signature){inspectCell(j);return toast(T('Карта успела измениться. Посмотри на цель ещё раз.'),true)}
     tickEnergy();
     if(area&&!unl()&&myBlast()==='limit')return toast(store.limitText,true);
-    if(area?(!availableBombs()&&!unl()):(!st.energy.n&&!extraLeft(LIVE&&players.get(myPid))&&!storeRemaining().energy&&!unl()&&!rushLeft()))return toast(area?T('Бомбы закончились'):T('Энергия кончилась. Подожди, пока накопится'),true);
+    if(area?(!availableBombs()&&!unl()):(!st.energy.n&&!extraLeft(LIVE&&players.get(myPid))&&!storeRemaining().energy&&!unl()&&!rushLeft()))return (zen&&(rej={i:j,t:performance.now()},req()),toast(area?T('Бомбы закончились'):T('Энергия кончилась. Подожди, пока накопится'),true));
     if(LIVE){submit(area?'area':'hit',{c:me,i:j,owner:own[j],sig:area?signature:''});clearTarget();return}
     if(area){
       if(!unl()){if(myBlast()==='own'){st.bombs--;countBomb(st,Date.now())}else st.usedPaidBombs=(st.usedPaidBombs||0)+1}
@@ -8434,7 +8444,7 @@
   }
   function rewind(){
     quietRun=true;playingBack=true;ckpts=[];dirReset();euW=[];shields.clear();grantMap.clear();atkOrder=null;warOrder=null;atkCredit=new Float64Array(N+1);capHr=[];botT=new Float64Array(N+1);
-    mapFor(dir2());own=orig.slice();resetCore();indexCells();changed.clear();capitSince.clear();capitDone.clear();capTaker.clear();cuts.clear();cutChk.clear();pctRule=false;ringRule=false;wideRule=false;seaSet(false);reb=rebNew();dropAt=new Map();nrvAt=new Map();welAll=false;spared.clear();
+    mapFor(dir2());own=orig.slice();resetCore();indexCells();changed.clear();capitSince.clear();capitDone.clear();capTaker.clear();cuts.clear();cutChk.clear();pctRule=false;ringRule=false;wideRule=false;seaSet(false);reb=rebNew();dropAt=new Map();nrvAt=new Map();wipeAt=new Map();welAll=false;spared.clear();
     activeDefense.clear();controlDirty.clear();lost=Array.from({length:N+1},()=>new Set());
     capFall.fill(0);cursor=recN=0;nextDef=stepMs;modelEdge=-1;defCredit=new Float64Array(N+1);
     players.clear();results.clear();statU.clear();xps.clear();paintsBy=[];wfeed=[];brk.clear();brkLast.clear();dmgSet.clear();
@@ -8594,7 +8604,7 @@
       players:structuredClone(players),paintsBy:paintsBy.slice(),caps:caps.map(z=>[z.by,z.hit,z.hold,z.atkT]),
       grants:[...grantMap],atk:atkOrder&&{...atkOrder},war:warOrder&&{...warOrder},atkCredit:atkCredit.slice(),shields:[...shields].map(([a,b])=>[a,b.slice()]),
       cuts:[...cuts].map(([a,b])=>[a,{c:b.c,dl:b.dl,cells:b.cells.slice()}]),cutChk:[...cutChk],
-      wf:wfeed.map(e=>({...e})),brk:[...brk].map(([a,b])=>[a,b.slice()]),brkLast:[...brkLast],capHr:capHr.slice(),botT:botT.slice(),dir:dirSave(),reb:structuredClone(reb),drop:[...dropAt],nrv:[...nrvAt],euw:EUM?structuredClone(euW):0};
+      wf:wfeed.map(e=>({...e})),brk:[...brk].map(([a,b])=>[a,b.slice()]),brkLast:[...brkLast],capHr:capHr.slice(),botT:botT.slice(),dir:dirSave(),reb:structuredClone(reb),drop:[...dropAt],nrv:[...nrvAt],wip:[...wipeAt],euw:EUM?structuredClone(euW):0};
   }
   function restoreCkpt(k){
     quietRun=true;playingBack=true;
@@ -8602,7 +8612,7 @@
     core.set(k.core);since.fill(0);for(let q=0;q<k.si.length;q++)since[k.si[q]]=k.sv[q];
     for(const i of dmgSet)dmg[i]=0;dmgSet.clear();for(const [i,a,b,c] of k.dm){dmg[i]=a;dmgT[i]=b;dmgBy[i]=c;dmgSet.add(i)}
     lost=k.lost.map(a=>new Set(a));capFall.set(k.capFall);defCredit=k.defCredit.slice();fallAt=k.fallAt.slice();backBy=k.backBy.slice();
-    changed=new Set(k.changed);pctRule=k.pctRule;ringRule=k.ringRule;wideRule=!!k.wideRule;seaSet(!!k.seaRule);reb=k.reb?structuredClone(k.reb):rebNew();dropAt=new Map(k.drop||[]);nrvAt=new Map(k.nrv||[]);euW=k.euw?structuredClone(k.euw):[];welAll=k.welAll;spared=new Set(k.spared);
+    changed=new Set(k.changed);pctRule=k.pctRule;ringRule=k.ringRule;wideRule=!!k.wideRule;seaSet(!!k.seaRule);reb=k.reb?structuredClone(k.reb):rebNew();dropAt=new Map(k.drop||[]);nrvAt=new Map(k.nrv||[]);wipeAt=new Map(k.wip||[]);euW=k.euw?structuredClone(k.euw):[];welAll=k.welAll;spared=new Set(k.spared);
     capitSince.clear();for(const [a,b] of k.capitSince)capitSince.set(a,b);
     capitDone.clear();for(const [a,b] of k.capitDone)capitDone.set(a,b);
     capTaker.clear();for(const [a,b] of k.capTaker)capTaker.set(a,{...b});
@@ -9465,7 +9475,7 @@
   let trHid = 0, trDone = false, trT = 0, trH = -1;
   document.addEventListener('visibilitychange', () => { if (document.hidden) { trHid = Date.now(); return; } if (trHid && Date.now() - trHid >= TR_GAP) { trDone = false; trT = 0; trH = -1; } });
   function euEnter(free) {
-    if (trDone || EUM || !euOpen() || !LIVE || !season || liveLoading || lapse || document.hidden || !(WAS_HERE || euSeen() || onbCount() >= 5)) return; const q = trRead(), now = Date.now(), old = euSeen();
+    if (zen || trDone || EUM || !euOpen() || !LIVE || !season || liveLoading || lapse || document.hidden || !(WAS_HERE || euSeen() || onbCount() >= 5)) return; const q = trRead(), now = Date.now(), old = euSeen();
     if (q.t && now - q.t < TR_GAP) { trDone = true; return; }
     // уже воюет: кто видел трейлер раньше, того не прерываем до следующего входа
     if (trH < 0) trH = onbCount(); if (old && onbCount() > trH) { trDone = true; return; }
@@ -9486,7 +9496,7 @@
   let euWS = null; // открытое окно: выбранная страна, список, ошибка
   function euWinTick() {
     const el = $('#euwin'); if (!el) return; euwCount(el); { const q = el.querySelector('.ewk'), y = innerWidth > 760 ? el.querySelector('.ewh').getBoundingClientRect().bottom + 'px' : ''; if (q.style.top !== y) q.style.top = y; }
-    const key = JSON.stringify([Object.entries(euL).map(([c, v]) => c + v[0]).sort(), euWS.sel, euWS.list, euWS.err, euBusy, names.size]); if (key !== euWS.key) { euWS.key = key; euWinDraw(); }
+    const key = JSON.stringify([Object.entries(euL).map(([c, v]) => c + v[0]).sort(), euWS.sel, euWS.list, euWS.err, euBusy, names.size, euWS.free || '', amOwner]); if (key !== euWS.key) { euWS.key = key; euWinDraw(); }
   }
   function euwCount(el) {
     const p = euwParts(), w = [T('день'), T('дня'), T('дней'), T('час'), T('часа'), T('часов'), T('минута'), T('минуты'), T('минут'), T('секунда'), T('секунды'), T('секунд')];
@@ -9508,10 +9518,10 @@
     const el = $('#euwin'), box = el.querySelector('.ewb'), m = euMine(), c = euWS.sel, o = c && euL[c], n = EU_IDS.filter(q => euL[q]).length, btn = (k, t, cls = '') => '<button type="button" class="' + cls + '" data-ew="' + k + '"' + (euBusy ? ' disabled' : '') + '>' + esc(t) + '</button>';
     el.classList.toggle('list', euWS.list); el.querySelector('.ewg').textContent = T('Занято ') + n + T(' из ') + EU_IDS.length;
     const row = (f, a, b, x) => '<div class="ewm">' + f + '<span><small>' + esc(a) + '</small><b>' + esc(b) + '</b></span>' + x + '</div>';
-    let h = '';
-    if (euWS.list) h = '<div class="ewl">' + EU_IDS.slice().sort((a, b) => !!euL[a] - !!euL[b] || euName(a).localeCompare(euName(b), LANG)).map(q => '<button type="button" data-ew="sel" data-c="' + q + '"' + (euL[q] && q !== m ? ' disabled' : '') + '>' + euFlag(q, 15) + '<b>' + esc(euName(q)) + '</b>' + (euL[q] ? '<small>' + esc(q === m ? T('твоя') : publicName(euL[q][0])) + '</small>' : '') + '</button>').join('') + '</div>' + btn('map', T('Показать карту'), 'ink');
+    let h = ''; if (euWS.free && euWS.free !== c) euWS.free = '';
+    if (euWS.list) h = '<div class="ewl">' + EU_IDS.slice().sort((a, b) => (amOwner ? !!euL[b] - !!euL[a] || euL[a] && euWas(euL[a][0])[0] - euWas(euL[b][0])[0] : !!euL[a] - !!euL[b]) || euName(a).localeCompare(euName(b), LANG)).map(q => '<button type="button" data-ew="sel" data-c="' + q + '"' + (euL[q] && q !== m && !amOwner ? ' disabled' : '') + '>' + euFlag(q, 15) + '<b>' + esc(euName(q)) + '</b>' + (euL[q] ? '<small>' + esc(q === m ? T('твоя') : publicName(euL[q][0]) + (amOwner ? ' · ' + euWas(euL[q][0])[1] : '')) + '</small>' : '') + '</button>').join('') + '</div>' + btn('map', T('Показать карту'), 'ink');
     else if (c && c === m) h = row(euFlag(c, 24), T('Твоя страна'), euName(c), btn('no', T('Понятно'))) + btn('leave', T('Отказаться от места'), 'lnk');
-    else if (o) h = row(euFlag(c, 24), T('Занята, играет ') + publicName(o[0]), euName(c), btn('no', T('Понятно')));
+    else if (o) h = row(euFlag(c, 24), T('Занята, играет ') + publicName(o[0]), euName(c), btn('no', T('Понятно'))) + (amOwner ? '<p class="ewn">' + esc(T('Занял ') + agoTxt(Date.now() - o[1]) + ' · ' + euWas(o[0])[2]) + '</p>' + (euWS.free === c ? '<div class="ew2">' + btn('nofree', T('Отмена')) + btn('free2', euBusy ? T('Снимаю…') : T('Да, снять'), 'gold') + '</div>' : btn('free', T('Снять игрока со страны'))) : '');
     else if (c) h = row(euFlag(c, 24), m ? T('Сменить страну на') : T('Занять страну'), euName(c), '') + '<div class="ew2">' + btn('no', T('Отмена')) + btn('take', euBusy ? T('Занимаю…') : m ? T('Сменить') : T('Занять'), 'gold') + '</div>';
     else h = m ? row(euFlag(m, 24), T('Твоя страна'), euName(m), btn('list', T('Сменить'))) : row('', T('Страна ещё не выбрана'), T('Выбери на карте'), btn('list', T('Списком')));
     if (euWS.err) h += '<p class="ewe" role="alert">' + esc(euWS.err) + '</p>';
@@ -9519,10 +9529,16 @@
     const f = document.activeElement && box.contains(document.activeElement) ? document.activeElement.dataset.ew : '', y = (box.querySelector('.ewl') || {}).scrollTop || 0; box.innerHTML = h; const l = box.querySelector('.ewl'); if (l) l.scrollTop = y; if (f) { const b = box.querySelector('[data-ew="' + f + '"]') || box.querySelector('button'); if (b) b.focus({ preventScroll: true }); }
     euWinPush();
   }
+  // владелец видит, кто давно не заходил, и освобождает страну: [когда был, коротко, подробно]
+  function euWas(u) {
+    if (onlineU && onlineU.has(u)) return [Date.now(), T('в игре'), T('в игре сейчас')];
+    const p = [...players.values()].find(q => q.u === u), t = p && p.ses ? p.ses[1] : 0;
+    return t ? [t, agoTxt(Date.now() - t), T('последний ход ') + agoTxt(Date.now() - t) + T(' · ударов за сезон: ') + fmt(p.stats.hits || 0)] : [0, T('не играл'), T('в этом сезоне ещё не играл')];
+  }
   async function euWinSend(act, c) {
     if (euBusy) return; const A = window.PIXWAR_SITE && window.PIXWAR_AUTH; if (A && A.member && !A.member()) { $('#euwin').close2(); A.gate({ reason: 'sign' }); return; }
     euBusy = true; euWS.err = ''; euWinTick();
-    try { await store.post('eu', { act, c }); const L = Object.fromEntries(Object.entries(euL).filter(([, v]) => v[0] !== uid)); if (act === 'take') L[c] = [uid, Date.now()]; euL = L; if (euWS) euWS.sel = ''; if (act === 'take') { euBusy = false; if ($('#euwin')) $('#euwin').close2(); euWidget(); euDone(c); return; } }
+    try { await store.post('eu', { act, c }); const L = Object.fromEntries(Object.entries(euL).filter(([k, v]) => act === 'free' ? k !== c : v[0] !== uid)); if (act === 'take') L[c] = [uid, Date.now()]; euL = L; if (euWS) euWS.sel = ''; if (act === 'take') { euBusy = false; if ($('#euwin')) $('#euwin').close2(); euWidget(); euDone(c); return; } }
     catch (z) { if (euWS) { euWS.err = ({ taken: T('Эту страну только что заняли. Выбери другую'), closed: T('Турнир уже начался, запись закрыта'), login: T('Сначала войди в игру'), name: T('Сначала выбери себе ник') })[z && z.message] || T('Не получилось. Попробуй ещё раз'); if (z && z.message === 'taken') euWS.sel = ''; } }
     euBusy = false; euWidget();
   }
@@ -9541,7 +9557,7 @@
     el.addEventListener('click', e => {
       const b = e.target.closest('[data-ew]'); if (!b || b.disabled) return;
       const k = b.dataset.ew; if (k === 'x') close(); else if (k === 'in' || k === 'out') euwPost({ t: 'zoom', f: k === 'in' ? 1.6 : 0.625 }); else if (k === 'fit') euwPost({ t: 'fit' }); else if (k === 'no') { euWS.sel = ''; euWS.err = ''; } else if (k === 'list') { euWS.list = true; euWS.err = ''; } else if (k === 'map') euWS.list = false; else if (k === 'sel') { euWS.sel = b.dataset.c; euWS.list = false; euWinTick(); euwPost({ t: 'go', c: b.dataset.c }); }
-      else if (k === 'take' && euWS.sel) euWinSend('take', euWS.sel); else if (k === 'leave') euWinSend('leave', ''); else if (k === 'info') { close(); euShow(false); } else if (k === 'intro') { close(); euFilm(false); } else if (k === 'rem') { close(); euCount(false); }
+      else if (k === 'take' && euWS.sel) euWinSend('take', euWS.sel); else if (k === 'leave') euWinSend('leave', ''); else if (k === 'free') euWS.free = euWS.sel; else if (k === 'nofree') euWS.free = ''; else if (k === 'free2' && euWS.free && euWS.free === euWS.sel) { euWS.free = ''; euWinSend('free', euWS.sel); } else if (k === 'info') { close(); euShow(false); } else if (k === 'intro') { close(); euFilm(false); } else if (k === 'rem') { close(); euCount(false); }
       euWinTick();
     });
   }
@@ -9646,11 +9662,36 @@
   document.addEventListener('click', e => { if (e.target.closest && e.target.closest('[data-x="lore"]')) loreShow(false); if (e.target.closest && e.target.closest('[data-x="lore2"]')) lore2Show(false); if (e.target.closest && e.target.closest('[data-x="eu"]')) euShow(false); });
   $('#news').addEventListener('click', e => { if (e.target.id === 'news' || e.target.closest('[data-x="newsok"]')) closeNews(); });
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#news').hidden) { e.stopImmediatePropagation(); closeNews(); } }, true);
+  // ---------- режим закрашивания (Артур, 30.12): на телефоне убираем с экрана всё, кроме карты и кнопки «Выйти» ----------
+  // Окна, которые открылись за это время, просто ждут: их видно сразу после выхода.
+  const zenCan=()=>!!me&&!swapMode&&!lapse&&!!st&&!st.season.over&&!sealed&&!isObs()&&!(LIVE&&(!canWrite||!seasonActive()))&&$('#start').hidden&&!outOf(me);
+  // Энергия на кнопке «Выйти» и бомба в углу. Купить бомбы отсюда нельзя (это окно), но взять свою из обоза или запаса — можно.
+  function zenHud(){
+    const x=$('#zenx'),z=$('#zenb');if(!zen||!x||!z||!st)return;
+    const wp=LIVE?players.get(myPid):null,inf=unl()||rushLeft()>0,n=st.energy.n,ex=inf?0:(extraLeft(wp)||0)+(storeRemaining().energy||0);
+    const t=inf?'∞':n+(ex?' +'+ex:''),b=x.querySelector('b');if(b.textContent!==t){b.textContent=t;x.setAttribute('aria-label',T('Выйти из режима закрашивания')+' · '+T('Энергия')+' '+t)}
+    x.classList.toggle('dry',!inf&&!n&&!ex);
+    const ref=$('#bomb').classList.contains('ref'),take=ref&&!!refFrom('bombs'),c=unl()?'∞':ref?take?T('Взять'):'0':String(availableBombs()),q=z.querySelector('b');
+    if(q.textContent!==c)q.textContent=c;z.disabled=ref?!take:$('#bomb').disabled;z.setAttribute('aria-pressed',String(bombArmed));z.setAttribute('aria-label',T('Бомба 3×3')+' · '+c);
+  }
+  function zenSet(on){
+    if(on===zen||on&&!zenCan())return;
+    if(on){panel=null;renderPanel();closeMenus();clearTarget();if(k()*S<8)goFront();clearTarget()}
+    let x=$('#zenx');
+    if(!x){x=document.createElement('button');x.type='button';x.id='zenx';x.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19"/></svg>'+(LANG==='en'?'Exit':'Выйти')+'<span class="ze"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13.5 2L5 13.5h5.5L9.5 22 19 9.8h-6z"/></svg><b></b></span>';x.onclick=ev=>{ev.stopPropagation();zenSet(false)};stage.appendChild(x);
+      const z=document.createElement('button');z.type='button';z.id='zenb';z.innerHTML=$('#bomb').querySelector('svg').outerHTML+'<b></b>';z.onclick=ev=>{ev.stopPropagation();$('#bomb').click();zenHud()};stage.appendChild(z)}
+    zen=on;x.hidden=$('#zenb').hidden=!on;zenHud();stage.classList.toggle('zen',on);document.body.classList.toggle('zen',on);vecDirty=true;req();
+    // где браузер умеет, убираем и его панели; айфон так не умеет
+    if(on){const d=document.documentElement;if(PHN()&&d.requestFullscreen&&!document.fullscreenElement)d.requestFullscreen({navigationUI:'hide'}).then(()=>{if(zen)zenFs=true;else document.exitFullscreen().catch(()=>{})}).catch(()=>{})}
+    else{$('#why').hidden=true;if(zenFs){zenFs=false;if(document.fullscreenElement)document.exitFullscreen().catch(()=>{})}}
+  }
+  document.addEventListener('fullscreenchange',()=>{if(zen&&zenFs&&!document.fullscreenElement){zenFs=false;zenSet(false)}});
+  $('#zen').onclick=()=>zenSet(true);
   function clearTarget(disarm=true){
     targetCell=null;vecDirty=true;$('#target').hidden=true;stage.classList.remove('aiming');
     if(disarm){
       bombArmed=false;markArmed='';cv.fx.style.cursor='';$('#bomb').setAttribute('aria-pressed','false');
-      $('#zmark').setAttribute('aria-pressed','false');
+      $('#zmark').setAttribute('aria-pressed','false');if(zen)zenHud();
     }
     if(W)req();
   }
@@ -9770,6 +9811,7 @@
     else if(m)lines.push((m.out?T('Пауза '):T('Высадка '))+untilTxt(m.until));
     else if(capFall[me])lines.push(T('Столица пала'));
     else if(capOf[me]?.foe)lines.push(T('У столицы враг'));
+    else if(!homeN[me]&&!dropMay(me)&&dropOn())lines.push(T('Родной земли нет'));
     else if(!homeN[me])lines.push(dropOn()&&dropLeft(me)?T('Высадка домой через ')+dropMs(me):T('Доступна высадка домой'));
     $('#linkState').textContent=lines.join(' · ');
     $('#linkState').classList.toggle('danger',lines.length>1||LIVE&&!navigator.onLine);
@@ -9827,11 +9869,11 @@
       [T('Штурм'),[T('Каждый день с 20:00 до 20:30 по Москве (17:00–17:30 UTC) идёт штурм: опыта за клетки вдвое больше, прибавка в дневной лимит не входит, а ударов на любую клетку нужно вдвое меньше. За час до начала появляется отсчёт.')]],
       [T('Столицы и защита'),[T('Чтобы взять столицу, захвати сам город и больше половины родных клеток вокруг него, в квадрате 7×7. Держать их должна одна страна. Пока столица твоя, её боты стоят. За каждую из первых трёх столиц твоя энергия копится на 10% быстрее.'),T('Если столицу отобьют, её боты снова вступят в бой. У страны с выходом к океану боты на 10% сильнее, Каспийское море не считается.'),LIVE?T('Боты отбивают землю своей страны и мстят тем, кто её отнял. Вечером по времени своей страны они активнее.'):T('В локальной игре боты могут расширяться. После долгого отсутствия моделируется до 20 минут пропущенных ходов.')]],
       [T('Набеги и события'),[T('Столица соседа рядом с тобой иногда слабеет на 5 минут: это «Операция». Дорога к ней и клетки вокруг отмечены синим и берутся с одного удара, а на сам город нужно вдвое меньше ударов. Возьми город и больше половины зоны, и получишь ящик, жетоны и +40 опыта.'),T('Соседи помнят обиды. Отнял у бота 25 клеток — через 10–20 минут он придёт мстить, в полтора раза сильнее обычного. А набеги целятся туда, где твоя граница тоньше всего. Всё это делают только страны, за которые последние 12 часов никто не играл.'),T('Раз в 10–15 минут, пока кто-то играет, рядом с игроками случается большое событие: десант, метеорит, золотая лихорадка, охота или война ботов. О начале предупреждаем за минуту.'),T('Десант: враг высаживается в тылу твоей страны. Выбей его за 5 минут — получишь +20 опыта и ящик. Не успеешь — он пробьёт коридор к своим и останется.'),T('Иногда только тебе приходит событие с выбором: история с риском или вопрос по географии. Первое на 3–7-й минуте игры, дальше раз в 15–30 минут, до восьми в день. Шансы видны заранее. Можно выиграть энергию, бомбу, щит или ускорение, а можно что-то потерять. Не ответишь за 30 секунд — ничего не изменится.'),T('До двух раз в день решает вся страна: 60 секунд на голосование, победит вариант с большинством голосов. При удаче страна забирает землю соседа, при провале теряет до 15% своей. Столицу так не потерять, а потерянные клетки 10 минут берутся с одного удара. Голосуют те, кто взял 20 клеток за сезон.'),T('Купленные бомбы и бомбы из обоза в событиях не отнимаются.'),T('Не заходил три часа — первые 10 минут после первого удара идёт «Реванш»: опыт вдвойне, до 150 сверху в день.'),T('Когда ты играешь, соседи-боты иногда нападают. За 30 секунд до удара появляется предупреждение, участок отмечен на карте. Каждый игрок может укрепить несколько клеток. А если вместе взять место сбора врага до удара, набега не будет.'),T('Набег идёт около минуты и берёт не больше 5% земли страны, а городов и столицу не трогает. Потом боты выдыхаются, и две минуты их граница вдвое слабее: верни своё и бей в ответ. Отбитый набег даёт опыт и жетоны каждому участнику, а каждый третий подряд — ещё и ящик.'),T('Чем больше игроков бьётся рядом, тем сильнее набег. У большой страны может быть до восьми фронтов сразу. Если у союзников набег, а у тебя тихо, плашка внизу покажет, где нужна помощь.'),T('Между набегами случаются события: бунт у соседа, караван с грузом, просьба о помощи, наёмники. Без тебя соседи-боты на твою страну не нападают.'),T('Иногда события запускает создатель игры: метеорит, охота на лидера, золотая лихорадка, безлимит энергии для всех. За минуту до начала появится предупреждение с отсчётом.'),T('За каждые 15 минут игры подряд ты получаешь минуту безлимита: энергия не тратится, а экран в золотой рамке.')].concat(dirOn()?[]:T('Это включится 24 декабря в 23:30 по Москве (20:30 UTC).'))],
-      [T('Высадка домой'),[T('Если родной земли не осталось, но есть чужая, можно высадиться домой: нажми на любую родную клетку, кроме города, и возьмёшь сразу участок 3×3. Две минуты врагу нужно на один удар больше, чтобы взять там клетку. Высадка одна на всю страну раз в 10 минут. Боты высаживаться не умеют.')]],
+      [T('Высадка домой'),[T('Высадка открывается через 12 часов после того, как страну стёрли, и длится 2 часа. Нажми на любую родную клетку, кроме города, и возьмёшь сразу участок 3×3. Две минуты врагу нужно на один удар больше, чтобы взять там клетку. Высадка одна на всю страну раз в 10 минут. Боты высаживаться не умеют.')]],
       ...(euOn()||EUM?[[T('Битва за Европу'),[T('Турнир на отдельной карте Европы: три дня после второго сезона. За каждую из 45 стран играет один человек, свободными странами управляют боты. Страну можно занять заранее: «Ещё», «Битва за Европу». Кто 15 часов не ходит, теряет место, и страну может занять другой. Старт у всех одинаковый: 50 ходов и 3 бомбы, запас 20, новый ход каждые 10 секунд. Звания, серия дней, приглашения и донат в турнире на бой не влияют. Обоз, покупки и подарки ходов работают с первого дня.'),T('Побеждает тот, кто больше всех захватил. Стартовая земля не считается. Победитель получает кубок, рамку и карточку в профиль и место в зале славы, за второе и третье место серебряный и бронзовый кубок. Если займёшь страну, которая уже успела захватить землю, эта земля в счёт не идёт.')]]]:[]),
-      [T('Восстания окончены'),[T('30 декабря восстания закончились: павшие страны больше не возвращаются на карту сами. Все страны вернутся с началом третьего сезона.'),T('Павшую страну может вернуть новый игрок: выбирает её, и она появляется на карте с третью своей земли. Первые 30 минут врагу нужно на один удар больше, чтобы взять её родную клетку. Одну страну так можно вернуть раз в 12 часов, а в последние 2 часа сезона нельзя.'),'<button type="button" class="btn" data-x="lore">'+esc(T('Начало: «Бунт белых пятен»'))+'</button> <button type="button" class="btn" data-x="lore2">'+esc(T('Конец: «Имена вернули»'))+'</button>']],
+      [T('Восстания окончены'),[T('30 декабря восстания закончились: павшие страны больше не возвращаются на карту сами. Все страны вернутся с началом третьего сезона.'),T('Когда с падения страны прошло 12 часов, её может вернуть новый игрок: выбирает её, и она появляется на карте с третью своей земли. Первые 30 минут врагу нужно на один удар больше, чтобы взять её родную клетку. Одну страну так можно вернуть раз в 12 часов, а в последние 2 часа сезона нельзя.'),'<button type="button" class="btn" data-x="lore">'+esc(T('Начало: «Бунт белых пятен»'))+'</button> <button type="button" class="btn" data-x="lore2">'+esc(T('Конец: «Имена вернули»'))+'</button>']],
       [T('Натиск, сила дня и походы'),[T('Натиск: бери клетки одну за другой, с паузами не дольше 10 секунд, и получай больше опыта и жетонов: в 1,5 раза с 10-й клетки, в 2 с 20-й, в 3 с 35-й и в 5 с 60-й. После долгой паузы натиск падает на одну ступень. За день он даёт до 150 дополнительного опыта, а жетонов за захваты можно получить 30 вместо 20.'),T('Одно из трёх: за первые 40 клеток за день игра предлагает три силы, ты выбираешь одну. Она действует до 00:00 UTC. Один выбор в день.'),T('Поход: выбери далёкий город и дойди до него за отведённое время. На каждой четверти можно забрать награду или идти дальше за двойной. Не успел — накопленное сгорает. До трёх походов в день.'),T('Альбом трофеев: возьми любой город на родной земле страны и получишь её карточку, всего их 50. Собранный набор даёт титул и рамку в профиле, 15 жетонов и редкий ящик.')]],
-      [T('Падение и возвращение'),[T('Если на родине не осталось ни клетки, раз в 10 минут там можно высадиться. Страна капитулирует, когда у неё остаётся меньше 7% земли от стартовой: например, у Ирака меньше 40 клеток из 569. Есть 32 секунды, чтобы отбить землю и снова набрать 7%. Отсчёт идёт и тогда, когда на родине нет ни клетки, а в других местах от 1 до 20: верни родную клетку или набери 21.'),T('Если страна потеряла всю землю или капитулировала, она выбывает на 12 часов. Потом у неё есть 2 часа, чтобы вернуться: нужно набрать 20 клеток, а самым маленьким странам столько, сколько было на старте. Если клеток не больше 20, хотя бы одна должна быть на родине. После возвращения правило 7% не действует, пока страна не вырастет выше этого порога.'),T('Если за эти 2 часа снова потерять все клетки, время не начнётся заново. Не получится вернуться — придётся ждать ещё 12 часов. Пока ждёшь, можно играть за другую страну, а потом вернуться кнопкой под названием страны.')]],
+      [T('Падение и возвращение'),[T('Если на родине не осталось ни клетки, высадиться туда нельзя: воюй тем, что держишь в других местах. Страна капитулирует, когда у неё остаётся меньше 7% земли от стартовой: например, у Ирака меньше 40 клеток из 569. Есть 32 секунды, чтобы отбить землю и снова набрать 7%. Отсчёт идёт и тогда, когда на родине нет ни клетки, а в других местах от 1 до 20: верни родную клетку или набери 21.'),T('Если страна потеряла всю землю или капитулировала, она выбывает на 12 часов. Потом у неё есть 2 часа, чтобы вернуться: нужно набрать 20 клеток, а самым маленьким странам столько, сколько было на старте. Если клеток не больше 20, хотя бы одна должна быть на родине. После возвращения правило 7% не действует, пока страна не вырастет выше этого порога.'),T('Если за эти 2 часа снова потерять все клетки, время не начнётся заново. Не получится вернуться — придётся ждать ещё 12 часов. Пока ждёшь, можно играть за другую страну, а потом вернуться кнопкой под названием страны.')]],
       [T('Итоги и ресурсы'),[T('Побеждает страна, у которой больше всех земли. Есть ещё две награды: «Экспансия» — за самое большое количество чужой земли, «Прорыв» — за самый большой рост с начала сезона. Для «Прорыва» маленькие страны считаются так, будто начинали с 200 клеток.'),T('Без бонусов 1 энергия копится за ')+(LIVE?15:8)+T(' с. Играя, можно дойти до запаса в 30 энергии, двойной скорости и 10 бомб. Новый день начинается в 00:00 UTC.')+(LIVE?T(' Новичок получает 100 энергии сверху, она тратится первой. Потом 4 часа энергия копится в 4 раза быстрее.'):''),LIVE?T('За каждую взятую клетку ты получаешь очко, за ту же самую снова через 5 минут. Бонус за место страны получат только те, у кого есть хотя бы одно очко. Метки «Атака» и «Защита» ставят игроки со званием Лейтенант и выше, метка видна союзникам час.'):T('Локальная тренировка включает бесконечные ресурсы до отключения. Её результаты не попадают в общий рейтинг.')]],
       [T('Обоз: жетоны, ящики, задания'),[T('Жетоны дают за вход раз в день (+3), задания дня (+7…13), каждые 15 взятых клеток (+1, до 20 в день), последний удар по столице (+17), ордена и места в тройке сезона.'),T('Ящики: обычный — каждый день за вход, редкий — за все три задания дня, генеральский — за каждые 7 дней подряд и место в тройке игроков сезона. В ящиках жетоны и предметы.'),T('Предметы. Бомба бьёт по участку 3×3. Сухпаёк даёт 10 энергии, но не больше полного запаса. С марш-броском энергия целый час копится в 1,5 раза быстрее, а с другими бонусами максимум в 2 раза. Щит на 10 минут прикрывает участок 3×3 твоей страны: на каждую клетку врагу нужно на один удар больше. Применять их можно сколько угодно раз в день.'),T('В лавке предметы продаются за жетоны, сколько угодно раз в день. Ордена дают за достижения в три степени: бронза, серебро, золото.'),T('Каждый день при входе приходит «Донесение»: итоги вчерашнего дня, звание, серия и новые задания. «Послужной список» в обозе показывает, сколько ты брал клеток по дням.')]],
       [T('Клавиши и повтор'),[T('J — к фронту, I — осмотр, H — домой, B — бомба, M — метка, F — фокус. Стрелки перемещают выбор. Enter подтверждает ход, Esc отменяет.'),T('В повторе стрелки влево и вправо идут по одной закраске, пробел включает паузу. Для выхода из режима без кнопок нажми на карту.'),T('Координаты клетки X:Y видны в строке у края экрана: на компьютере — клетка под курсором, на телефоне — в перекрестье по центру. Кнопка рядом копирует их для союзников, лупа переносит карту к присланным координатам.')]]
