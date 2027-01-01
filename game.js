@@ -9201,7 +9201,7 @@
     if(typeof msg==='string')el.querySelector('.retry').firstChild.textContent=msg;
     $('#again').onclick=()=>location.reload();
   }
-  let seasonSeen=false,sealed=false,finalizing=false,rosterSeen=false,enterAt=0;
+  let seasonSeen=false,sealed=false,finalizing=false,rosterSeen=false,enterAt=0,gotAt=0;
   function onSeasonSnap(s){
     if(s.metadata?.fromCache||s.metadata?.hasPendingWrites)return;
     seasonSeen=true;const d=s.exists?s.data():null;
@@ -9220,19 +9220,22 @@
     liveLoading=true;netState=T('Синхронизация');pending=null;localLast=-1;writer=null;writers=[];ckpts=[];dirtyFrom=Infinity;seq=[];ledger.clear();roomWait.clear();roomBad.clear();dirtyHistory=true;
     resetUI();me=0;historyItems=[];marks.clear();flashes=[];snaps.length=0;lostRecent=[];lossLog=[];awayChecked=false;
     clearTarget();closeStart();hideHUD();panel=null;renderPanel();$('#over').hidden=true;loadLocal();showLoad(T('Загружаю журнал сезона…'));
-    clearTimeout(loadTimer);loadTimer=setTimeout(()=>{if(epoch===sessionKey&&liveLoading)onDbErr()},20000);
+    gotAt=0;clearTimeout(loadTimer);loadTimer=setTimeout(function late(){if(epoch===sessionKey&&liveLoading&&!booting){if(gotAt&&Date.now()-gotAt<9000)loadTimer=setTimeout(late,9000);else onDbErr()}},20000);
     passWatch();preFin=null;booting=false;recWait=[];bootWait=bootLoad(d).catch(()=>{}).then(()=>{bootWait=null});
     const turns=db.collection(sPath()+'/turns');
     const receive=async qs=>{
       if(epoch!==sessionKey||sealed||qs.metadata?.fromCache||qs.metadata?.hasPendingWrites)return;
+      // сроки ожидания ниже идут от прихода журнала, а не от входа: на медленной сети журнал сам едет дольше 8 с,
+      // и без этого состав не дожидались, а готовый снимок карты выбрасывали и считали сезон с нуля
+      if(liveLoading&&!gotAt)gotAt=Date.now();
       // первый пересчёт ждёт донатные звания: от них зависят запас и заряд
       if(liveLoading&&!supReady){supWait.push(()=>receive(qs));return}
       if(liveLoading&&!store.ready()){store.whenReady(()=>receive(qs));return}
-      if(liveLoading&&!passReady&&Date.now()>=PASS_T0&&Date.now()-enterAt<8000){setTimeout(()=>receive(qs),100);return}
+      if(liveLoading&&!passReady&&Date.now()>=PASS_T0&&Date.now()-gotAt<7000){setTimeout(()=>receive(qs),100);return}
       // состав, выбранный до старта, должен быть на месте раньше первого пересчёта: без него чужие ходы сыплются
-      if(liveLoading&&!rosterSeen&&Date.now()-enterAt<8000){setTimeout(()=>receive(qs),120);return}
+      if(liveLoading&&!rosterSeen&&Date.now()-gotAt<7000){setTimeout(()=>receive(qs),120);return}
       // готовый снимок и итоги закончившегося сезона нужны раньше расчёта, иначе карта посчитается дважды
-      if(liveLoading&&!booting&&(bootWait||Date.now()>=season.start+SEASON&&!hall.has('s'+season.n))&&Date.now()-enterAt<9000){setTimeout(()=>receive(qs),100);return}
+      if(liveLoading&&!booting&&(bootWait||Date.now()>=season.start+SEASON&&!hall.has('s'+season.n))&&Date.now()-gotAt<8000){setTimeout(()=>receive(qs),100);return}
       if(booting){for(const doc of qs.docs||[])loadTurn(doc);return} // ход пришёл во время первого расчёта: он сам до него дойдёт
       if(liveLoading&&Array.isArray(qs.docs))addTurns(qs.docs);
       else for(const ch of qs.docChanges())if(ch.type!=='removed'&&!ch.doc.metadata?.hasPendingWrites)loadTurn(ch.doc);
