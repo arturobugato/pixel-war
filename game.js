@@ -769,7 +769,7 @@
   const geo = (lon, lat) => [(lon + 180) / 0.36, (millerY(84) - millerY(lat)) * 1000 / (2 * Math.PI)];
   function req() { if (!rq) rq = requestAnimationFrame(frame); }
   function frame(t) {
-    rq = 0;
+    rq = 0; if (EUM && pact.busy()) return; // карта под листом пакта не видна: не рисуем, подпись идёт ровнее. После листа зовёт shut
     if (cellsDirty) drawCells();
     if (vecDirty) drawVec();
     drawFx(t);
@@ -1706,7 +1706,7 @@
       g.lineWidth = 6 / kk; g.strokeStyle = 'rgba(36,87,166,.22)'; g.stroke(pvPath);
       g.lineWidth = 2.4 / kk; g.strokeStyle = '#2457A6'; g.stroke(pvPath);
     }
-    if (EUM && ally.T.size) drawAlly(g, kk, kp);
+    if (EUM && ally.T.size) drawAlly(g, kk, kp); if (EUM && riders && riders.n) riders.place(t);
     drawMarks(g);
     g.setTransform(kk, 0, 0, kk, -view.x * kk, -view.y * kk);
     drawSelection(g,kk);
@@ -2116,7 +2116,7 @@
       if(e.target===el){close();return}
       const b=e.target.closest('[data-ref]');if(!b||b.disabled)return;const a=b.dataset.ref;close();
       if(a==='coin'){const n=B.it[k];buy(k);if(B.it[k]>n)useItem(k)}
-      else if(a!=='x')store.buyNow(a);
+      else if(a!=='x'){if(zen)zenSet(false);store.buyNow(a)} // оплата открывает свои окна, их в режиме закрашивания не видно
     });
   }
   $('#refE').onclick=()=>refill('energy');
@@ -2647,7 +2647,7 @@
       const w0 = LIVE ? players.get(myPid) : null, wl = welLeft(w0), rw = (a, b) => '<div class="rw"><span>' + esc(a) + '</span><b>' + esc(b) + '</b></div>';
       return '<div class="box welb"><h3>' + esc(T('Равные условия')) + '</h3><p style="margin:0 0 6px">' + esc(T('В турнире у всех одно и то же. Звания, серия дней, приглашения и донат на бой не влияют.')) + '</p>' +
         rw(T('Стартовый набор'), T('50 ходов и 3 бомбы')) + rw(T('Запас энергии'), String(EU_CAP)) + rw(T('Новый ход'), T('каждые ') + LIVE_REGEN / 1500 + T(' с')) + (wl ? rw(T('Осталось от набора'), String(wl)) : '') +
-        '<p class="mute" style="margin:6px 0 0">' + esc(T('Обоз, покупки и подарки ходов работают с первого дня.')) + '</p></div>';
+        '<p class="mute" style="margin:6px 0 0">' + esc(T('Покупки и подарки ходов работают с первой минуты. То, что куплено до турнира, ждёт в резерве до его конца.')) + '</p></div>';
     }
     const d = st.streak.days, rows = [[2, T('+5 к запасу энергии')], [3, T('энергия копится в 1,5 раза быстрее')], [5, T('+1 бомба каждый день')], [7, T('ещё +5 к запасу энергии')]];
     const wp = LIVE ? players.get(myPid) : null, wn = welLeft(wp), wf = welFast(wp, Date.now());
@@ -2702,11 +2702,14 @@
     document.querySelectorAll('.dock button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.open === panel)));
     if (!panel) { $('#sheet').hidden = true; euRPlayed = false; return; }
     $('#stitle').textContent = TITLES[panel];
-    const sb = $('#sbody'), keep = sb.dataset.p === panel ? sb.scrollTop : 0;
+    const sb = $('#sbody'), same = sb.dataset.p === panel, keep = same ? sb.scrollTop : 0, dt = () => [...sb.querySelectorAll('details')], dk = d => (d.querySelector('summary') || {}).textContent || '', was = new Map(same ? dt().map(d => [dk(d), d.open]) : []);
     sb.innerHTML = { bag:bagView,tools:toolsView,rank: rankView, boost: boostView, lapse: lapseView, rules: rulesView, sup: supView, prog: () => store.progressView(), admin: adminView, god: godView, legend: legendView }[panel]();
+    // окно перерисовывается само, пока открыто: раскрытые списки остаются раскрытыми, и страница не прыгает вверх
+    for (const d of dt()) if (was.has(dk(d))) d.open = was.get(dk(d));
     sb.scrollTop = keep; sb.dataset.p = panel; $('#sheet').hidden = false;
     // таблица гонки переезжает в новую разметку целиком: иначе при каждой перерисовке панели строки прыгали бы на место без движения
     if (EUM && panel === 'rank' && rankTab === 'c') { const n = sb.querySelector('.erace'); if (euBoxEl && euRPlayed) n.replaceWith(euBoxEl); else euBoxEl = n; if (!euRP) euRace(!euRPlayed); euRPlayed = true; } else { euRPlayed = false; euRP = euBoxEl = null; }
+    if (sb.scrollTop !== keep) sb.scrollTop = keep;
     if (panel === 'boost' && st) { st.seen = boostLevel(); $('#bd-boost').hidden = true; }
   }
   const boostLevel = () => [2, 3, 5, 7].filter(n => st.streak.days >= n).length + st.invites;
@@ -4275,8 +4278,8 @@
     lang: LANG, esc, calm: () => calmMotion, id: c => C[c] ? C[c].id : '', country: c => C[c] ? C[c].n : '', flag: (c, h) => flagImg(c, h, 1), name: u => publicName(u), known: u => u === uid || !!names.get(u) || isHiddenU(u), me: () => me, uid: () => uid || devId, owner: () => amOwner, who: c => { const h = alyHost(c); return h ? h.u : ''; },
     offer: alyOffer, pact: c => ally.S.get(alKey(me, c)) || null, live: P => ally.T.has(pactId(P)), why: c => { const t = alyNow(); return alWhy(me, c, t) || (alyOffer(c) ? '' : alAskWhy(me, c, t)); },
     when: t => T('день ') + (Math.floor(t / 864e5) + 1) + ', ' + new Date(season.start + t).toLocaleTimeString(LOC, { hour: '2-digit', minute: '2-digit' }),
-    send: async (k, c, x) => { const r = await submit('ally', { c: me, i: c, k, ...(x || {}) }); flushTurns(); euLead(); alyCard(); req(); return r; }, wiped: u => ally.B.has(u), wipe: async (u, on) => { const r = await submit('god', { k: 'sig', c: 0, i: -1, a: on ? 1 : 0, m: 0, x: u, y: '' }); flushTurns(); if (r === true) alyRepOk(u); return r; },
-    report: u => { store.post('eu', { act: 'pactrep', u }).catch(() => {}); }, go: P => centerOn(P.a === me ? P.b : P.a),
+    send: async (k, c, x) => { const r = await submit('ally', { c: me, i: c, k, ...(x || {}) }); flushTurns(); euLead(); if (r === true && k === 1 && !allied(me, c)) { alyFly = c; alyFlyT = Date.now() + 1350; setTimeout(() => alyView(c), 500); setTimeout(alyCard, 1450); } alyCard(); req(); return r; }, wiped: u => ally.B.has(u), wipe: async (u, on) => { const r = await submit('god', { k: 'sig', c: 0, i: -1, a: on ? 1 : 0, m: 0, x: u, y: '' }); flushTurns(); if (r === true) alyRepOk(u); return r; },
+    report: u => { store.post('eu', { act: 'pactrep', u }).catch(() => {}); }, go: P => centerOn(P.a === me ? P.b : P.a), shut: () => { req(); setTimeout(alyCard, 40); }, warm: () => penWarm(),
     sfx: { pen: () => penSound(), paper: () => SFX.card(1), drip: () => { noise(0.06, { g: 0.12, lp: 900, hp: 90 }); tone(210, 0.09, { f2: 95, g: 0.13 }); }, seal: () => { tone(105, 0.22, { f2: 46, g: 0.55 }); noise(0.1, { g: 0.26, lp: 1000, hp: 110 }); noise(0.05, { g: 0.07, lp: 5000, hp: 2200, at: 0.03 }); }, tear: () => { for (let q = 0; q < 9; q++) noise(0.06, { g: 0.13 + (q % 3) * 0.04, lp: 6500 + q * 300, hp: 1700, at: q * 0.05, att: 0.004 }); }, burn: () => { noise(2.2, { g: 0.09, lp: 1400, hp: 200, att: 0.5 }); for (let q = 0; q < 14; q++) noise(0.02, { g: 0.1, lp: 8000, hp: 2600, at: 0.2 + q * 0.13 + Math.random() * 0.08 }); } }
   });
   // открыть пакт с этой страной: ждёт моей подписи, уже заключён или новый
@@ -4294,43 +4297,78 @@
     if (k === 5) alyNoSay.add(me * 256 + c); const x = await submit('ally', { c: me, i: c, k }); flushTurns(); if (alyUi) { alyUi.busy = false; if (x !== true) alyUi.err = typeof x === 'string' ? x : T('Не получилось. Попробуй ещё раз'); }
     if (x === true && k === 1 && !allied(me, c)) SFX.tick(1); alyTick(); euLead(); req();
   }
+  // «Книга послов» (Артур, 1.01: «1 г»): страны списком, печать справа — написать пакт
+  let alyTab = '', alyNbK = '', alyNbT = 0, alyNbS = new Set();
+  // кто сейчас граничит со мной на карте; пересчёт не чаще раза в три секунды
+  function alyNear() {
+    if (!me) return alyNbS; const n = Date.now(), key = me + ':' + season.start; if (key === alyNbK && n - alyNbT < 3000) return alyNbS; alyNbK = key; alyNbT = n; const Z = new Set();
+    for (const i of cellsOf[me]) { const x = i % COLS; for (const j of [x ? i - 1 : -1, x < COLS - 1 ? i + 1 : -1, i - COLS, i + COLS]) if (j >= 0 && j < own.length) { const o = own[j]; if (o !== me && land(o)) Z.add(o); } }
+    return alyNbS = Z;
+  }
   function alyBox() {
-    if (!EUM || $('#albox')) return; closeMenus(); if (panel) { panel = null; renderPanel(); } refreshNames(); const back = document.activeElement, el = document.createElement('div'); el.id = 'albox'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-labelledby', 'alh');
-    el.innerHTML = '<div class="alc"><div class="alt"><span class="ali">' + ALY_IC + '</span><div><h2 id="alh">' + esc(T('Союзы')) + '</h2><p class="alw"></p></div><button type="button" class="alx" data-al="x" aria-label="' + esc(T('Закрыть')) + '">×</button></div><div class="alb"></div></div>';
+    if (!EUM || $('#albox')) return; closeMenus(); if (panel) { panel = null; renderPanel(); } refreshNames(); ctHide(); const back = document.activeElement, el = document.createElement('div'); el.id = 'albox'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-labelledby', 'alh');
+    el.innerHTML = '<div class="alc"><button type="button" class="alx" data-al="x" aria-label="' + esc(T('Закрыть')) + '">×</button><div class="alb"><div class="alt"><h2 id="alh">' + esc(T('Книга послов')) + '</h2><p class="alw"></p></div><div class="all"></div></div></div>';
     const key = e => { if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); close(); } }; window.addEventListener('keydown', key, true);
     const close = () => { clearInterval(iv); window.removeEventListener('keydown', key, true); el.remove(); alyUi = null; if (back && back.isConnected && back.focus) back.focus({ preventScroll: true }); }, iv = setInterval(alyTick, 1000);
-    alyUi = { el, key: '', ask: 0, err: '', busy: false, shut: close }; document.body.appendChild(el); alyTick(); el.querySelector('.alx').focus({ preventScroll: true });
+    alyUi = { el, key: '', ask: 0, err: '', busy: false, shut: close }; document.body.appendChild(el); alyTick(); SFX.card(1); el.querySelector('.alx').focus({ preventScroll: true });
     el.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Tab') { const L = [...el.querySelectorAll('button:not([disabled])')], i = L.indexOf(document.activeElement); if (e.shiftKey ? i <= 0 : i === L.length - 1) { e.preventDefault(); L[e.shiftKey ? L.length - 1 : 0].focus(); } } });
     el.addEventListener('click', e => {
       if (e.target === el) return close(); const b = e.target.closest('[data-al]'); if (!b || b.disabled || !alyUi) return; const k = b.dataset.al, c = +b.dataset.c || 0;
-      if (k === 'x') close(); else if (k === 'ask') { alyUi.ask = c; alyUi.err = ''; alyTick(); } else if (k === 'no') { alyUi.ask = 0; alyTick(); } else if (k === 'go') { close(); centerOn(c); }
+      if (k === 'x') close(); else if (k === 'tab') { alyTab = b.dataset.t; alyUi.ask = 0; alyTick(); SFX.card(1); } else if (k === 'ask') { alyUi.ask = c; alyUi.err = ''; alyTick(); } else if (k === 'no') { alyUi.ask = 0; alyTick(); } else if (k === 'go') { close(); centerOn(c); }
       else if (k === 'pact') { close(); pactOpen(c, alyBox); } else if (k === 'see') { close(); pactSee(c, alyBox); } else if (k === 'wipe' || k === 'keep') { const u = b.dataset.u; if (k === 'keep') alyRepOk(u); else submit('god', { k: 'sig', c: 0, i: -1, a: 1, m: 0, x: u, y: '' }).then(r => { flushTurns(); if (r === true) alyRepOk(u); }); } else alySend(+k, c);
     });
   }
   function alyTick() {
-    if (!alyUi) return; const t = alyNow(), el = alyUi.el, over = ally.end || t >= alEndAt(), left = alEndAt() - t, w = over ? T('До конца меньше 3 часов: союзы распались, каждый сам за себя.') : T('До двух союзников. Бей врагов через их землю, их самих бить нельзя. Распадутся через ') + euLeft(left).replace(/ /g, '\u00a0') + '.';
+    if (!alyUi) return; const t = alyNow(), el = alyUi.el, over = ally.end || t >= alEndAt(), left = alEndAt() - t, w = over ? T('До конца меньше 3 часов: союзы распались, каждый сам за себя.') : T('Через землю союзника можно бить врагов, его самого бить нельзя. Союзы распадутся через ') + euLeft(left).replace(/ /g, '\u00a0') + '.';
     const wn = el.querySelector('.alw'); if (wn.textContent !== w) wn.textContent = w;
     const mine = alList(me), ins = alyIns(), all = []; for (let c = 1; c <= N; c++) if (C[c] && c !== me && cellsOf[c].length && !mine.includes(c) && !ins.includes(c) && alyHost(c)) all.push(c);
-    const sc = new Map(euTop().map(r => [cidOf(r[1]), r[2]])); all.sort((a, b) => (sc.get(b) || 0) - (sc.get(a) || 0) || C[a].n.localeCompare(C[b].n, LANG));
-    const st1 = c => { const q = ally.Q.get(me * 256 + c); return q != null && t - q < AL_KEEP; }, rows = all.map(c => [c, me && !over ? st1(c) ? 1 : alWhy(me, c, t) || alAskWhy(me, c, t) : '-', alList(c).join()]), ps = [...ally.T.keys()].filter(k => k >> 8 !== me && (k & 255) !== me && ally.S.has(k)), rp = alyRepL(), key = JSON.stringify([ps, rp, me, over, mine, ins, rows, alyUi.ask, alyUi.err, alyUi.busy, names.size, [...sc]]); if (key === alyUi.key) return; alyUi.key = key;
+    const sc = new Map(euTop().map(r => [cidOf(r[1]), r[2]])), nb = alyNear(), near = all.filter(c => nb.has(c)); all.sort((a, b) => (sc.get(b) || 0) - (sc.get(a) || 0) || C[a].n.localeCompare(C[b].n, LANG)); near.sort((a, b) => (sc.get(b) || 0) - (sc.get(a) || 0) || C[a].n.localeCompare(C[b].n, LANG));
+    const ps = [...ally.T.keys()].filter(k => k >> 8 !== me && (k & 255) !== me && ally.S.has(k)), TB = [me ? ['nb', T('Соседи')] : 0, ['top', T('Сильные')], ['all', T('Все') + ' ' + all.length], ps.length ? ['ps', T('Пакты') + ' ' + ps.length] : 0].filter(Boolean); let tab = TB.some(q => q[0] === alyTab) ? alyTab : me && near.length ? 'nb' : 'top';
+    const show = tab === 'nb' ? near : tab === 'top' ? all.slice(0, 10) : tab === 'all' ? all.slice().sort((a, b) => C[a].n.localeCompare(C[b].n, LANG)) : [];
+    const st1 = c => { const q = ally.Q.get(me * 256 + c); return q != null && t - q < AL_KEEP; }, rows = show.map(c => [c, me && !over ? st1(c) ? 1 : alWhy(me, c, t) || alAskWhy(me, c, t) : '-', alList(c).join()]), rp = alyRepL(), key = JSON.stringify([tab, all.length, ps, rp, me, over, mine, ins, rows, alyUi.ask, alyUi.err, alyUi.busy, names.size, [...sc]]); if (key === alyUi.key) return; alyUi.key = key;
     const dis = alyUi.busy ? ' disabled' : '', btn = (k, c, tx, cl) => '<button type="button" class="' + (cl || '') + '" data-al="' + k + '" data-c="' + c + '"' + dis + '>' + esc(tx) + '</button>', who = c => { const h = alyHost(c); return h ? publicName(h.u) : T('без игрока'); };
-    const row = (c, x, sub) => '<li><button type="button" class="alg" data-al="go" data-c="' + c + '" aria-label="' + esc(T('Показать на карте: ') + C[c].n) + '">' + flagImg(c, 20, 1) + '</button><span class="aln"><b>' + esc(C[c].n) + '</b><small>' + esc(who(c)) + (sc.get(c) ? ' · +' + fmt(sc.get(c)) : '') + (sub || '') + '</small></span>' + x + '</li>';
-    const al2 = c => alList(c).length ? '<em>' + ALY_IC + alyFl(alList(c), 11) + '</em>' : '';
+    const row = (c, x, sub) => '<li><button type="button" class="alg" data-al="go" data-c="' + c + '" aria-label="' + esc(T('Показать на карте: ') + C[c].n) + '">' + flagImg(c, 31, 1) + '</button><span class="aln"><b>' + esc(C[c].n) + '</b><small>' + esc(who(c)) + (sc.get(c) ? ' · +' + fmt(sc.get(c)) : '') + (sub || '') + '</small></span>' + x + '</li>', al2 = c => alList(c).length ? '<em>' + alyFl(alList(c), 12) + '</em>' : '';
+    const seal = c => '<button type="button" class="alsl" data-al="pact" data-c="' + c + '"' + dis + ' aria-label="' + esc(T('Предложить союз: ') + C[c].n) + '"><i class="wseal"></i></button>', full = c => alList(c).length >= AL_MAX;
+    const side = (c, y) => y === '-' ? '' : y === 1 ? '<span class="als">' + esc(T('ждём ответа')) + btn(5, c, T('Отозвать'), 'lnk') + '</span>' : y ? full(c) || mine.length < AL_MAX ? '<span class="als">' + esc(full(c) ? T('занята') : y.length < 24 ? y : T('пока нельзя')) + (full(c) ? '<em>' + alyFl(alList(c), 14) + '</em>' : '') + '</span>' : '' : seal(c);
     let h = alyUi.err ? '<p class="ale" role="alert">' + esc(alyUi.err) + '</p>' : '';
     if (rp.length) h += '<h3>' + esc(T('Жалобы на рисунки')) + '</h3><ul>' + rp.map(([u, n, q]) => '<li class="alr">' + (q ? pact.mini(q, u) : '') + '<span class="aln"><b>' + esc(publicName(u)) + '</b><small>' + esc(T('жалоб: ') + n) + '</small></span><div class="al2"><button type="button" data-al="keep" data-u="' + esc(u) + '">' + esc(T('Оставить')) + '</button><button type="button" class="red" data-al="wipe" data-u="' + esc(u) + '">' + esc(T('Стереть')) + '</button></div></li>').join('') + '</ul>';
-    if (ins.length) h += '<h3>' + esc(T('Тебе предлагают союз')) + '</h3><ul>' + ins.map(c => row(c, '<div class="al2">' + btn(3, c, T('Отказать')) + btn('pact', c, T('Открыть пакт'), 'gold') + '</div>', al2(c))).join('') + '</ul>';
-    if (me && !over) h += '<h3>' + esc(T('Твои союзники') + ' · ' + mine.length + T(' из ') + AL_MAX) + '</h3>' + (mine.length ? '<ul>' + mine.map(c => row(c, alyUi.ask === c ? '' : '<div class="al2">' + btn('ask', c, T('Разорвать')) + btn('pact', c, T('Пакт'), 'gold') + '</div>') + (alyUi.ask === c ? '<li class="alq"><p>' + esc(T('Разорвать союз сразу? Мелкие участки, до которых ты шёл через его землю, могут пропасть. Снова сойтись с ним можно только через час.')) + '</p><div class="al2">' + btn('no', c, T('Оставить')) + btn(4, c, T('Разорвать'), 'red') + '</div></li>' : '')).join('') + '</ul>' : '<p class="alm">' + esc(T('Союзников пока нет. Предложи союз стране из списка.')) + '</p>');
-    if (rows.length) h += '<h3>' + esc(over ? T('Страны с игроками') : T('Остальные страны')) + '</h3><ul>' + rows.map(([c, y]) => row(c, y === '-' ? '' : y === 1 ? btn(5, c, T('Отозвать')) : y ? '<span class="als">' + esc(alList(c).length >= AL_MAX ? T('занята') : mine.length >= AL_MAX ? '' : y.length < 24 ? y : T('пока нельзя')) + '</span>'   : btn('pact', c, T('Предложить'), 'gold'), (y === 1 ? ' · ' + esc(T('ждём ответа')) : '') + al2(c))).join('') + '</ul>'; else h += '<p class="alm">' + esc(T('Других игроков на карте пока нет.')) + '</p>';
-    if (ps.length) h += '<h3>' + esc(T('Чужие союзы')) + '</h3><ul>' + ps.map(k => '<li><span class="alp">' + alyFl([k >> 8, k & 255], 17) + '</span><span class="aln"><b>' + esc(C[k >> 8].n + T(' и ') + C[k & 255].n) + '</b><small>' + esc(who(k >> 8) + ' · ' + who(k & 255)) + '</small></span>' + btn('see', k, T('Пакт')) + '</li>').join('') + '</ul>';
-    const bx = el.querySelector('.alb'), y0 = bx.scrollTop, f = document.activeElement && bx.contains(document.activeElement) ? document.activeElement.dataset : null; bx.innerHTML = h; bx.scrollTop = y0; if (f) { const b = bx.querySelector('[data-al="' + f.al + '"][data-c="' + f.c + '"]:not([disabled])') || bx.querySelector('.alq button:not([disabled])') || el.querySelector('.alx'); b.focus({ preventScroll: true }); }
+    if (ins.length) h += '<h3>' + esc(T('Тебе привезли письмо')) + '</h3><ul>' + ins.map(c => row(c, '<div class="al2">' + btn(3, c, T('Отказать')) + btn('pact', c, T('Открыть'), 'gold') + '</div>', al2(c)).replace('<li>', '<li class="w2">')).join('') + '</ul>';
+    if (me && !over) h += '<h3>' + esc(T('Твои союзники: ') + mine.length + T(' из ') + AL_MAX) + '</h3>' + (mine.length ? '<ul>' + mine.map(c => row(c, alyUi.ask === c ? '' : '<div class="al2">' + btn('ask', c, T('Разорвать')) + btn('pact', c, T('Пакт'), 'gold') + '</div>').replace('<li>', '<li class="w2">') + (alyUi.ask === c ? '<li class="alq"><p>' + esc(T('Разорвать союз сразу? Мелкие участки, до которых ты шёл через его землю, могут пропасть. Снова сойтись с ним можно только через час.')) + '</p><div class="al2">' + btn('no', c, T('Оставить')) + btn(4, c, T('Разорвать'), 'red') + '</div></li>' : '')).join('') + '</ul>' : '');
+    h += '<div class="altb" role="tablist">' + TB.map(([k, n]) => '<button type="button" role="tab" data-al="tab" data-c="' + k + '" data-t="' + k + '" aria-selected="' + (k === tab) + '">' + esc(n) + '</button>').join('') + '</div>';
+    if (tab === 'ps') h += '<ul>' + ps.map(k => '<li><span class="alp">' + alyFl([k >> 8, k & 255], 20) + '</span><span class="aln"><b>' + esc(C[k >> 8].n + T(' и ') + C[k & 255].n) + '</b><small>' + esc(who(k >> 8) + ' · ' + who(k & 255)) + '</small></span>' + btn('see', k, T('Пакт')) + '</li>').join('') + '</ul>';
+    else if (rows.length) h += (rows.some(q => !q[1]) ? '<p class="alm">' + esc(T('Нажми на печать и предложи союз.')) + '</p>' : me && !over && mine.length >= AL_MAX ? '<p class="alm">' + esc(T('У тебя уже два союзника. Чтобы позвать другого, разорви один союз.')) + '</p>' : '') + '<ul>' + rows.map(([c, y]) => row(c, side(c, y), full(c) && y !== '-' ? '' : al2(c))).join('') + '</ul>';
+    else h += '<p class="alm">' + esc(tab === 'nb' ? T('У твоих границ пока никто не играет. Загляни в «Сильные».') : T('Других игроков на карте пока нет.')) + '</p>';
+    const bx = el.querySelector('.alb'), ls = el.querySelector('.all'), y0 = bx.scrollTop, f = document.activeElement && ls.contains(document.activeElement) ? document.activeElement.dataset : null; ls.innerHTML = h; bx.scrollTop = y0; if (f) { const b = ls.querySelector('[data-al="' + f.al + '"][data-c="' + f.c + '"]:not([disabled])') || ls.querySelector('.alq button:not([disabled])') || el.querySelector('.alx'); b.focus({ preventScroll: true }); }
   }
-  // карточка внизу: кто-то зовёт в союз. Закрыл крестиком — предложение ждёт в окне «Союзы»
+  // гонцы: письмо о союзе везёт всадник от столицы к столице, видят его только эти двое (Артур, 1.01: «4 б»)
+  const alyCen = c => { const z = capOf[c]; if (z && z.core >= 0) { const [x, y] = xyOf(z.core); return [x + S / 2, y + S / 2]; } const L = labels.find(q => q.c === c && q.main); return L ? [L.x, L.y] : null; };
+  let alyFly = 0, alyFlyT = 0, alySf = null, alySfT = 0, alySaid = new Set();
+  const riders = window.PWRider ? window.PWRider({
+    lang: LANG, stage, calm: () => calmMotion, at: p => { const kp = k(); return [(p[0] - view.x) * kp, (p[1] - view.y) * kp]; },
+    // видимая часть карты без панелей; busy — таблица лидеров, под ней гонца не видно и не нажать
+    safe: () => { const n = performance.now(); if (alySf && n - alySfT < 400) return alySf; alySfT = n; const ph = CW <= 760, lw = !ph && CH <= 520, e = $('#eulead'), q = e && !e.hidden ? e.getBoundingClientRect() : null, z = stage.getBoundingClientRect(); return alySf = { l: 46, r: CW - (ph ? 106 : 100), t: ph ? 158 : lw ? 88 : 212, b: CH - (ph ? 196 : lw ? 78 : 116) - (parseFloat(stage.style.getPropertyValue('--rh')) || 0), busy: q && q.width ? { r: q.right - z.left, b: q.bottom - z.top } : null }; },
+    tap: (o, far) => { if (far) { centerOn(me, 700); return; } if (!pact.busy()) pactOpen(o.c); },
+    sfx: { clop: () => { noise(0.03, { g: 0.07, lp: 1500, hp: 300 }); tone(190, 0.04, { f2: 90, g: 0.05 }); noise(0.025, { g: 0.05, lp: 1300, hp: 260, at: 0.06 }); }, call: () => evBlip(true), stop: () => SFX.card(1) }
+  }) : null;
+  // письмо ушло: в кадре обе столицы, чтобы был виден весь путь гонца
+  function alyView(c) {
+    const a = alyCen(me), b = alyCen(c); if (!a || !b) return centerOn(c, 900); alySf = null; const s = riders ? riders.safe() : null; if (!s) return centerOn(c, 900); const top = Math.max(s.t, s.busy && CW <= 760 ? s.busy.b : 0) + 92, l = s.l + 34, r = s.r - 50, h = Math.max(60, s.b - 24 - top), vw = r - l;
+    const u = Math.max(Math.abs(a[0] - b[0]) / vw, Math.abs(a[1] - b[1]) / h, S / (CW <= 760 ? 9 : 12)), w = Math.min(W.W, u * CW), k1 = w / CW; flyTo((a[0] + b[0]) / 2 - (l + vw / 2) * k1, (a[1] + b[1]) / 2 - (top + h / 2) * k1, w, 800);
+  }
+  function alyRide() {
+    if (!riders) return; const open = pact.busy() || !!alyUi, ok = EUM && LIVE && me && season && !ally.end && !lapse && !zen && (open || !crBusy()) && $('#start').hidden && $('#over').hidden; if (!ok) { if (riders.n) riders.clear(); return; }
+    const hold = open || !$('#news').hidden, t = alyNow(), b0 = alyCen(me); if (!b0) return; const L = [], had = new Set(riders.state().map(q => q[0]));
+    for (const c of alyIns()) { const q = ally.Q.get(c * 256 + me), key = 'i' + c + ':' + q, a = alyCen(c); if (!a || hold && !had.has(key)) continue; const fresh = t - q < 20000 && !alySaid.has(key); L.push({ k: key, c, a, b: b0, col: C[c].col, flag: flagImg(c, 13, 1), label: T('Гонец с письмом, открыть: ') + C[c].n, fresh }); if (fresh) { alySaid.add(key); ctHide(); toast(C[c].n + T(': гонец везёт тебе письмо. Нажми на него, чтобы открыть'), false, 7000); } }
+    for (const [key, q] of ally.Q) if (key >> 8 === me && t - q < AL_KEEP) { const c = key & 255, a = alyCen(c), id = 'o' + c + ':' + q; if (!a || hold && !had.has(id) || alyFly === c && Date.now() < alyFlyT) continue; L.push({ k: id, c, out: true, a: b0, b: a, col: C[me].col, flag: flagImg(me, 13, 1), label: T('Твой гонец ждёт ответа: ') + C[c].n, fresh: t - q < 20000 && !alySaid.has(id) }); alySaid.add(id); }
+    riders.set(L);
+  }
+  // карточка внизу: пакт подписан обоими. Предложения привозит гонец; без него (старый pact.js) зовёт она же
   function alyCard() {
-    let el = $('#alin'); const ok = EUM && LIVE && me && !lapse && !crBusy() && $('#start').hidden && $('#over').hidden && $('#news').hidden, L = ok ? alyIns().filter(c => !alyOffK.has(c + ':' + ally.Q.get(c * 256 + me))) : [], dn = ok && !L.length && alyDone && Date.now() < alyDone.till && allied(me, alyDone.c) ? alyDone.c : 0, c = L[0] || dn;
+    let el = $('#alin'); const ok = EUM && LIVE && me && !lapse && !crBusy() && $('#start').hidden && $('#over').hidden && $('#news').hidden; alyRide(); const L = ok && !riders ? alyIns().filter(c => !alyOffK.has(c + ':' + ally.Q.get(c * 256 + me))) : [], dn = ok && !L.length && alyDone && Date.now() < alyDone.till && allied(me, alyDone.c) ? alyDone.c : 0, c = L[0] || dn;
     if (!c) { if (el && !el.hidden) { el.hidden = true; alyInK = ''; } return; }
     if (!el) { el = document.createElement('section'); el.id = 'alin'; el.className = 'hud'; el.setAttribute('role', 'status'); stage.appendChild(el); el.addEventListener('click', e => { const b = e.target.closest('[data-al]'); if (!b || b.disabled) return; const x = +el.dataset.c, k = b.dataset.al; if (k === 'x') { if (alyDone && alyDone.c === x) alyDone = null; else alyOffK.add(x + ':' + ally.Q.get(x * 256 + me)); alyCard(); return; } if (k === 'pact') { alyDone = null; el.hidden = true; alyInK = ''; pactOpen(x); return; } el.querySelectorAll('button').forEach(q => { q.disabled = true; }); alySend(+k, x).then(alyCard); }); }
     const h = alyHost(c), key = c + '|' + (h ? publicName(h.u) : '') + '|' + (dn ? 'ok' : ally.Q.get(c * 256 + me)); if (key === alyInK && !el.hidden) return; ctHide(); if (!dn && alyInK.split('|')[2] !== key.split('|')[2]) evBlip(true); alyInK = key; el.dataset.c = c; el.hidden = false;
-    el.innerHTML = '<button type="button" class="alx" data-al="x" aria-label="' + esc(dn ? T('Закрыть') : T('Решить позже')) + '">×</button><div class="alt"><span class="ali">' + ALY_IC + '</span><div><small>' + esc(dn ? T('Пакт подписан') : T('Предложение союза')) + '</small><b>' + flagImg(c, 15, 1) + ' ' + esc(C[c].n) + (h ? ' · ' + esc(publicName(h.u)) : '') + '</b></div></div><p>' + esc(dn ? T('Под пактом теперь две подписи. Можно бить врагов через землю друг друга.') : T('Пакт уже подписан с той стороны. Открой его, прочитай и реши.')) + '</p><div class="al2">' + (dn ? '' : '<button type="button" data-al="3">' + esc(T('Отказать')) + '</button>') + '<button type="button" class="gold" data-al="pact">' + esc(dn ? T('Посмотреть пакт') : T('Открыть пакт')) + '</button></div>';
+    el.innerHTML = '<button type="button" class="alx" data-al="x" aria-label="' + esc(dn ? T('Закрыть') : T('Решить позже')) + '">×</button><div class="alt"><i class="wseal"></i><div><small>' + esc(dn ? T('Пакт подписан') : T('Предложение союза')) + '</small><b>' + flagImg(c, 15, 1) + ' ' + esc(C[c].n) + (h ? ' · ' + esc(publicName(h.u)) : '') + '</b></div></div><p>' + esc(dn ? T('Под пактом теперь две подписи. Можно бить врагов через землю друг друга.') : T('Пакт уже подписан с той стороны. Открой его, прочитай и реши.')) + '</p><div class="al2">' + (dn ? '' : '<button type="button" data-al="3">' + esc(T('Отказать')) + '</button>') + '<button type="button" class="gold" data-al="pact">' + esc(dn ? T('Посмотреть пакт') : T('Открыть пакт')) + '</button></div>';
   }
   // карточка страны: далёкая земля, до которой не достать, показывает, кто за неё играет, и зовёт в союз
   let ctC = 0, ctT = 0, ctK = '';
@@ -4343,7 +4381,7 @@
     if (!el) { el = document.createElement('section'); el.id = 'ctcard'; el.className = 'hud'; el.setAttribute('role', 'status'); stage.appendChild(el); el.addEventListener('click', e => { const b = e.target.closest('[data-al]'); if (!b || b.disabled) return; const k = b.dataset.al, x = ctC; if (k === 'x') ctHide(); else if (k === 'pact') { ctHide(); pactOpen(x); } else if (k === '5') { b.disabled = true; alySend(5, x).then(ctTick); } }); }
     el.hidden = false; if (key === ctK) return; ctK = key;
     el.innerHTML = '<button type="button" class="alx" data-al="x" aria-label="' + esc(T('Закрыть')) + '">×</button><div class="alt"><span class="ctf">' + flagImg(c, 26, 1) + '</span><div><b>' + esc(C[c].n) + '</b><small>' + esc(h ? publicName(h.u) + (sc ? ' · +' + fmt(sc[2]) : '') : T('без игрока')) + (alList(c).length ? ' <em>' + ALY_IC + alyFl(alList(c), 12) + '</em>' : '') + '</small></div></div>' +
-      (h ? al || inn ? '<button type="button" class="ctb gold" data-al="pact">' + ALY_IC + esc(al ? T('Пакт о союзе') : T('Открыть пакт')) + '</button>' : out ? '<p>' + esc(T('Пакт отправлен, ждём ответа.')) + '</p><button type="button" class="ctb" data-al="5">' + esc(T('Отозвать')) + '</button>' : no ? '<p>' + esc(no) + '</p>' : '<button type="button" class="ctb gold" data-al="pact">' + ALY_IC + esc(T('Предложить союз')) + '</button>' : '');
+      (h ? al || inn ? '<button type="button" class="ctb gold" data-al="pact"><i class="wseal"></i>' + esc(al ? T('Пакт о союзе') : T('Открыть письмо')) + '</button>' : out ? '<p>' + esc(T('Пакт отправлен, ждём ответа.')) + '</p><button type="button" class="ctb" data-al="5">' + esc(T('Отозвать')) + '</button>' : no ? '<p>' + esc(no) + '</p>' : '<button type="button" class="ctb gold" data-al="pact"><i class="wseal"></i>' + esc(T('Предложить союз')) + '</button>' : '');
   }
   // нажали на значок союза на карте (издалека — и на саму линию)
   let alyArc = [];
@@ -4363,7 +4401,7 @@
   setInterval(() => { if (!EUM || !LIVE || !season || liveLoading) return; alyRefTick(); alyRepLoad(); alyBtn(); ctTick(); alyCard(); if (me && !ally.end && alList(me).length) { const l = alEndAt() - alyNow(); if (l > 0 && l < 36e5 && alyEndS !== season.start) { alyEndS = season.start; stamp(T('Союзы скоро распадутся'), T('осталось меньше часа')); } } }, 1000);
   // на карте: золотая дуга между столицами союзников и зелёная граница своих союзников
   function drawAlly(g, kk, kp) {
-    if (!ally.T.size) return; const cen = c => { const z = capOf[c]; if (z && z.core >= 0) { const [x, y] = xyOf(z.core); return [x + S / 2, y + S / 2]; } const L = labels.find(q => q.c === c && q.main); return L ? [L.x, L.y] : null; };
+    if (!ally.T.size) return; const cen = alyCen;
     if (me && alList(me).length) { const now = performance.now(), key = alList(me).join() + ':' + alList(me).map(c => cellsOf[c].length).join(); if (key !== alySegK && (now - alySegT > 1200 || alySegK.split(':')[0] !== key.split(':')[0])) { alySegK = key; alySegT = now; alySeg = alList(me).map(outlineOf); } g.save(); g.lineJoin = g.lineCap = 'round'; for (const P of alySeg || []) { g.lineWidth = 4.4 / kk; g.strokeStyle = 'rgba(8,24,20,.55)'; g.stroke(P); g.lineWidth = 2.2 / kk; g.strokeStyle = '#4FD08A'; g.stroke(P); } g.restore(); }
     g.save(); g.lineCap = 'round'; alyArc = [];
     for (const k of ally.T.keys()) {
@@ -4921,11 +4959,12 @@
   let FILM = false, mus = null, musG = null, musBag = [], musCur = 0, musBad = 0, touched = false;
   // народные мелодии: звучат через раз с общими, у каждого — своей страны (файлы audio/f-*.mp3); m8…m12 — песня из общей очереди, которая у своей страны звучит чаще
   const FOLK = {}; for (const [t, ids] of Object.entries({
-    'rus1 rus2': 'RUS BLR', ukr: 'UKR', arm: 'ARM', geo: 'GEO AZE', jpn: 'JPN', kor: 'KOR PRK', chn: 'CHN TWN', fra: 'FRA BEL LUX', deu: 'DEU AUT CHE NLD', 'ita m9': 'ITA', 'can1 can4 can2 can3': 'CAN', esp: 'ESP PRT',
-    'gbr1 gbr2': 'GBR', 'gbr2 irl': 'AUS NZL', irl: 'IRL', usa: 'USA', mex: 'MEX GTM HND SLV NIC CRI', bra: 'BRA', arg: 'ARG URY PRY', 'grc m12': 'GRC', grc: 'CYP', tur: 'TUR CYN', srb: 'SRB BIH HRV MNE MKD SVN UNK ALB BGR',
-    rou: 'ROU MDA', hun: 'HUN', pol: 'POL CZE SVK LTU LVA', fin: 'FIN EST', 'swe m11': 'SWE', swe: 'NOR DNK ISL', isr: 'ISR', 'ara m8': 'LBY', ara: 'EGY SAU ARE IRQ SYR JOR LBN PSE KWT QAT OMN YEM TUN DZA MAR SDN MRT ESH', ind: 'IND PAK BGD NPL LKA BTN', irn: 'IRN AFG TJK', 'kaz m10': 'MNG', kaz: 'KAZ UZB KGZ TKM',
+    'rus1 rus2': 'RUS', ukr: 'UKR', arm: 'ARM', geo: 'GEO', jpn: 'JPN', kor: 'KOR PRK', chn: 'CHN TWN', fra: 'FRA', deu: 'DEU', 'ita m9': 'ITA', 'can1 can4 can2 can3': 'CAN', esp: 'ESP',
+    'gbr1 gbr2': 'GBR', 'gbr2 irl': 'AUS NZL', irl: 'IRL', usa: 'USA', mex: 'MEX GTM HND SLV NIC CRI', bra: 'BRA', arg: 'ARG URY PRY', 'grc m12': 'GRC', tur: 'TUR', srb: 'SRB',
+    rou: 'ROU', hun: 'HUN', pol: 'POL', fin: 'FIN', 'swe m11': 'SWE', isr: 'ISR', 'ara m8': 'LBY', ara: 'EGY SAU ARE IRQ SYR JOR LBN PSE KWT QAT OMN YEM TUN DZA MAR SDN MRT ESH', ind: 'IND PAK BGD NPL LKA BTN', irn: 'IRN AFG TJK', 'kaz m10': 'MNG', kaz: 'KAZ UZB KGZ TKM',
     per: 'PER BOL ECU CHL', cub: 'CUB DOM', col: 'COL PAN', ven: 'VEN', car: 'JAM HTI TTO BHS BLZ GUY SUR', idn: 'IDN MYS BRN TLS', phl: 'PHL', tha: 'THA LAO KHM MMR', vnm: 'VNM', pac: 'FJI PNG SLB VUT',
-    afr: 'NGA GHA CIV SEN MLI NER BFA BEN TGO GIN SLE LBR GMB GNB CMR GAB GNQ COG COD CAF TCD SSD ETH ERI DJI SOM SOL KEN UGA TZA RWA BDI AGO ZMB MWI MOZ ZWE BWA NAM ZAF LSO SWZ MDG' })) for (const id of ids.split(' ')) FOLK[id] = t.split(' ');
+    afr: 'NGA GHA CIV SEN MLI NER BFA BEN TGO GIN SLE LBR GMB GNB CMR GAB GNQ COG COD CAF TCD SSD ETH ERI DJI SOM SOL KEN UGA TZA RWA BDI AGO ZMB MWI MOZ ZWE BWA NAM ZAF LSO SWZ MDG',
+    hrv: 'HRV', bih: 'BIH', mne: 'MNE', mkd: 'MKD', svn: 'SVN', unk: 'UNK', alb: 'ALB', bgr: 'BGR', cze: 'CZE', svk: 'SVK', ltu: 'LTU', lva: 'LVA', aut: 'AUT', che: 'CHE', nld: 'NLD', nor: 'NOR', dnk: 'DNK', isl: 'ISL', est: 'EST', cyp: 'CYP', cyn: 'CYN', aze: 'AZE', blr: 'BLR', mda: 'MDA', prt: 'PRT', bel: 'BEL', lux: 'LUX' })) for (const id of ids.split(' ')) FOLK[id] = t.split(' ');
   let folkOn = true, folkTurn = true, folkN = 0, folkFor = ''; try { folkOn = localStorage.getItem('pixwar-folk') !== '0'; } catch (e) { /* */ }
   const folkOf = () => (folkOn && me && C[me] && FOLK[C[me].id]) || null;
   // выбрал или сменил страну — музыка плавно переходит на её мелодию
@@ -5018,10 +5057,12 @@
   }
   // закраска клетки: настоящий штрих маркера, каждый раз другой; серия подряд чуть быстрее, по крепкой клетке — короткое тихое касание
   let PEN = null, penLast = -1, penRun = 0, penT = 0;
+  // звуки маркера расшифровываются по одному, чтобы первый штрих не замирал
+  const penDec = (a, b) => { const r = atob(b), n = r.length >> 1, buf = a.createBuffer(1, n, 22050), x = buf.getChannelData(0); for (let i = 0; i < n; i++) { let v = r.charCodeAt(2 * i) | r.charCodeAt(2 * i + 1) << 8; if (v > 32767) v -= 65536; x[i] = v / 32768; } return buf; };
+  function penWarm() { const a = ac(), src = window.PIXWAR_PEN; if (!a || !src || PEN && PEN.length >= src.length) return; try { if (!PEN) { PEN = []; bus('pen'); } PEN.push(penDec(a, src[PEN.length])); if (PEN.length < src.length) setTimeout(penWarm, 90); } catch (e) { /* */ } }
   function penSound(soft) {
-    const a = ac(), src = window.PIXWAR_PEN; if (!a || !src) return;
+    const a = ac(); if (!a || !window.PIXWAR_PEN) return; if (!PEN) penWarm(); if (!PEN || !PEN.length) return;
     try {
-      if (!PEN) PEN = src.map(b => { const r = atob(b), n = r.length >> 1, buf = a.createBuffer(1, n, 22050), x = buf.getChannelData(0); for (let i = 0; i < n; i++) { let v = r.charCodeAt(2 * i) | r.charCodeAt(2 * i + 1) << 8; if (v > 32767) v -= 65536; x[i] = v / 32768; } return buf; });
       let k; do k = (Math.random() * PEN.length) | 0; while (PEN.length > 1 && k === penLast); penLast = k;
       const now = performance.now(); penRun = now - penT < 900 ? Math.min(8, penRun + 1) : 0; penT = now;
       const s = a.createBufferSource(), g = a.createGain(), t = a.currentTime; s.buffer = PEN[k];
@@ -9601,14 +9642,17 @@
   const EU_LOCK = EU_LH && window.__euLock || 3 * 36e5, euLocked = () => Date.now() >= EU_T0 - EU_LOCK, euErrs = { taken: T('Эту страну только что заняли. Выбери другую'), closed: T('Турнир уже начался, запись закрыта'), login: T('Сначала войди в игру'), name: T('Сначала выбери себе ник'), locked: T('До старта меньше 3 часов: сменить страну уже нельзя'), text: T('Такой девиз не подойдёт: без ссылок, контактов и грубостей'), long: T('Слишком длинно: до 60 букв'), slow: T('Слишком быстро. Подожди пару секунд'), seat: T('Сначала займи страну'), same: T('До старта меньше 3 часов: вернуться можно только в свою прежнюю страну') };
   // ---------- девиз турнира (Артур, 31.12): до 60 букв, бесплатно; кто не написал, тому игра придумывает по нику ----------
   const euSeatOf = u => EU_IDS.find(c => euL[c] && euL[c][0] === u) || '', euMotOf = u => { const c = euSeatOf(u), m = c ? euL[c][2] : ''; return typeof m === 'string' ? m : ''; };
-  const MOT_NICK = { tomatonator: ['Я вернусь. С кетчупом', 'I will return. With ketchup'], shadow: ['Меня не видно, пока не поздно', 'Unseen until it is too late'], sigmaskibidi: ['Меньше слов, больше клеток', 'Less talk, more tiles'], perkes: ['Любая граница всего лишь линия', 'Every border is just a line'], remains: ['Что осталось, то моё', 'Whatever remains is mine'], idk: ['Не знаю как, но победа за мной', "I don't know how, but I will win"], kfgeft: ['Трудно произнести, ещё труднее победить', 'Hard to say, harder to beat'], 'bear 6567': ['Разбудил медведя? Прощайся с картой', 'You woke the bear. Say goodbye to the map'], bumble_beeyt: ['Маленькие крылья, большое жало', 'Small wings, big sting'], 'свинота': ['Где я прошёл, там грязь и победа', 'Mud behind me, victory ahead'], hisham: ['Спокойное лицо, горящий фронт', 'Calm face, burning front'], wxlvnd: ['Без гласных и без пощады', 'No vowels, no mercy'], barbaros: ['Море помнит моё имя', 'The sea remembers my name'], 'doom_i̇nc': ['Конец света с доставкой на дом', 'The end of the world, delivered to your door'], 'esad4133': ['Удача любит смелых, а меня особенно', 'Fortune favours the bold, and me most of all'], 'nuclear': ['После меня карта светится', 'The map glows after me'], 'thunder 7549': ['Увидел молнию? Уже поздно', 'Saw the lightning? Too late'], 'beckrortr': ['Имя сложное, план простой: победить', 'Hard name, simple plan: win'], 'storm 6323': ['Прогноз на три дня: буря', 'Three-day forecast: storm'], 'razzyjazz1': ['Фронт пляшет под мой джаз', 'The front line dances to my jazz'], 'king mj': ['Трон не просят, его берут', 'Thrones are taken, not asked for'], 'zzzegwag': ['Разбудили меня? Теперь не уснёте вы', "You woke me up. Now you won't sleep"], 'doman': ['Мой дом там, где мой флаг', 'Home is where my flag is'] };
+  // имя скрыто: девизы по очереди записи, чтобы на представлении не повторялись
+  const MOT_HID = ['My name is hidden. My plans for Europe are not', 'Ask the map who I am', 'The quiet ones take the most land', 'You will see my flag before you see me', 'No name, no face, only a front line', 'Guess who will take your capital', 'Silence first, then the siege', 'Names fade, borders stay', 'You will learn my name when it is over', 'Nobody expects the one in the shadows', 'I let the front line speak for me', 'Strangers today, neighbours tomorrow'];
+  const MOT_NICK = { weimar1920: ['Ревущие двадцатые вернулись', 'The Roaring Twenties are back'], bondiss: ['Бондисс. Просто Бондисс', 'Bondiss. Just Bondiss'], 'lazar ney': ['Храбрейший из храбрых', 'Bravest of the brave'], 'jaguar 9824': ['Один прыжок, и граница позади', 'One leap, and the border is behind me'], luan: ['Часы идут, фронт тоже', 'The clock is ticking, the front is moving'], lanthra33: ['Двуглавый орёл видит обе границы', 'The two-headed eagle watches both borders'], tomatonator: ['Я вернусь. С кетчупом', 'I will return. With ketchup'], shadow: ['Меня не видно, пока не поздно', 'Unseen until it is too late'], sigmaskibidi: ['Меньше слов, больше клеток', 'Less talk, more tiles'], perkes: ['Любая граница всего лишь линия', 'Every border is just a line'], remains: ['Что осталось, то моё', 'Whatever remains is mine'], idk: ['Не знаю как, но победа за мной', "I don't know how, but I will win"], kfgeft: ['Трудно произнести, ещё труднее победить', 'Hard to say, harder to beat'], 'bear 6567': ['Разбудил медведя? Прощайся с картой', 'You woke the bear. Say goodbye to the map'], bumble_beeyt: ['Маленькие крылья, большое жало', 'Small wings, big sting'], 'свинота': ['Где я прошёл, там грязь и победа', 'Mud behind me, victory ahead'], hisham: ['Спокойное лицо, горящий фронт', 'Calm face, burning front'], wxlvnd: ['Без гласных и без пощады', 'No vowels, no mercy'], barbaros: ['Море помнит моё имя', 'The sea remembers my name'], 'doom_i̇nc': ['Конец света с доставкой на дом', 'The end of the world, delivered to your door'], 'esad4133': ['Удача любит смелых, а меня особенно', 'Fortune favours the bold, and me most of all'], 'nuclear': ['После меня карта светится', 'The map glows after me'], 'thunder 7549': ['Увидел молнию? Уже поздно', 'Saw the lightning? Too late'], 'beckrortr': ['Имя сложное, план простой: победить', 'Hard name, simple plan: win'], 'storm 6323': ['Прогноз на три дня: буря', 'Three-day forecast: storm'], 'razzyjazz1': ['Фронт пляшет под мой джаз', 'The front line dances to my jazz'], 'king mj': ['Трон не просят, его берут', 'Thrones are taken, not asked for'], 'zzzegwag': ['Разбудили меня? Теперь не уснёте вы', "You woke me up. Now you won't sleep"], 'doman': ['Мой дом там, где мой флаг', 'Home is where my flag is'] };
   const MOT_KIND = [[/wolf|волк/i, ['Один волк стоит целой стаи', 'One wolf is worth a pack']], [/bear|медвед|миш/i, ['Зима закончилась, медведь проснулся', 'Winter is over, the bear is awake']], [/lion|tiger|лев\b|тигр/i, ['Рычу один раз, второй раз бью', 'I roar once, then I strike']], [/cat|кот\b|кош|meow/i, ['Девять жизней, одна карта', 'Nine lives, one map']], [/dog|пёс|пес\b|doge/i, ['Эту клетку я уже пометил', 'I have already marked this tile']], [/fox|лис/i, ['Хитрость берёт города быстрее бомб', 'Cunning takes cities faster than bombs']], [/eagle|hawk|falcon|орёл|орел|сокол/i, ['Сверху видно все слабые места', 'From above, every weak spot shows']], [/dragon|дракон/i, ['Сначала огонь, потом переговоры', 'Fire first, talks later']], [/king|queen|lord|emperor|tsar|царь|король|император/i, ['Корона уже есть, осталась Европа', 'I have the crown. Now I need Europe']], [/dark|night|ghost|тень|ноч|призрак/i, ['Ночь на моей стороне', 'The night is on my side']], [/fire|flame|burn|огонь|пламя/i, ['Где искра, там и новая граница', 'One spark, one new border']], [/ninja|samurai|ниндзя|самурай/i, ['Удар слышно только после победы', 'You hear the strike after the victory']], [/noob|нуб|newbie/i, ['Все когда-то были новичками. Недолго', 'Everyone starts as a noob. Not for long']], [/general|captain|генерал|капитан|commander/i, ['Приказ один: вперёд', 'One order only: forward']], [/pro\b|gamer|yt\b|ttv/i, ['Снимайте: сейчас будет красиво', 'Keep recording, this will look good']]];
   const MOT_ANY = [['Запомните имя: {n}', 'Remember the name: {n}'], ['Где {n}, там и линия фронта', 'Wherever {n} goes, the front follows'], ['{n} пришёл, чтобы остаться на карте', '{n} is here to stay on the map'], ['Эта карта маловата для {n}', 'This map is too small for {n}'], ['Тихо начну, громко закончу', 'A quiet start, a loud finish'], ['Сначала сосед, потом Европа', 'First the neighbour, then Europe'], ['Кисть в руке, план в голове', 'Brush in hand, plan in mind'], ['Сегодня новичок, через три дня легенда', 'Rookie today, legend in three days'], ['Границы нужны, чтобы их двигать', 'Borders are there to be moved'], ['Клетка за клеткой, до самого моря', 'Tile by tile, all the way to the sea'], ['Меня нет в прогнозах, я буду в итогах', 'Not in the predictions, but in the results'], ['Страна маленькая, планы большие', 'Small country, big plans'], ['Один ход, но в нужное место', 'One move, in the right place'], ['Обещаю три шумных дня', 'I promise three loud days']];
+  // кто не написал свой девиз, у того он английский на любом языке игры (Артур, 2.01)
   function euMotAuto(u) {
-    if (isHiddenU(u)) return T('Имя скрыто, планы на Европу нет'); const n = publicName(u), k = n.toLowerCase().trim(), z = LANG === 'en' ? 1 : 0, own = MOT_NICK[k] || (MOT_KIND.find(q => q[0].test(n)) || [])[1]; if (own) return own[z];
+    if (isHiddenU(u)) { const H = EU_IDS.filter(c => euL[c] && isHiddenU(euL[c][0])).sort((a, b) => euL[a][1] - euL[b][1] || (a < b ? -1 : 1)).map(c => euL[c][0]); return MOT_HID[Math.max(0, H.indexOf(u)) % MOT_HID.length]; } const n = publicName(u), k = n.toLowerCase().trim(), z = 1, own = MOT_NICK[k] || (MOT_KIND.find(q => q[0].test(n)) || [])[1]; if (own) return own[z];
     let h = 5381; for (const q of String(u)) h = (h * 33 ^ q.charCodeAt(0)) >>> 0; return MOT_ANY[h % MOT_ANY.length][z].replace('{n}', n);
   }
-  const euMotFor = u => euMotOf(u) || euMotAuto(u), euMotQ = x => LANG === 'en' ? '“' + x + '”' : '«' + x + '»';
+  const euMotFor = u => euMotOf(u) || euMotAuto(u), euMotQ = x => LANG === 'en' || !/[а-яё]/i.test(x) ? '“' + x + '”' : '«' + x + '»';
   const euMotForm = () => { const m = euMotOf(uid); return '<form class="emf"><label for="emi">' + esc(T('Твой девиз')) + '</label><div><input id="emi" maxlength="60" autocomplete="off" enterkeyhint="done" value="' + esc(m) + '" placeholder="' + esc(euMotAuto(uid)) + '"><button type="submit">' + esc(T('Сохранить')) + '</button></div><p class="emn" role="status">' + esc(m ? T('Его увидят все на представлении перед стартом.') : T('Его увидят все на представлении перед стартом. Не напишешь, будет этот.')) + '</p></form>'; };
   function euMotBind(el) {
     const f = el.querySelector('.emf'); if (!f) return; const i = f.querySelector('input'), b = f.querySelector('button'), s = f.querySelector('.emn'); let busy = false;
@@ -9639,7 +9683,7 @@
       // во время турнира — правила и таблица, после — победитель
       const fin = !!(euHall && Array.isArray(euHall.eu)), L = fin ? euHall.eu : EUM ? euTop() : [], w = fin && window.PIXWAR_EUWIN;
       el.innerHTML = '<p class="nwk">' + esc(fin ? T('Турнир окончен') : T('Приказ по штабу')) + '</p><h2 id="nwh">' + esc(T('Битва за Европу')) + '</h2>' + (w ? euCard(w.u) : fin ? '' : '<ul>' +
-        [T('Три дня на карте Европы. Побеждает тот, кто к концу держит больше всех чужой земли.'), T('Можно заключить до двух союзов и бить врагов через землю союзника. За 3 часа до конца все союзы распадутся.'), T('Один игрок на страну. Кто не сделал ни одного хода за первые 10 часов или потом 15 часов не ходит, теряет место.'), T('Равный старт: у всех 50 ходов и 3 бомбы, одинаковый запас и скорость. Звания и серия дней не усиливают.'), T('Обоз, покупки и подарки ходов работают с первого дня.'), T('Твоя страна на карте мира никуда не делась: мир вернётся после турнира.')].map(x => '<li>' + esc(x) + '</li>').join('') + '</ul>') +
+        [T('Три дня на карте Европы. Побеждает тот, кто к концу держит больше всех чужой земли.'), T('Можно заключить до двух союзов и бить врагов через землю союзника. За 3 часа до конца все союзы распадутся.'), T('Один игрок на страну. Кто не сделал ни одного хода за первые 10 часов или потом 15 часов не ходит, теряет место.'), T('Равный старт: у всех 50 ходов, 3 бомбы и ноль жетонов, одинаковый запас и скорость. Обоз из мира отложен и вернётся после турнира. Звания и серия дней не усиливают.'), T('Покупки и подарки ходов работают с первой минуты. То, что куплено до турнира, ждёт в резерве до его конца.'), T('Твоя страна на карте мира никуда не делась: мир вернётся после турнира.')].map(x => '<li>' + esc(x) + '</li>').join('') + '</ul>') +
         (L.length ? euRows(L, 5) : '') + (EUM ? '<p class="eun"><a href="?world=1">' + esc(T('Карта мира и итоги второго сезона')) + '</a></p>' : '') + ok; return;
     }
     if (euV === 'pick') {
@@ -9656,7 +9700,7 @@
       '<video class="lrp" src="' + f + '.mp4" poster="' + f + '.jpg" width="720" height="600" autoplay muted loop playsinline aria-label="' + esc(T('Как пройдёт турнир: новая карта, выбор страны, три дня войны и победитель')) + '"></video>' +
       '<p>' + esc(T('Когда закончится второй сезон, война переедет в Европу. Три дня, новая карта, один победитель.')) + '</p>' +
       '<div class="lrb"><b>' + esc(d0.charAt(0).toUpperCase() + d0.slice(1)) + '</b><small>' + (Date.now() < EU_T0 ? esc(T('Начало через ')) + euLeft(EU_T0 - Date.now()) : esc(T('Турнир уже идёт'))) + esc(T('. Конец ')) + esc(d1) + '</small></div><div class="eubw">' + euBox() + '</div><ul>' +
-      [T('Один игрок на страну, всего 45 мест. Страна может быть любой, а твоя в мире останется за тобой.'), T('Победит тот, кто больше всех захватит. Стартовая земля не считается, шанс есть и у маленьких.'), T('Можно заключить до двух союзов и бить врагов через землю союзника. За 3 часа до конца все союзы распадутся.'), T('Равный старт: у всех 50 ходов и 3 бомбы, одинаковый запас и скорость. Звания и серия дней не усиливают.'), T('За 15 минут до старта откроется зал: представим каждого игрока с его флагом и девизом, а потом начнётся церемония открытия. Приходи пораньше.'), T('Победителю: золотой кубок, особая рамка и карточка в профиль и место в зале славы. За второе и третье место серебряный и бронзовый кубок.'), T('Зрители угадывают победителя в первые сутки и получают 150 жетонов.'), T('Карта в 8 раз подробнее: 45 стран и 175 000 клеток.')].map(x => '<li>' + esc(x) + '</li>').join('') + '</ul><button type="button" class="textlink" data-eu="intro">' + esc(T('Смотреть трейлер')) + '</button>' + ok;
+      [T('Один игрок на страну, всего 45 мест. Страна может быть любой, а твоя в мире останется за тобой.'), T('Победит тот, кто больше всех захватит. Стартовая земля не считается, шанс есть и у маленьких.'), T('Можно заключить до двух союзов и бить врагов через землю союзника. За 3 часа до конца все союзы распадутся.'), T('Равный старт: у всех 50 ходов, 3 бомбы и ноль жетонов, одинаковый запас и скорость. Обоз из мира отложен и вернётся после турнира. Звания и серия дней не усиливают.'), T('За 15 минут до старта откроется зал: представим каждого игрока с его флагом и девизом, а потом начнётся церемония открытия. Приходи пораньше.'), T('Победителю: золотой кубок, особая рамка и карточка в профиль и место в зале славы. За второе и третье место серебряный и бронзовый кубок.'), T('Зрители угадывают победителя в первые сутки и получают 150 жетонов.'), T('Карта в 8 раз подробнее: 45 стран и 175 000 клеток.')].map(x => '<li>' + esc(x) + '</li>').join('') + '</ul><button type="button" class="textlink" data-eu="intro">' + esc(T('Смотреть трейлер')) + '</button>' + ok;
     const v = el.querySelector('video'); if (matchMedia('(prefers-reduced-motion: reduce)').matches) { v.autoplay = false; v.controls = true; v.pause(); } else { const q = v.play(); if (q) q.catch(() => { v.controls = true; }); }
   }
   async function euSend(act, c) {
@@ -10150,9 +10194,16 @@
   // ---------- режим закрашивания (Артур, 30.12): на телефоне убираем с экрана всё, кроме карты и кнопки «Выйти» ----------
   // Окна, которые открылись за это время, просто ждут: их видно сразу после выхода.
   const zenCan=()=>!!me&&!swapMode&&!lapse&&!!st&&!st.season.over&&!sealed&&!isObs()&&!(LIVE&&(!canWrite||!seasonActive()))&&$('#start').hidden&&!outOf(me);
-  // Энергия на кнопке «Выйти» и бомба в углу. Купить бомбы отсюда нельзя (это окно), но взять свою из обоза или запаса — можно.
+  // Энергия на кнопке «Выйти», бомба и пополнение энергии в углу (Артур, 2.01: чтобы не выходить ради сухпайка).
+  // Сначала идёт своё: сухпаёк из обоза или энергия из резерва. Если запасов нет, открывается то же окно, что и на обычном экране.
+  function zenRef(){
+    const r=$('#zenr');if(!r||!st)return;const can=refCan();r.hidden=!zen||!can;if(!can)return;
+    const f=refFrom('energy'),dry=!st.energy.n&&!extraLeft(LIVE&&players.get(myPid))&&!storeRemaining().energy,add=f==='store'?store.part('energy'):f==='item'||!f?10:0;
+    const ok=dry||f==='store'||f==='item'&&st.energy.n<=Math.max(0,maxE()-add),t=f==='inf'&&dry?'∞':!f&&dry?T('Купить'):'+'+(add||10),b=r.querySelector('b');
+    if(b.textContent!==t)b.textContent=t;r.disabled=!ok||Date.now()-(refBusy.energy||0)<1200;r.classList.toggle('go',dry);r.setAttribute('aria-label',T('Пополнить энергию')+' · '+t);
+  }
   function zenHud(){
-    const x=$('#zenx'),z=$('#zenb');if(!zen||!x||!z||!st)return;
+    const x=$('#zenx'),z=$('#zenb');if(!zen||!x||!z||!st)return;zenRef();
     const wp=LIVE?players.get(myPid):null,inf=unl()||rushLeft()>0,n=st.energy.n,ex=inf?0:(extraLeft(wp)||0)+(storeRemaining().energy||0);
     const t=inf?'∞':n+(ex?' +'+ex:''),b=x.querySelector('b');if(b.textContent!==t){b.textContent=t;x.setAttribute('aria-label',T('Выйти из режима закрашивания')+' · '+T('Энергия')+' '+t)}
     x.classList.toggle('dry',!inf&&!n&&!ex);
@@ -10164,8 +10215,9 @@
     if(on){panel=null;renderPanel();closeMenus();clearTarget();if(k()*S<8)goFront();clearTarget()}
     let x=$('#zenx');
     if(!x){x=document.createElement('button');x.type='button';x.id='zenx';x.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19"/></svg>'+(LANG==='en'?'Exit':'Выйти')+'<span class="ze"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13.5 2L5 13.5h5.5L9.5 22 19 9.8h-6z"/></svg><b></b></span>';x.onclick=ev=>{ev.stopPropagation();zenSet(false)};stage.appendChild(x);
-      const z=document.createElement('button');z.type='button';z.id='zenb';z.innerHTML=$('#bomb').querySelector('svg').outerHTML+'<b></b>';z.onclick=ev=>{ev.stopPropagation();$('#bomb').click();zenHud()};stage.appendChild(z)}
-    zen=on;x.hidden=$('#zenb').hidden=!on;zenHud();stage.classList.toggle('zen',on);document.body.classList.toggle('zen',on);vecDirty=true;req();
+      const z=document.createElement('button');z.type='button';z.id='zenb';z.innerHTML=$('#bomb').querySelector('svg').outerHTML+'<b></b>';z.onclick=ev=>{ev.stopPropagation();$('#bomb').click();zenHud()};stage.appendChild(z);
+      const r=document.createElement('button');r.type='button';r.id='zenr';r.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13.5 2L5 13.5h5.5L9.5 22 19 9.8h-6z"/></svg><b></b>';r.onclick=ev=>{ev.stopPropagation();refill('energy');zenHud();setTimeout(()=>{if(zen)zenHud()},1300)};stage.appendChild(r)}
+    zen=on;x.hidden=$('#zenb').hidden=$('#zenr').hidden=!on;zenHud();stage.classList.toggle('zen',on);document.body.classList.toggle('zen',on);vecDirty=true;req();
     // где браузер умеет, убираем и его панели; айфон так не умеет
     if(on){const d=document.documentElement;if(PHN()&&d.requestFullscreen&&!document.fullscreenElement)d.requestFullscreen({navigationUI:'hide'}).then(()=>{if(zen)zenFs=true;else document.exitFullscreen().catch(()=>{})}).catch(()=>{})}
     else{$('#why').hidden=true;if(zenFs){zenFs=false;if(document.fullscreenElement)document.exitFullscreen().catch(()=>{})}}

@@ -111,6 +111,8 @@ window.createPWStore=function(host){
     const L=host.donPerks(k),top=L.filter(x=>/^\+\d/.test(x)),rest=L.filter(x=>!top.includes(x));
     return `<div class="pw-rank"><div><b>${host.donStar(k)} ${product('don'+k)}</b>${buy('don'+k)}</div><p>${top.map(esc).join('. ')}.</p><small>${rest.map(esc).join(' · ')}</small></div>`;
   }
+  // до старта «Битвы за Европу» честно предупреждаем: неиспользованное к её началу ждёт конца турнира
+  const EU_GO=Date.UTC(2027,0,3,17),euHold=()=>Date.now()<EU_GO?`<p class="pw-note"><b>${t('Что не применишь до старта Битвы за Европу (','Whatever you have not used before the Battle for Europe starts (')}${new Date(EU_GO).toLocaleString(en?'en-GB':'ru-RU',{day:'numeric',month:'long',hour:'2-digit',minute:'2-digit'})}${t('), будет ждать в резерве до её конца.',') waits in Reserve until it ends.')}</b></p>`:'';
   function offers(a){
     const pack=a.tier===1?'upgrade':'command',first=!wallet.once?.first&&!wallet.once?.start;
     const jump=[['fight',t('Для боя','Battle')],['pass',t('Пропуск','Pass')],['ranks',t('Звания','Ranks')],['look',t('Вид','Style')]];
@@ -119,7 +121,7 @@ window.createPWStore=function(host){
     <h4>${t('Для боя','For battle')}</h4>
     <div class="pw-grid g3">${['inf1','inf2','inf3'].map(tile).join('')}</div>
     <div class="pw-grid">${['e200','raid3','b10','b35'].map(tile).join('')}</div>
-    <p class="pw-note">${t('Всё лежит в резерве, пока сам не применишь, и не сгорает между сезонами.','Everything waits in Reserve until you use it and carries over between seasons.')}</p></div>
+    <p class="pw-note">${t('Всё лежит в резерве, пока сам не применишь, и не сгорает между сезонами.','Everything waits in Reserve until you use it and carries over between seasons.')}</p>${euHold()}</div>
     <div id="pws-pass"><h4>${t('Сезонный пропуск','Season pass')}</h4>
     <section class="pw-pass">
       ${badge}<small>PIXEL WAR &nbsp; / &nbsp; ${t('28 ДНЕЙ','28 DAYS')}</small>

@@ -79,3 +79,32 @@
 - f-can1.mp3: Alouette (песня 1879 г.)
 - f-can2.mp3: Big John McNeil (Peter Milne, 1824–1908) + Mussels in the Corner
 - f-can3.mp3: Red River Valley
+
+Мелодии 27 стран турнира (январь 2027): аранжировки свои, ноты народных песен — trillian.mit.edu/~jc/music/abc, архив песен klingendebruecke.de, сборник EuDaMuS (2024).
+- f-hrv.mp3: Ersko kolo + Kriči, kriči tiček
+- f-bih.mp3: Kad ja pođoh na Bembašu
+- f-mne.mp3: Tekla voda na valove (второй куплет свой)
+- f-mkd.mp3: Jovano, Jovanke
+- f-svn.mp3: Barčica + Moj oče + Marko skače
+- f-unk.mp3: Po vijn' krushqit maleve
+- f-alb.mp3: Qitma, moj Naze
+- f-bgr.mp3: Пайдушко хоро
+- f-cze.mp3: Andulko šafářova + Rejdovačka
+- f-svk.mp3: Tota Heľpa
+- f-ltu.mp3: Tekėjo saulelė + Pasėjau linelius
+- f-lva.mp3: Pūt, vējiņi + Rīga dimd
+- f-aut.mp3: O du lieber Augustin
+- f-che.mp3: Lueget, vo Bärgen und Tal
+- f-nld.mp3: Al die willen te kaap'ren varen + De Zilvervloot
+- f-nor.mp3: Pål sine høner + Å jenta å ja
+- f-dnk.mp3: To ting + Jeg gik mig over sø og land
+- f-isl.mp3: Sá ég spóa (хор в начале свой)
+- f-est.mp3: Kitsas kiik + Õige ja vasemba
+- f-cyp.mp3: Vaitsivitsello (средняя часть своя)
+- f-cyn.mp3: Каршилама (своя)
+- f-aze.mp3: Танец в ладу шур (своя)
+- f-blr.mp3: Ішла Купалка
+- f-mda.mp3: Молдавская хора
+- f-prt.mp3: Canção da vindima + Atirei com bolas de oiro
+- f-bel.mp3: Berendans + Matelotte
+- f-lux.mp3: 't si vill schéi Rousen an der Stad
