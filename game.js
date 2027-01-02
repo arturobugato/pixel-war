@@ -4748,7 +4748,7 @@
   const shieldHP = i => { const s = shields.get(i); return s && s[0] === own[i] && seasonT() < s[1] ? 1 : 0; };
   function newBag() {
     return { v: 1, t: 0, eub: 0, eo: 0, ea: { a: '', t: 0 }, pass:{}, coins: 0, it: { bomb: 0, ration: 0, march: 0, shield: 0 }, ch: { c: 0, r: 0, g: 0, s: 0 }, dd: '', q: [], qr: 0, qChest: 0, rd: '', h: {},
-      tot: { p: 0, r: 0, f: 0, hits: 0, cap: 0, b: 0, q: 0, best: 0, sm: 0, ch: 0, inv: 0, gv: 0 }, ord: {}, cc: { d: '', n: 0, a: 0 }, invS: '', buy: { d: '', n: {} }, szn: [], szl: [], caps: [], skd: '', inv0: 0, march: 0, snap: null, qz: {}, cer: [], sord: [], rw: {}, gf: { s: 0, n: 0 }, raid: { s: 0, c: 0, r: 0, d: '', n: 0, k: 0 }, dc: { l: 0, s: 0, w: 0, q: 0 }, rb: 0, gv: { s: 0, n: 0 }, mu: [], mh: [], lr: [], lp: 0, sx: 0, sr: 0, lm: 0, gd: { s: 0, coin: 0, c: 0, r: 0, g: 0 }, eco: 3, oc: { c: 0, r: 0, g: 0, s: 0 } };
+      tot: { p: 0, r: 0, f: 0, hits: 0, cap: 0, b: 0, q: 0, best: 0, sm: 0, ch: 0, inv: 0, gv: 0 }, ord: {}, cc: { d: '', n: 0, a: 0 }, invS: '', buy: { d: '', n: {} }, szn: [], szl: [], caps: [], skd: '', inv0: 0, march: 0, snap: null, qz: {}, cer: [], sord: [], rw: {}, gf: { s: 0, n: 0 }, raid: { s: 0, c: 0, r: 0, d: '', n: 0, k: 0 }, dc: { l: 0, s: 0, w: 0, q: 0 }, rb: 0, gv: { s: 0, n: 0 }, mu: [], mh: [], lr: [], lp: 0, sx: 0, sr: 0, lm: 0, gd: { s: 0, coin: 0, c: 0, r: 0, g: 0 }, eco: 3, oc: { c: 0, r: 0, g: 0, s: 0 }, mr: { d: '', n: 0, a: null, w: 0 }, al: {}, als: [], rkd: '', szf: [], dl: [] };
   }
   // старые сохранения дополняем недостающими полями
   function fixBag(o) {
@@ -4761,6 +4761,8 @@
     if (o.eco !== 3) { b.eco = 3; b.oc = { ...b.ch }; } b.oc = Object.assign(newBag().oc, b.oc);
     b.tot = Object.assign(newBag().tot, b.tot); b.coins = Math.max(0, Math.floor(Number(b.coins) || 0));
     if (!Array.isArray(b.q)) b.q = [];
+    for (const k of ['als', 'szf', 'dl']) if (!Array.isArray(b[k])) b[k] = [];
+    for (const k of ['mr', 'al']) if (!b[k] || Array.isArray(b[k])) b[k] = newBag()[k];
     return b;
   }
   const bagKey = () => 'pixwar-bag' + (LIVE && uid ? ':' + uid : '');
